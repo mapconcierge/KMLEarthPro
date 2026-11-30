@@ -3,6 +3,7 @@ import { Color, fetchFontFamilyFromCss, type FeatureEvaluator, type Source } fro
 import type { DefaultDescriptions } from '@navaramap/three-default-plugin'
 import type { FeatureCollection } from 'geojson'
 import { kmlToGeoJson } from './maplibre-kml'
+import { addGroundOverlaysToNavara, removeNavaraOverlays, setNavaraOverlayVisibleKeys, type NavaraOverlay } from './navara-overlay'
 import { prepareIcons } from './kml-icons'
 import { KML_ICON_BASE_PX } from '../kml/style'
 import { resolveAbsoluteView, type ElevationSampler } from '../kml/camera'
@@ -42,6 +43,8 @@ export interface NavaraKml {
   parts: NavaraPart[]
   /** Region（Lod）で見える Placemark の kmlPath。null なら全部見せる */
   visibleKeys?: Set<string> | null
+  /** GroundOverlay（地図画像）。raster-tile + raster レイヤー。ベクターより先に足す（描画順は追加順） */
+  overlays?: NavaraOverlay[]
 }
 
 /**
@@ -51,6 +54,7 @@ export interface NavaraKml {
 export function setNavaraVisibleKeys(k: NavaraKml, keys: Set<string> | null): void {
   k.visibleKeys = keys
   for (const part of k.parts) part.layer?.forceUpdate()
+  if (k.overlays) setNavaraOverlayVisibleKeys(k.overlays, keys)
 }
 
 const LABEL_SIZE_PX = 18
@@ -70,6 +74,8 @@ export async function addKmlToNavara(
 ): Promise<NavaraKml> {
   // フォント取得に失敗してもラベルが出ないだけで、点・線・面は描く
   await ensureFont(view).catch((e: unknown) => console.warn('[Navara] font load failed:', e))
+  // GroundOverlay（地図画像）は、描画順が追加順なので、ベクターより先に足す（点・線・面の下に敷く）
+  const overlays = await addGroundOverlaysToNavara(view, doc, resources)
   const fc = kmlToGeoJson(doc, resources, { altitude: true })
   const groups = await prepareIcons(fc)
 
@@ -87,7 +93,7 @@ export async function addKmlToNavara(
     }),
   })
   const parts: NavaraPart[] = []
-  const result: NavaraKml = { parts, visibleKeys: null }
+  const result: NavaraKml = { parts, visibleKeys: null, overlays }
   const addPart = (data: FeatureCollection, materials: Record<string, unknown>) => {
     const source = view.addSource({ type: 'geojson', data })
     const layer = view.addLayer({ type: 'vector', source, ...materials } as never)
@@ -235,6 +241,7 @@ export function removeKmlFromNavara(view: View, k: NavaraKml): void {
     view.deleteLayerById(part.layerId)
     part.source.delete()
   }
+  if (k.overlays) removeNavaraOverlays(view, k.overlays)
 }
 
 /**

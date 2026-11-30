@@ -30,6 +30,8 @@ test-results/
 public/maplibre-gl-worker.mjs
 public/maplibre-gl-shared.mjs
 public/cesium/
+# Service Worker（scripts/build-app-sw.mjs が生成）
+public/app-sw.js
 
 # 検証用に取得する外部 jar（Xerces）
 .cache/

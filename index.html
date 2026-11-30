@@ -9,7 +9,8 @@
   </head>
   <body>
     <div id="root"></div>
-    <script src="coi-serviceworker.min.js"></script>
+    <!-- Service Worker（クロスオリジン分離 + GroundOverlay のタイル中継）。生成物: scripts/build-app-sw.mjs -->
+    <script src="app-sw.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

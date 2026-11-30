@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 /**
  * GroundOverlay（地図画像）の描画。fixtures の画像は「左半分が赤・右半分が青・左上に緑の目印」なので、
  * 画像の 4 隅の画面座標（各エンジンの project）から画像内の点の位置を求め、その位置の画面の色を見て、
- * 位置・向き・回転が合っているかを確かめる。MapLibre と CesiumJS で行う（Navara は未対応）。
+ * 位置・向き・回転が合っているかを確かめる。MapLibre と CesiumJS で行う（Navara は e2e/navara-overlay.e2e.ts）。
  * MapLibre は 3D の建物が画像の一部を隠すので、複数の点のうち 1/3 以上の一致で合格とする（位置は CesiumJS との 4 隅の
  * 画面座標の一致でも確かめる）。CesiumJS は建物を載せていないため、8 割以上の一致を求める（回転の向きの確認はこちらが担う）。
  */
@@ -140,10 +140,10 @@ test('LatLonBox（回転なし・回転あり）が MapLibre と CesiumJS で同
   expect(diff(ml.box, ce.box)).toBeLessThan(15)
   expect(diff(ml.rot, ce.rot)).toBeLessThan(15)
 
-  // Navara は描かない（未対応）。落ちずに、その旨を警告する
+  // Navara も描く（タイルを Service Worker 経由で渡す。描画の確認は navara-overlay.e2e.ts）。以前の「未対応」の警告は出ない
   await page.getByText('Navara 3D', { exact: false }).first().click()
-  await expect.poll(() => warnings.length, { timeout: 60_000 }).toBeGreaterThan(0)
-  expect(warnings.join()).toContain('未対応')
+  await page.waitForTimeout(15_000)
+  expect(warnings, 'Navara でも描けるので、GroundOverlay の警告は出ない').toEqual([])
 })
 
 test('gx:LatLonQuad（台形）が MapLibre と CesiumJS で同じ位置に描かれる', async ({ page }) => {

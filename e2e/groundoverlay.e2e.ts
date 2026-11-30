@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { zipSync } from 'fflate'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
@@ -211,4 +212,47 @@ test('外部画像（CORS 許可なし）は、MapLibre は警告して描かず
   } finally {
     server.close()
   }
+})
+
+// ---- KMZ 同梱画像の日本語のファイル名 ----
+
+/**
+ * Google Earth Pro などが作る KMZ を再現する: 日本語のファイル名を UTF-8 のバイト列で書きながら、ZIP の UTF-8 フラグ（bit 11）を立てない。
+ * （fflate は、フラグが無い名前を Latin-1 として読むので、href の `files/地図.png` と一致せず、MapLibre が画像を引けなかった）
+ */
+function kmzWithUnflaggedJapaneseName(): Buffer {
+  const kml =
+    `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><GroundOverlay><name>地図</name><Icon><href>files/地図.png</href></Icon>` +
+    `<LatLonBox><north>35.684</north><south>35.68</south><east>139.766</east><west>139.76</west></LatLonBox></GroundOverlay></kml>`
+  const enc = new TextEncoder()
+  const zip = zipSync({ 'doc.kml': [enc.encode(kml), { level: 0 }], 'files/XXXXXX.png': [fixtureImage(), { level: 0 }] })
+  const raw = [...enc.encode('files/'), 0xe5, 0x9c, 0xb0, 0xe5, 0x9b, 0xb3, ...enc.encode('.png')] // files/地図.png（UTF-8）
+  const needle = enc.encode('files/XXXXXX.png')
+  for (let i = 0; i + needle.length <= zip.length; i++) {
+    if (needle.every((b, j) => zip[i + j] === b)) {
+      zip.set(raw, i)
+      i += needle.length - 1
+    }
+  }
+  return Buffer.from(zip)
+}
+
+test('KMZ 同梱画像の名前が日本語（UTF-8 フラグ無し）でも、MapLibre と CesiumJS で描かれる', async ({ page }) => {
+  test.setTimeout(240_000)
+  const warnings: string[] = []
+  page.on('console', (m) => { if (m.type() === 'warning' && /GroundOverlay/.test(m.text())) warnings.push(m.text()) })
+  await page.goto('')
+  await page.locator('.map-view').waitFor()
+  const b64 = kmzWithUnflaggedJapaneseName().toString('base64')
+  await page.evaluate((b) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], 'jp.kmz'))
+    document.querySelector('.map-view')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  }, b64)
+  await expect(page.locator('.kml-entry').first()).toBeVisible({ timeout: 30_000 })
+  await settle(page, '2d-maplibre')
+  await check(page, '2d-maplibre', BOX_A, '日本語名の KMZ')
+  expect(warnings, '画像を解決できない警告が出ていない').toEqual([])
+  await toEngine(page, '3d-cesium', 'CesiumJS')
+  await check(page, '3d-cesium', BOX_A, '日本語名の KMZ')
 })

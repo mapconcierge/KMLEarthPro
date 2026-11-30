@@ -26,8 +26,20 @@ export function resolveIconHref(
 ): string | undefined {
   if (!href) return undefined
   if (/^(https?:|data:|blob:)/i.test(href)) return href
-  const key = decodeURIComponent(href).replace(/^\.\//, '').replace(/^\/+/, '')
-  return resources?.[key]
+  if (!resources) return undefined
+  // 不正な % 列（"100%.png" など）は、そのままのパスとして扱う
+  let path = href
+  try {
+    path = decodeURIComponent(href)
+  } catch {
+    /* そのまま */
+  }
+  const key = path.replace(/^\.\//, '').replace(/^\/+/, '')
+  if (key in resources) return resources[key]
+  // macOS は名前を NFD（濁点・半濁点を分解）で保存するので、KML の href（NFC）と文字列が違うことがある。正規化して照合する
+  const nfc = key.normalize('NFC')
+  for (const [name, url] of Object.entries(resources)) if (name.normalize('NFC') === nfc) return url
+  return undefined
 }
 
 /** KML 既定のアイコン寸法（px）。scale=1 でこの大きさに描く */

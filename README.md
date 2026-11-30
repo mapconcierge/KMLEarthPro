@@ -71,7 +71,7 @@ docs/
 - 地図エンジン: [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) — BSD-3-Clause
 - 3D エンジン: [Navara](https://github.com/maplibre/navara) — MIT/Apache-2.0
 - 3D サブエンジン: [CesiumJS](https://cesium.com/platform/cesiumjs/) — Apache-2.0
-- ソースコード: [Apache-2.0](LICENSE)
+- KMLEarthPro 独自ソースコード: [Public Domain / CC0](LICENSE)
 
 ## 著者 / Author
 

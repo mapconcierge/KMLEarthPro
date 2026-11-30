@@ -13,6 +13,7 @@ import { normalizeHeading, useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
 import { useKmlStore } from '../store/kmlStore'
+import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
 import { FLY_DURATION_MS, PLACE_PITCH_DEG, usePlaceStore } from '../store/placeStore'
 import { MvtImageryProvider } from './MvtImageryProvider'
@@ -104,7 +105,9 @@ async function addVectorLayer(viewer: Viewer) {
     maximumLevel: tileJson.maxzoom,
     credit: OFM_CREDIT,
   })
-  viewer.imageryLayers.add(new Cesium.ImageryLayer(provider, {}))
+  const layer = new Cesium.ImageryLayer(provider, {})
+  viewer.imageryLayers.add(layer)
+  return layer
 }
 
 /**
@@ -314,11 +317,29 @@ function watchBuildings(viewer: Viewer) {
     await applyClipping()
   }
 
+  // 更新は直列にし、実行中に新しい要求（チェックの切り替え・カメラの移動）が来たら、終わった後にもう一度走らせる。
+  // 以前は実行中の要求を捨てていたため、素早くオフ → オン → オフと切り替えると、最終的にオフなのに建物が残った
+  // （PLATEAU で再現。全世界の建物も、読み込み中にオフにすると読み込み完了後に載ってしまう）
+  let running = false
+  let rerun = false
   const updateAll = async () => {
-    await update()
-    await updateGlobal()
+    if (running) {
+      rerun = true
+      return
+    }
+    running = true
+    try {
+      do {
+        rerun = false
+        await update()
+        await updateGlobal()
+      } while (rerun)
+    } finally {
+      running = false
+    }
   }
 
+  registerDebug('cesium-buildings', () => ({ plateau: loaded.size, global: globalTileset !== null }))
   viewer.camera.changed.addEventListener(() => void updateAll())
   // チェックボックスの切り替えでも即座に反映する
   useLayerStore.subscribe(() => void updateAll())
@@ -421,7 +442,17 @@ export default function CesiumView({ visible }: Props) {
       viewer.scene.light = new Cesium.SunLight({ intensity: 5 })
       // layer.json の attribution は常時表示されないため明示的に出す
       viewer.creditDisplay.addStaticCredit(new Cesium.Credit(TERRAIN_CREDIT, true))
-      await addVectorLayer(viewer)
+      const vectorLayer = await addVectorLayer(viewer)
+      // ベースマップ（OpenFreeMap の Natural Earth ラスターとベクタータイルの 2 枚）の表示切替。地形・KML・建物は隠さない
+      const basemapLayers = [viewer.imageryLayers.get(0), vectorLayer]
+      const applyBasemap = () => {
+        for (const l of basemapLayers) l.show = useLayerStore.getState().basemap
+      }
+      applyBasemap() // 読み込み中にチェックが外されていた場合
+      registerDebug('cesium-imagery', () => basemapLayers.map((l) => l.show))
+      useLayerStore.subscribe((s, prev) => {
+        if (s.basemap !== prev.basemap) applyBasemap()
+      })
       watchBuildings(viewer)
 
       usePlaceStore.getState().registerFlier('3d-cesium', (place) => {

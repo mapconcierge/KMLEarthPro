@@ -25,6 +25,8 @@ export default function Sidebar() {
   // NetworkLink から取得した派生エントリは一覧に出さず、親のツリーの NetworkLink の下に出す
   const kmlEntries = allEntries.filter((e) => !e.parent)
   const flyToKml = useKmlStore((s) => s.flyers[engine])
+  const basemapVisible = useLayerStore((s) => s.basemap)
+  const setBasemapVisible = useLayerStore((s) => s.setBasemap)
   const plateauVisible = useLayerStore((s) => s.plateau)
   const setPlateauVisible = useLayerStore((s) => s.setPlateau)
   const globalBuildingsVisible = useLayerStore((s) => s.globalBuildings)
@@ -197,8 +199,9 @@ export default function Sidebar() {
           <ul className="layer-list">
             <li>
               <label>
-                <input type="checkbox" defaultChecked /> OpenFreeMap
+                <input type="checkbox" checked={basemapVisible} onChange={(e) => setBasemapVisible(e.target.checked)} /> OpenFreeMap
               </label>
+              <span className="layer-note">Navara は Papers（Re:Earth）のタイル。地形・KML・建物は隠さない</span>
             </li>
             <li>
               <label>

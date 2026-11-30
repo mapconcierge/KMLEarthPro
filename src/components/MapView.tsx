@@ -8,6 +8,8 @@ import {
   setWorkerUrl,
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { registerDebug } from '../debug'
+import { captureBaseLayers, setBasemapVisible, type BaseLayers } from '../adapters/maplibre-basemap'
 import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisibleKeys, setOverlayVisibleKeys } from '../adapters/maplibre-kml'
 import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
 import { centerZoomToPose, poseToCenterZoom, resolveAbsoluteView, VERTICAL_FOV_DEG, viewToCenterZoom } from '../kml/camera'
@@ -17,6 +19,7 @@ import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region
 import { useEngineStore } from '../store/engineStore'
 import { useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
+import { useLayerStore } from '../store/layerStore'
 import { useKmlStore } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import './MapView.css'
@@ -52,7 +55,25 @@ export default function MapView() {
     map.setVerticalFieldOfView(VERTICAL_FOV_DEG)
     mapRef.current = map
 
+    // ベースマップ（スタイルのレイヤー）の表示切替。アプリが足すレイヤー（地形の陰影・KML）は対象外にするため、
+    // 読み込み直後（それらを足す前）のレイヤーを控える
+    let baseLayers: BaseLayers | undefined
+    const applyBasemap = () => {
+      if (baseLayers) setBasemapVisible(map, baseLayers, useLayerStore.getState().basemap)
+    }
+    const unsubscribeLayers = useLayerStore.subscribe((s, prev) => {
+      if (s.basemap !== prev.basemap) applyBasemap()
+    })
+
     map.on('load', () => {
+      baseLayers = captureBaseLayers(map)
+      applyBasemap() // 読み込み前にチェックが外されていた場合
+      registerDebug('maplibre', () => ({
+        // ベースマップ由来のレイヤーの現在の visibility（'visible' / 'none'）の一覧と、アプリが足したレイヤーの visibility
+        base: [...baseLayers!.keys()].map((id) => map.getLayoutProperty(id, 'visibility') ?? 'visible'),
+        hillshade: map.getLayer('mapterhorn-hillshade') ? (map.getLayoutProperty('mapterhorn-hillshade', 'visibility') ?? 'visible') : null,
+        terrain: !!map.getTerrain(),
+      }))
       map.setProjection({ type: 'globe' })
       // 傾けたとき、遠方ほど低いズームのタイルが選ばれ、建物（OpenMapTiles の building は z13 以上にしか無い）が
       // 描かれなくなる（3D 建物の消失。Navara / Cesium は地平線まで描く）。画面内のズームの差を 1 段階に抑えて遠方も
@@ -321,6 +342,7 @@ export default function MapView() {
     return () => {
       resizeObserver.disconnect()
       unsubscribeKml()
+      unsubscribeLayers()
       unsubscribeEngine()
       useKmlStore.getState().setView(null)
       useKmlStore.getState().registerFlyer('2d-maplibre', null)

@@ -13,6 +13,8 @@ import { VERTICAL_FOV_DEG } from '../kml/camera'
 import { normalizeHeading, useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
+import { registerDebug } from '../debug'
+import { useLayerStore } from '../store/layerStore'
 import { useKmlStore } from '../store/kmlStore'
 import { FLY_DURATION_MS, PLACE_PITCH_DEG, usePlaceStore } from '../store/placeStore'
 import './NavaraView.css'
@@ -154,7 +156,22 @@ export default function NavaraView({ visible }: Props) {
         url: PAPERS_TILES,
         maxZoom: PAPERS_MAX_ZOOM,
       })
-      view.addLayer({ type: 'raster', source: basemap })
+      const basemapLayer = view.addLayer({ type: 'raster', source: basemap })
+      // ベースマップ（Papers）の表示切替。レイヤーの `visible` は、ラスターが地表タイルに焼き込まれるためか効かない
+      // （false にしても描かれたままだった）。ラスターの画像だけを隠す `raster.show` を、update（設定の置き換え）で切り替える。
+      // 地形・KML・建物は隠さない
+      let basemapShown = true
+      const applyBasemap = () => {
+        const show = useLayerStore.getState().basemap
+        if (show === basemapShown) return
+        basemapShown = show
+        basemapLayer.update({ type: 'raster', source: basemap, raster: { show } })
+      }
+      applyBasemap() // 初期化中にチェックが外されていた場合
+      registerDebug('navara-basemap', () => basemapShown)
+      useLayerStore.subscribe((st, prev) => {
+        if (st.basemap !== prev.basemap) applyBasemap()
+      })
 
       let buildings: { source: Source; layerId: string } | null = null
       view.on('postUpdate', () => {

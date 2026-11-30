@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ThreeView, { geodeticToVector3, TERRARIUM_ELEVATION_DECODER, type Source } from '@navaramap/three'
 import { DefaultPlugin, type DefaultDescriptions } from '@navaramap/three-default-plugin'
+import { groundOverlays } from '../kml/overlay'
 import { addKmlToNavara, addNavaraHighlight, flyToNavaraView, removeKmlFromNavara, setNavaraVisibleKeys, type NavaraKml } from '../adapters/navara-kml'
 import { navaraRegionView } from '../adapters/navara-view'
 import { geoidHeight } from '../adapters/geoid'
@@ -264,6 +265,9 @@ export default function NavaraView({ visible }: Props) {
           if (!e.doc || e.id in rendered) continue
           // 非同期（フォント取得）の間に重複登録されないよう先に印を付ける
           rendered[e.id] = pending
+          // Navara には範囲を指定して 1 枚の画像を貼る手段が無い（raster-tile は URL テンプレートのみ）ため描けない
+          const overlays = groundOverlays(e.doc).length
+          if (overlays) console.warn(`[Navara] GroundOverlay ${overlays} 件は未対応のため描きません（MapLibre・CesiumJS では描きます）:`, e.name)
           // 高度（absolute / relativeToGround）は、ジオイド高と地表の標高を足した楕円体高へ直してから描く
           void (elevatedGeometries(e.doc).length
             ? resolveAltitudes(e.doc, {

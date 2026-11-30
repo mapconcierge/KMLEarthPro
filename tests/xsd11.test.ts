@@ -51,6 +51,12 @@ describe.skipIf(!ready)('KML 2.3 XSD（XSD 1.1, Xerces）', () => {
     }
   }
 
+  for (const f of listKml('kml23/valid')) {
+    it(`kml23/valid/${f.name} は 2.3 の XSD に適合する`, () => {
+      expect(v23.get(f.path)?.errors).toEqual([])
+    })
+  }
+
   it('KML 2.3 で追加された要素は、version="2.3" のときだけ適合する（XSD 1.1 のアサーション）', () => {
     const good = listKml('kml23/valid')[0]
     const bad = listKml('kml23/invalid')[0]

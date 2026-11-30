@@ -1,5 +1,5 @@
 import { formatKmlColor } from './color'
-import type { AbstractView, Coord, Feature, Geometry, KmlDocument, Link, Region, Style } from './types'
+import type { AbstractView, Coord, Feature, Geometry, GroundOverlay, KmlDocument, Link, Region, Style } from './types'
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -83,6 +83,29 @@ function featureHead(f: Feature): string {
   )
 }
 
+/** GroundOverlay 固有の要素。XSD の順序は color → drawOrder → Icon → altitude → altitudeMode → LatLonBox | gx:LatLonQuad */
+function overlayBody(o: GroundOverlay): string {
+  const b = o.box
+  const box = b
+    ? `<LatLonBox>${tag('north', b.north)}${tag('south', b.south)}${tag('east', b.east)}${tag('west', b.west)}${tag('rotation', b.rotation)}</LatLonBox>`
+    : ''
+  const quad = o.quad ? `<gx:LatLonQuad>${tag('coordinates', coords(o.quad))}</gx:LatLonQuad>` : ''
+  return (
+    (o.color ? tag('color', formatKmlColor(o.color)) : '') +
+    tag('drawOrder', o.drawOrder) +
+    (o.href !== undefined ? `<Icon>${tag('href', o.href)}</Icon>` : '') +
+    tag('altitude', o.altitude) +
+    tag('altitudeMode', o.altitudeMode) +
+    box +
+    quad
+  )
+}
+
+/** 文書中に gx:LatLonQuad が 1 つでもあるか（あれば gx の名前空間を宣言する） */
+function usesGx(f: Feature): boolean {
+  return f.kind === 'GroundOverlay' ? !!f.quad : f.kind === 'Document' || f.kind === 'Folder' ? f.children.some(usesGx) : false
+}
+
 function feature(f: Feature, ind: string): string {
   const idAttr = f.id ? ` id="${esc(f.id)}"` : ''
   const head = featureHead(f)
@@ -90,6 +113,7 @@ function feature(f: Feature, ind: string): string {
   const inline = (f.style ? style(f.style, '') : '') + region(f.region)
   if (f.kind === 'Placemark')
     return `${ind}<Placemark${idAttr}>${head}${inline}${f.geometry ? geometry(f.geometry) : ''}</Placemark>\n`
+  if (f.kind === 'GroundOverlay') return `${ind}<GroundOverlay${idAttr}>${head}${inline}${overlayBody(f)}</GroundOverlay>\n`
   if (f.kind === 'NetworkLink')
     return `${ind}<NetworkLink${idAttr}>${head}${inline}${f.refreshVisibility ? tag('refreshVisibility', 1) : ''}${f.flyToView ? tag('flyToView', 1) : ''}${link(f.link)}</NetworkLink>\n`
   return `${ind}<${f.kind}${idAttr}>${head}${inline}\n${f.children.map((c) => feature(c, ind + '  ')).join('')}${ind}</${f.kind}>\n`
@@ -118,5 +142,5 @@ export function serializeKml(doc: KmlDocument): string {
     root.kind === 'Document'
       ? `  <Document${root.id ? ` id="${esc(root.id)}"` : ''}>${featureHead(root)}\n${styles}${maps}${region(root.region)}${root.children.map((c) => feature(c, '    ')).join('')}  </Document>\n`
       : `  <Document>\n${styles}${maps}${feature(root, '    ')}  </Document>\n`
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n${body}</kml>\n`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"${usesGx(root) ? ' xmlns:gx="http://www.google.com/kml/ext/2.2"' : ''}>\n${body}</kml>\n`
 }

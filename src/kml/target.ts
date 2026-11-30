@@ -1,4 +1,5 @@
 import { findInitialView, VERTICAL_FOV_DEG } from './camera'
+import { overlayCorners } from './overlay'
 import { childrenOf, type AbstractView, type Coord, type Feature, type Geometry, type KmlDocument, type LookAt, type Placemark } from './types'
 
 /** [west, south, east, north]（度）。日付変更線をまたぐ範囲は扱わない */
@@ -33,12 +34,14 @@ function geometryCoords(g: Geometry, out: Coord[]): void {
   }
 }
 
-/** フィーチャ（フォルダなら配下すべて）のジオメトリの範囲。ジオメトリが無ければ undefined */
+/** フィーチャ（フォルダなら配下すべて）のジオメトリ（GroundOverlay は画像の 4 隅）の範囲。無ければ undefined */
 export function featureBounds(f: Feature): Bounds | undefined {
   const coords: Coord[] = []
   const walk = (x: Feature) => {
     if (x.kind === 'Placemark') {
       if (x.geometry) geometryCoords(x.geometry, coords)
+    } else if (x.kind === 'GroundOverlay') {
+      for (const [lon, lat] of overlayCorners(x) ?? []) coords.push([lon, lat, 0])
     } else childrenOf(x).forEach(walk)
   }
   walk(f)

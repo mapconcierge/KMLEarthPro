@@ -9,6 +9,7 @@ KML/KMZ の読み込み・保存が仕様に沿っているかを確かめるた
 | `kml/valid/` | 仕様に適合する KML（点・線・面・MultiGeometry・スタイル・視点・フォルダ・日本語・CDATA・visibility/description の順序） | XSD に適合し、意味検査で指摘なし。シリアライザの出力も適合し、往復で文書モデルが変わらない |
 | `kml/invalid/` | XSD に不適合な KML（列挙値外・未知の要素・数値でない値・id 重複・要素の順序違反） | XSD で不適合 |
 | `kml/semantic/` | XSD には適合するが、仕様上の制約に反する KML。ファイル名の先頭が検出されるべき規則 ID | `src/kml/validate.ts` が規則 ID を検出 |
+| `kml/gx/` | Google 拡張（`gx:`）を使う KML。OGC の XSD には載らない（例: `gx:LatLonQuad` は 2.2 の GroundOverlay の XSD で不適合）ため XSD 検査の対象外。パースと描画（E2E）の確認用 | パースできる。XSD 検査はしない |
 | `schemas/` | 検証に使う XSD（出典は下記） | — |
 
 ## 実行

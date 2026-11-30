@@ -148,11 +148,35 @@ export interface NetworkLink extends FeatureBase {
   refreshVisibility: boolean
   flyToView: boolean
 }
-export type Feature = Placemark | Folder | NetworkLink
+/** LatLonBox（地図画像を貼る範囲）。rotation は中心まわりの反時計回り（度） */
+export interface LatLonBox {
+  north: number
+  south: number
+  east: number
+  west: number
+  rotation?: number
+}
+/**
+ * 地図画像を地表へ貼る GroundOverlay。範囲は LatLonBox か gx:LatLonQuad（4 隅。左下・右下・右上・左上の順）のどちらか。
+ * 省略された値は undefined のまま持ち（保存で値を足さない）。altitude / altitudeMode は保持のみで、描画は地表に貼る
+ */
+export interface GroundOverlay extends FeatureBase {
+  kind: 'GroundOverlay'
+  /** Icon の href（http(s)・data URI・KMZ 内の相対パス） */
+  href?: string
+  /** 画像に掛ける色。描画では不透明度だけ使う */
+  color?: KmlColor
+  drawOrder?: number
+  altitude?: number
+  altitudeMode?: AltitudeMode
+  box?: LatLonBox
+  quad?: [Coord, Coord, Coord, Coord]
+}
+export type Feature = Placemark | Folder | NetworkLink | GroundOverlay
 
-/** 子を持つ（Document / Folder）なら子の一覧、それ以外（Placemark / NetworkLink）は空 */
+/** 子を持つ（Document / Folder）なら子の一覧、それ以外（Placemark / NetworkLink / GroundOverlay）は空 */
 export function childrenOf(f: Feature): Feature[] {
-  return f.kind === 'Placemark' || f.kind === 'NetworkLink' ? [] : f.children
+  return f.kind === 'Placemark' || f.kind === 'NetworkLink' || f.kind === 'GroundOverlay' ? [] : f.children
 }
 
 export interface KmlDocument {

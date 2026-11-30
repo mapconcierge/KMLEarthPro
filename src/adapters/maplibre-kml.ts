@@ -3,6 +3,7 @@ import type { FilterSpecification, Map as MlMap } from 'maplibre-gl'
 import { resolveIconHref, resolveStyle, upgradeInsecureUrl } from '../kml/style'
 import { prepareIcons } from './kml-icons'
 import { elevatedFeatures, isResolved } from './altitude-geojson'
+import { overlayCorners, groundOverlays } from '../kml/overlay'
 import { childrenOf, type Feature, type Geometry, type KmlDocument, type Style } from '../kml/types'
 
 // 2D(MapLibre) では高度を無視する。アイコンは画像（取れなければ円）、hotSpot とラベル位置に対応。
@@ -137,7 +138,62 @@ const LABEL_GAP_PX = 4
 /** アイコンの無い点のラベル（円の半径 6px + すき間）の ems */
 const LABEL_OFFSET_EM_NO_ICON = 1.2
 
+/**
+ * GroundOverlay を image ソース + raster レイヤーとして追加する。呼び出し側がその文書のベクターより先に呼ぶので、
+ * 画像は同じ文書の点・線・面の下に敷かれる。drawOrder の昇順（同じなら文書内の順）で積む。
+ * 範囲の無いもの・画像を解決できないものは描かない（警告する）。画像の読み込み失敗（CORS・404 など）も警告する。
+ * 色は不透明度だけ使い、alt / altitudeMode は無視して地表に貼る
+ */
+function addGroundOverlays(
+  map: MlMap,
+  id: string,
+  doc: KmlDocument,
+  resources: Record<string, string> | undefined,
+  add: (layer: Parameters<MlMap['addLayer']>[0]) => void,
+): void {
+  const found = groundOverlays(doc)
+    .map((f, order) => ({ f, order }))
+    .sort((a, b) => (a.f.overlay.drawOrder ?? 0) - (b.f.overlay.drawOrder ?? 0) || a.order - b.order)
+  if (found.length === 0) return
+  const entry = { layers: new Map<string, string>(), sources: [] as string[], onError: (_e: unknown) => {} }
+  entry.onError = (e: unknown) => {
+    const ev = e as { sourceId?: string; error?: unknown }
+    if (ev.sourceId && entry.sources.includes(ev.sourceId)) console.warn('[MapLibre] GroundOverlay の画像を読み込めません:', ev.sourceId, ev.error)
+  }
+  map.on('error', entry.onError)
+  overlaysByDoc.set(id, entry)
+  for (const { f } of found) {
+    const key = f.path.join('/')
+    const corners = overlayCorners(f.overlay)
+    const url = resolveIconHref(f.overlay.href, resources)
+    if (!corners || !url) {
+      console.warn(`[MapLibre] GroundOverlay を描けません（${!corners ? '範囲がありません' : `画像 ${f.overlay.href ?? '(href なし)'} を解決できません`}）:`, f.overlay.name ?? key)
+      continue
+    }
+    const src = `kml-${id}-ov-${key}`
+    map.addSource(src, { type: 'image', url: upgradeInsecureUrl(url, globalThis.location?.protocol), coordinates: corners })
+    entry.sources.push(src)
+    add({
+      id: src,
+      type: 'raster',
+      source: src,
+      layout: { visibility: f.visible ? 'visible' : 'none' },
+      paint: { 'raster-opacity': f.overlay.color?.opacity ?? 1, 'raster-fade-duration': 0 },
+    })
+    entry.layers.set(key, src)
+  }
+}
+
+/** Region / visibility による GroundOverlay の表示切替。keys は visiblePlacemarkKeys の結果（見える kmlPath の集合） */
+export function setOverlayVisibleKeys(map: MlMap, id: string, keys: Set<string>): void {
+  for (const [key, layer] of overlaysByDoc.get(id)?.layers ?? []) {
+    if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', keys.has(key) ? 'visible' : 'none')
+  }
+}
+
 const layerIdsByDoc = new Map<string, string[]>()
+/** 文書ごとの GroundOverlay: kmlPath → レイヤー ID、と image ソース ID、読み込み失敗の警告用リスナー */
+const overlaysByDoc = new Map<string, { layers: Map<string, string>; sources: string[]; onError: (e: unknown) => void }>()
 
 /** 文書を描いているレイヤ ID（クリック判定の対象） */
 export const kmlLayerIds = (id: string) => layerIdsByDoc.get(id) ?? []
@@ -180,6 +236,7 @@ export async function addKmlToMap(
     map.addLayer(layer)
     added.push(layer.id)
   }
+  addGroundOverlays(map, id, doc, resources, add)
   map.addSource(n.src, { type: 'geojson', data: fc })
   const isPoint: FilterSpecification = ['==', ['geometry-type'], 'Point']
   const noIcon: FilterSpecification = ['!', ['has', 'iconGroup']]
@@ -310,4 +367,10 @@ export function removeKmlFromMap(map: MlMap, id: string): void {
   for (const l of [...(layerIdsByDoc.get(id) ?? [])].reverse()) if (map.getLayer(l)) map.removeLayer(l)
   layerIdsByDoc.delete(id)
   if (map.getSource(n.src)) map.removeSource(n.src)
+  const ov = overlaysByDoc.get(id)
+  if (ov) {
+    map.off('error', ov.onError)
+    for (const src of ov.sources) if (map.getSource(src)) map.removeSource(src)
+    overlaysByDoc.delete(id)
+  }
 }

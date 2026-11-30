@@ -59,7 +59,7 @@ interface NodeProps extends Props {
 }
 
 function Node({ entryId, doc, feature, path, selected, setSelected, onFly }: NodeProps) {
-  const [open, setOpen] = useState(feature.kind !== 'Placemark' && feature.kind !== 'NetworkLink' && feature.open)
+  const [open, setOpen] = useState(feature.kind !== 'Placemark' && feature.kind !== 'NetworkLink' && feature.kind !== 'GroundOverlay' && feature.open)
   const key = path.join('/')
   const ref = useRef<HTMLLIElement>(null)
   // 選択が自分の子孫なら開き、自分なら見える位置へスクロールする（地図クリックで選ばれたとき用）
@@ -68,7 +68,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly }: Nod
     if (selected.startsWith(key + '/')) setOpen(true)
     else if (selected === key) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [selected, key])
-  const label = feature.name?.trim() || (feature.kind === 'Placemark' ? '(名称なし)' : feature.kind === 'NetworkLink' ? '(ネットワークリンク)' : '(フォルダ)')
+  const label = feature.name?.trim() || (feature.kind === 'Placemark' ? '(名称なし)' : feature.kind === 'NetworkLink' ? '(ネットワークリンク)' : feature.kind === 'GroundOverlay' ? '(地図画像)' : '(フォルダ)')
   // 視点もジオメトリも無いフィーチャは飛べない
   const canFly = useMemo(() => resolveFlyView(doc, path) !== undefined, [doc, path])
   const fly = () => {
@@ -80,11 +80,11 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly }: Nod
   if (feature.kind === 'NetworkLink') {
     return <LinkNode entryId={entryId} path={path} label={label} cls={cls} canFly={canFly && !!onFly} fly={fly} liRef={ref} setParentOpen={setOpen} />
   }
-  if (feature.kind === 'Placemark') {
+  if (feature.kind === 'Placemark' || feature.kind === 'GroundOverlay') {
     return (
       <li className="kml-tree-item" ref={ref}>
         <button className={cls} disabled={!canFly || !onFly} onClick={fly} title={label}>
-          <span className="kml-tree-icon">●</span>
+          <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : '●'}</span>
           {label}
         </button>
       </li>

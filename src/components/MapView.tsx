@@ -8,7 +8,7 @@ import {
   setWorkerUrl,
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisibleKeys } from '../adapters/maplibre-kml'
+import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisibleKeys, setOverlayVisibleKeys } from '../adapters/maplibre-kml'
 import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
 import { centerZoomToPose, poseToCenterZoom, resolveAbsoluteView, VERTICAL_FOV_DEG, viewToCenterZoom } from '../kml/camera'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
@@ -216,6 +216,7 @@ export default function MapView() {
         if (prev && prev.size === keys.size && [...keys].every((k) => prev.has(k))) continue
         lastKeys[id] = keys
         setKmlVisibleKeys(map, id, full, keys)
+        setOverlayVisibleKeys(map, id, keys)
       }
     }
     // 他のコンポーネント（NetworkLink の更新）が参照する表示範囲。2D を表示しているときだけ公開する

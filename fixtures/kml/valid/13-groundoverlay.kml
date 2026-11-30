@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>ground overlays</name>
+    <!-- 画像: 64x32 px。左半分が赤・右半分が青、左上に緑の目印（向きと回転を見分けるため）。Tokyo Station 付近 -->
+    <GroundOverlay>
+      <name>box</name>
+      <drawOrder>1</drawOrder>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3QsQkAMAwDQe0/WbZKZhAm4OLgWxWn5KTqpiv1og0AAAAAYNLvfwAAAAAAAAAAAAAAAAAAAAAAVgIeWkjc6uijynsAAAAASUVORK5CYII=</href></Icon>
+      <LatLonBox><north>35.684</north><south>35.680</south><east>139.766</east><west>139.760</west></LatLonBox>
+    </GroundOverlay>
+    <GroundOverlay>
+      <name>box rotated 30</name>
+      <drawOrder>1</drawOrder>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3QsQkAMAwDQe0/WbZKZhAm4OLgWxWn5KTqpiv1og0AAAAAYNLvfwAAAAAAAAAAAAAAAAAAAAAAVgIeWkjc6uijynsAAAAASUVORK5CYII=</href></Icon>
+      <LatLonBox><north>35.684</north><south>35.680</south><east>139.774</east><west>139.768</west><rotation>30</rotation></LatLonBox>
+    </GroundOverlay>
+    <GroundOverlay>
+      <name>half transparent</name>
+      <color>80ffffff</color>
+      <drawOrder>2</drawOrder>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3QsQkAMAwDQe0/WbZKZhAm4OLgWxWn5KTqpiv1og0AAAAAYNLvfwAAAAAAAAAAAAAAAAAAAAAAVgIeWkjc6uijynsAAAAASUVORK5CYII=</href></Icon>
+      <LatLonBox><north>35.690</north><south>35.686</south><east>139.766</east><west>139.760</west></LatLonBox>
+    </GroundOverlay>
+    <Placemark>
+      <name>marker above overlays</name>
+      <Point><coordinates>139.7630,35.682,0</coordinates></Point>
+    </Placemark>
+  </Document>
+</kml>

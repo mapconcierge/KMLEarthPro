@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" version="2.3">
+  <Document>
+    <name>LatLonQuad（KML 2.3）</name>
+    <GroundOverlay>
+      <name>quad</name>
+      <drawOrder>1</drawOrder>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3QsQkAMAwDQe0/WbZKZhAm4OLgWxWn5KTqpiv1og0AAAAAYNLvfwAAAAAAAAAAAAAAAAAAAAAAVgIeWkjc6uijynsAAAAASUVORK5CYII=</href></Icon>
+      <LatLonQuad><coordinates>139.760,35.680 139.766,35.680 139.765,35.684 139.761,35.684</coordinates></LatLonQuad>
+    </GroundOverlay>
+  </Document>
+</kml>

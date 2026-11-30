@@ -1,5 +1,6 @@
 import { hasElevatedGeometry, resolveKmlAltitudes, type HeightSources } from './altitude'
 import { readKmlFile, writeKmz } from './kmz'
+import { upgradeInsecureUrl } from './style'
 
 // Cesium の KmlDataSource に渡す前の下ごしらえ。
 // NetworkLink は、種類によらず Cesium に渡さず取り除き、linkManager が取得して派生エントリとして描かせる。理由:
@@ -24,14 +25,67 @@ export function stripNetworkLinks(kml: string): string | null {
   return links.length ? new XMLSerializer().serializeToString(doc) : null
 }
 
+/** 画像を CORS 付きで取得できるか（取得は HTTP キャッシュに載るので、Cesium の取得は通常キャッシュを使う） */
+export type ImageProbe = (url: string) => Promise<boolean>
+
+const defaultProbe: ImageProbe = async (url) => {
+  try {
+    const res = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(15_000) })
+    void res.body?.cancel()
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 外部（http(s)）の画像を指す GroundOverlay のうち、取得できないものを取り除いた KML 文字列。変更が無ければ null。
+ * 画像を取得できない（CORS を許可していない・404 など）と、KmlDataSource は貼る範囲全体を白い面で塗ってしまい、
+ * 地形を覆い隠すため（Mount Etna の公開サンプルで確認）、描かないほうがまし。http の画像は https のページでは混在コンテンツとして
+ * 遮断されるので、MapLibre と同じく https へ直す。KMZ 同梱・data URI の画像は対象外
+ */
+export async function dropUnloadableOverlays(kml: string, probe: ImageProbe = defaultProbe, pageProtocol = globalThis.location?.protocol): Promise<string | null> {
+  const doc = new DOMParser().parseFromString(kml, 'application/xml')
+  if (doc.getElementsByTagName('parsererror').length) return null
+  const targets = Array.from(doc.getElementsByTagName('*'))
+    .filter((e) => e.localName === 'GroundOverlay')
+    .map((overlay) => {
+      const icon = Array.from(overlay.children).find((c) => c.localName === 'Icon')
+      const href = icon && Array.from(icon.children).find((c) => c.localName === 'href')
+      return { overlay, href, url: href?.textContent?.trim() ?? '' }
+    })
+    .filter((t) => /^https?:/i.test(t.url))
+  if (targets.length === 0) return null
+  let changed = false
+  const ok = new Map<string, boolean>()
+  await Promise.all(
+    [...new Set(targets.map((t) => upgradeInsecureUrl(t.url, pageProtocol)))].map(async (u) => ok.set(u, await probe(u))),
+  )
+  for (const t of targets) {
+    const url = upgradeInsecureUrl(t.url, pageProtocol)
+    if (ok.get(url)) {
+      if (url !== t.url) {
+        t.href!.textContent = url
+        changed = true
+      }
+    } else {
+      console.warn(`[Cesium] GroundOverlay の画像を取得できない（CORS・404 など）ため描きません: ${t.url}`)
+      t.overlay.parentNode?.removeChild(t.overlay)
+      changed = true
+    }
+  }
+  return changed ? new XMLSerializer().serializeToString(doc) : null
+}
+
 /**
  * Cesium に渡すファイル。取り除く NetworkLink も、直す高度も無ければ元のファイルのまま。KMZ は同梱ファイルを保って組み直す。
  * heights を渡すと、absolute / relativeToGround のジオメトリの高度を楕円体高へ直す
  * （KmlDataSource はそれらをそのまま楕円体高として描くため。resolveKmlAltitudes 参照）
  */
-export async function prepareForCesium(file: File, heights?: HeightSources): Promise<File> {
+export async function prepareForCesium(file: File, heights?: HeightSources, probe?: ImageProbe): Promise<File> {
   const { kml, files } = await readKmlFile(file)
   let out = stripNetworkLinks(kml)
+  out = (await dropUnloadableOverlays(out ?? kml, probe)) ?? out
   if (heights && hasElevatedGeometry(out ?? kml)) out = (await resolveKmlAltitudes(out ?? kml, heights)) ?? out
   if (out === null) return file
   const isKmz = Object.keys(files).length > 0 || /\.kmz$/i.test(file.name)

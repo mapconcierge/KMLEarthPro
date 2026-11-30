@@ -24,6 +24,8 @@ export const RULES = {
   ringClosed: 'KML-V007', // LinearRing は 4 点以上で閉じる（出典未確認・warning）
   lineMinPoints: 'KML-V008', // LineString は 2 点以上（出典未確認・warning）
   boxLatitude: 'KML-V009', // LatLonAltBox は north ≥ south（出典未確認・warning。west > east は日付変更線をまたぐので許す）
+  overlayBox: 'KML-V011', // GroundOverlay の LatLonBox は north ≥ south・緯度 ±90・経度 ±180・rotation ±180（出典未確認・warning）
+  overlayExtent: 'KML-V012', // GroundOverlay は LatLonBox か gx:LatLonQuad を持つ（出典未確認・warning）
   lodRange: 'KML-V010', // Lod は maxLodPixels が -1（上限なし）でない限り minLodPixels 以上（出典未確認・warning）
 } as const
 
@@ -34,7 +36,7 @@ const text = (el: Element, n: string) => child(el, n)?.textContent?.trim()
 /** 目印用: 直近の Feature の name と、要素名 */
 function where(el: Element): string {
   let f: Element | null = el
-  while (f && !['Placemark', 'Folder', 'Document'].includes(f.localName)) f = f.parentElement
+  while (f && !['Placemark', 'Folder', 'Document', 'GroundOverlay'].includes(f.localName)) f = f.parentElement
   const label = f && text(f, 'name')
   return `${label ? `${f!.localName}「${label}」/ ` : ''}${el.localName}`
 }
@@ -110,6 +112,28 @@ export function validateKmlSemantics(xml: string): KmlIssue[] {
         if (Number.isFinite(n) && Number.isFinite(so) && n < so) {
           add('warning', RULES.boxLatitude, `LatLonAltBox の north(${n}) が south(${so}) より小さい（出典未確認）`, el)
         }
+        break
+      }
+      case 'GroundOverlay': {
+        if (inUpdate(el)) break
+        if (!child(el, 'LatLonBox') && !child(el, 'LatLonQuad')) {
+          add('warning', RULES.overlayExtent, 'GroundOverlay に LatLonBox も gx:LatLonQuad も無い（貼る範囲が分からない。出典未確認）', el)
+        }
+        const icon = child(el, 'Icon')
+        if (!icon || !text(icon, 'href')) {
+          add('warning', RULES.overlayExtent, 'GroundOverlay に Icon の href が無い（貼る画像が無い。出典未確認）', el)
+        }
+        break
+      }
+      case 'LatLonBox': {
+        if (el.parentElement?.localName !== 'GroundOverlay') break
+        const v = Object.fromEntries(['north', 'south', 'east', 'west', 'rotation'].map((n) => [n, text(el, n) === undefined ? undefined : Number(text(el, n))]))
+        const bad: string[] = []
+        if (v.north !== undefined && v.south !== undefined && v.north < v.south) bad.push(`north(${v.north}) が south(${v.south}) より小さい`)
+        for (const n of ['north', 'south'] as const) if (v[n] !== undefined && Math.abs(v[n]!) > 90) bad.push(`${n}(${v[n]}) が緯度 ±90 の範囲外`)
+        for (const n of ['east', 'west'] as const) if (v[n] !== undefined && Math.abs(v[n]!) > 180) bad.push(`${n}(${v[n]}) が経度 ±180 の範囲外`)
+        if (v.rotation !== undefined && Math.abs(v.rotation) > 180) bad.push(`rotation(${v.rotation}) が ±180 の範囲外`)
+        for (const m of bad) add('warning', RULES.overlayBox, `GroundOverlay の LatLonBox: ${m}（出典未確認）`, el)
         break
       }
       case 'Lod': {

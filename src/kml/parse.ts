@@ -6,6 +6,7 @@ import type {
   Feature,
   Folder,
   Geometry,
+  GroundOverlay,
   HotSpot,
   KmlDocument,
   Link,
@@ -238,9 +239,42 @@ function parseLink(el: Element | undefined): Link | undefined {
   }
 }
 
+/** <GroundOverlay>。LatLonBox の欠けた値・不正な gx:LatLonQuad は、無かったものとして警告を残す */
+function parseGroundOverlay(el: Element, base: Omit<GroundOverlay, 'kind'>, warnings: string[]): GroundOverlay {
+  const boxEl = child(el, 'LatLonBox')
+  let box: GroundOverlay['box']
+  if (boxEl) {
+    const v = ['north', 'south', 'east', 'west'].map((n) => optNum(boxEl, n))
+    if (v.every((x) => x !== undefined)) {
+      const [north, south, east, west] = v as number[]
+      box = { north, south, east, west, rotation: optNum(boxEl, 'rotation') }
+    } else warnings.push('LatLonBox に north / south / east / west の欠けがあるため無視')
+  }
+  let quad: GroundOverlay['quad']
+  const quadEl = child(el, 'LatLonQuad')
+  if (quadEl) {
+    const cs = parseCoordinates(text(quadEl, 'coordinates'), warnings)
+    if (cs.length === 4) quad = cs as GroundOverlay['quad']
+    else warnings.push(`gx:LatLonQuad の座標が 4 点でない（${cs.length} 点）ため無視`)
+  }
+  const icon = child(el, 'Icon')
+  const altText = text(el, 'altitudeMode')
+  return {
+    kind: 'GroundOverlay',
+    ...base,
+    href: icon && text(icon, 'href'),
+    color: parseKmlColor(text(el, 'color')),
+    drawOrder: optNum(el, 'drawOrder'),
+    altitude: optNum(el, 'altitude'),
+    altitudeMode: altText ? altMode(el) : undefined,
+    box,
+    quad,
+  }
+}
+
 function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
   const name = el.localName
-  if (name !== 'Placemark' && name !== 'Folder' && name !== 'Document' && name !== 'NetworkLink') {
+  if (name !== 'Placemark' && name !== 'Folder' && name !== 'Document' && name !== 'NetworkLink' && name !== 'GroundOverlay') {
     return undefined
   }
   const base = {
@@ -268,6 +302,7 @@ function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
     }
     return pm
   }
+  if (name === 'GroundOverlay') return parseGroundOverlay(el, { ...base, style }, doc.warnings)
   if (name === 'NetworkLink') {
     const nl: NetworkLink = {
       kind: 'NetworkLink',

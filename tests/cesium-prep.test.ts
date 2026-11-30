@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { prepareForCesium, stripNetworkLinks } from '../src/kml/cesium-prep'
+import { dropUnloadableOverlays, prepareForCesium, stripNetworkLinks } from '../src/kml/cesium-prep'
 import { readKmlFile, writeKmz } from '../src/kml/kmz'
 
 const nl = (name: string, link: string) => `<NetworkLink><name>${name}</name><Link><href>http://example.com/${name}.kml</href>${link}</Link></NetworkLink>`
@@ -61,5 +61,42 @@ describe('prepareForCesium', () => {
     const back = await readKmlFile(out)
     expect(back.kml).not.toContain('s.kml')
     expect(Array.from(back.files['files/a.png'])).toEqual([1, 2, 3, 4])
+  })
+})
+
+describe('dropUnloadableOverlays（取得できない画像の GroundOverlay は、白い面にならないよう外す）', () => {
+  const overlay = (name: string, href: string) =>
+    `<GroundOverlay><name>${name}</name><Icon><href>${href}</href></Icon><LatLonBox><north>1</north><south>0</south><east>1</east><west>0</west></LatLonBox></GroundOverlay>`
+  const kml = (...o: string[]) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>${o.join('')}<Placemark><name>p</name></Placemark></Document></kml>`
+  const names = (xml: string) => [...new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('name')].map((n) => n.textContent)
+
+  it('取得できない（probe が false の）外部画像の GroundOverlay だけを取り除く', async () => {
+    const out = await dropUnloadableOverlays(kml(overlay('ok', 'https://a.test/ok.png'), overlay('ng', 'https://a.test/ng.png')), async (u) => u.endsWith('ok.png'), 'https:')
+    expect(names(out!)).toEqual(['ok', 'p'])
+  })
+  it('KMZ 同梱（相対パス）・data URI の画像と、画像を持たないものは probe せず残す。変更が無ければ null', async () => {
+    const probed: string[] = []
+    const out = await dropUnloadableOverlays(kml(overlay('rel', 'files/a.png'), overlay('data', 'data:image/png;base64,AAAA')), async (u) => (probed.push(u), false), 'https:')
+    expect(out).toBeNull()
+    expect(probed).toEqual([])
+  })
+  it('http の画像は、https のページでは https へ直して probe し、成功すれば href も書き換える', async () => {
+    const probed: string[] = []
+    const out = await dropUnloadableOverlays(kml(overlay('x', 'http://a.test/x.png')), async (u) => (probed.push(u), true), 'https:')
+    expect(probed).toEqual(['https://a.test/x.png'])
+    expect(out).toContain('<href>https://a.test/x.png</href>')
+    // http のページではそのまま
+    const same = await dropUnloadableOverlays(kml(overlay('x', 'http://a.test/x.png')), async () => true, 'http:')
+    expect(same).toBeNull()
+  })
+  it('同じ URL は 1 回だけ probe する', async () => {
+    let n = 0
+    await dropUnloadableOverlays(kml(overlay('a', 'https://a.test/x.png'), overlay('b', 'https://a.test/x.png')), async () => (n++, true), 'https:')
+    expect(n).toBe(1)
+  })
+  it('prepareForCesium が通す（取得できない外部画像の GroundOverlay を外した KML を返す）', async () => {
+    const file = new File([kml(overlay('ng', 'https://a.test/ng.png'))], 'a.kml')
+    const out = await prepareForCesium(file, undefined, async () => false)
+    expect(names(await out.text())).toEqual(['p'])
   })
 })

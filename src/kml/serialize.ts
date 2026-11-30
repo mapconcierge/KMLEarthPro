@@ -1,5 +1,5 @@
 import { formatKmlColor } from './color'
-import type { AbstractView, Coord, Feature, Geometry, GroundOverlay, KmlDocument, Link, Region, Style } from './types'
+import type { AbstractView, Coord, Feature, Geometry, GroundOverlay, KmlDocument, Link, Region, ScreenOverlay, Style, Vec2 } from './types'
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -101,6 +101,27 @@ function overlayBody(o: GroundOverlay): string {
   )
 }
 
+/** vec2Type の要素（属性は、あるものだけ出す） */
+function vec2(name: string, v: Vec2 | undefined): string {
+  if (!v) return ''
+  const a = (n: string, val: string | number | undefined) => (val === undefined ? '' : ` ${n}="${esc(String(val))}"`)
+  return `<${name}${a('x', v.x)}${a('y', v.y)}${a('xunits', v.xunits)}${a('yunits', v.yunits)}/>`
+}
+
+/** ScreenOverlay 固有の要素。XSD の順序は color → drawOrder → Icon → overlayXY → screenXY → rotationXY → size → rotation */
+function screenOverlayBody(o: ScreenOverlay): string {
+  return (
+    (o.color ? tag('color', formatKmlColor(o.color)) : '') +
+    tag('drawOrder', o.drawOrder) +
+    (o.href !== undefined ? `<Icon>${tag('href', o.href)}</Icon>` : '') +
+    vec2('overlayXY', o.overlayXY) +
+    vec2('screenXY', o.screenXY) +
+    vec2('rotationXY', o.rotationXY) +
+    vec2('size', o.size) +
+    tag('rotation', o.rotation)
+  )
+}
+
 /** 文書中に gx:LatLonQuad が 1 つでもあるか（あれば gx の名前空間を宣言する） */
 function usesGx(f: Feature): boolean {
   return f.kind === 'GroundOverlay' ? !!f.quad : f.kind === 'Document' || f.kind === 'Folder' ? f.children.some(usesGx) : false
@@ -114,6 +135,7 @@ function feature(f: Feature, ind: string): string {
   if (f.kind === 'Placemark')
     return `${ind}<Placemark${idAttr}>${head}${inline}${f.geometry ? geometry(f.geometry) : ''}</Placemark>\n`
   if (f.kind === 'GroundOverlay') return `${ind}<GroundOverlay${idAttr}>${head}${inline}${overlayBody(f)}</GroundOverlay>\n`
+  if (f.kind === 'ScreenOverlay') return `${ind}<ScreenOverlay${idAttr}>${head}${inline}${screenOverlayBody(f)}</ScreenOverlay>\n`
   if (f.kind === 'NetworkLink')
     return `${ind}<NetworkLink${idAttr}>${head}${inline}${f.refreshVisibility ? tag('refreshVisibility', 1) : ''}${f.flyToView ? tag('flyToView', 1) : ''}${link(f.link)}</NetworkLink>\n`
   return `${ind}<${f.kind}${idAttr}>${head}${inline}\n${f.children.map((c) => feature(c, ind + '  ')).join('')}${ind}</${f.kind}>\n`

@@ -23,3 +23,17 @@
 .engine-hidden {
   display: none;
 }
+
+/* ScreenOverlay（画面に固定の画像）。エンジンの画面の上、Balloon（z-index 5）の下。地図の操作を邪魔しない */
+.screen-overlays {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.screen-overlay {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+}

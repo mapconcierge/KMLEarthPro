@@ -14,6 +14,9 @@ import type {
   NetworkLink,
   Placemark,
   Region,
+  ScreenOverlay,
+  Units,
+  Vec2,
 
   Style,
   StyleMap,
@@ -272,9 +275,38 @@ function parseGroundOverlay(el: Element, base: Omit<GroundOverlay, 'kind'>, warn
   }
 }
 
+/** vec2Type の要素（overlayXY など）。属性が無ければ undefined のまま（既定値は使う側）。不正な数値・単位は無いものとして扱う */
+function parseVec2(el: Element | undefined): Vec2 | undefined {
+  if (!el) return undefined
+  const n = (a: string) => {
+    const t = el.getAttribute(a)
+    const v = t === null || t.trim() === '' ? NaN : Number(t)
+    return Number.isFinite(v) ? v : undefined
+  }
+  const u = (a: string): Units | undefined => oneOf(el.getAttribute(a) ?? undefined, ['fraction', 'pixels', 'insetPixels'] as const)
+  return { x: n('x'), y: n('y'), xunits: u('xunits'), yunits: u('yunits') }
+}
+
+/** <ScreenOverlay>（画面に固定の画像） */
+function parseScreenOverlay(el: Element, base: Omit<ScreenOverlay, 'kind'>): ScreenOverlay {
+  const icon = child(el, 'Icon')
+  return {
+    kind: 'ScreenOverlay',
+    ...base,
+    href: icon && text(icon, 'href'),
+    color: parseKmlColor(text(el, 'color')),
+    drawOrder: optNum(el, 'drawOrder'),
+    overlayXY: parseVec2(child(el, 'overlayXY')),
+    screenXY: parseVec2(child(el, 'screenXY')),
+    rotationXY: parseVec2(child(el, 'rotationXY')),
+    size: parseVec2(child(el, 'size')),
+    rotation: optNum(el, 'rotation'),
+  }
+}
+
 function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
   const name = el.localName
-  if (name !== 'Placemark' && name !== 'Folder' && name !== 'Document' && name !== 'NetworkLink' && name !== 'GroundOverlay') {
+  if (name !== 'Placemark' && name !== 'Folder' && name !== 'Document' && name !== 'NetworkLink' && name !== 'GroundOverlay' && name !== 'ScreenOverlay') {
     return undefined
   }
   const base = {
@@ -303,6 +335,7 @@ function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
     return pm
   }
   if (name === 'GroundOverlay') return parseGroundOverlay(el, { ...base, style }, doc.warnings)
+  if (name === 'ScreenOverlay') return parseScreenOverlay(el, { ...base, style })
   if (name === 'NetworkLink') {
     const nl: NetworkLink = {
       kind: 'NetworkLink',

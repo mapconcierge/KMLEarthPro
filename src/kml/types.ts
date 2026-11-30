@@ -172,11 +172,36 @@ export interface GroundOverlay extends FeatureBase {
   box?: LatLonBox
   quad?: [Coord, Coord, Coord, Coord]
 }
-export type Feature = Placemark | Folder | NetworkLink | GroundOverlay
+/** vec2Type（画像・画面上の点や大きさ）の単位。fraction は割合、pixels は px、insetPixels は右上の角からの px（x は右から、y は上から） */
+export type Units = 'fraction' | 'pixels' | 'insetPixels'
+/** vec2Type。省略された属性は undefined のまま持ち（保存で値を足さない）、既定値（x = y = 1、単位 fraction）は使う側で補う */
+export interface Vec2 {
+  x?: number
+  y?: number
+  xunits?: Units
+  yunits?: Units
+}
+/**
+ * 画面に固定の画像（凡例・ロゴなど）。overlayXY（画像上の点。原点は画像の左下）を screenXY（画面上の点。原点は画面の左下）へ
+ * 対応づけて置く。size は -1 が元の寸法、0 が縦横比の維持、n が寸法の指定。rotation は反時計回り（度）で、rotationXY（画面上の点）が中心。
+ * 要素が省略されたときの既定値は仕様に無い（src/kml/screen-overlay.ts の仮定）ので、省略は undefined のまま持つ
+ */
+export interface ScreenOverlay extends FeatureBase {
+  kind: 'ScreenOverlay'
+  href?: string
+  color?: KmlColor
+  drawOrder?: number
+  overlayXY?: Vec2
+  screenXY?: Vec2
+  rotationXY?: Vec2
+  size?: Vec2
+  rotation?: number
+}
+export type Feature = Placemark | Folder | NetworkLink | GroundOverlay | ScreenOverlay
 
-/** 子を持つ（Document / Folder）なら子の一覧、それ以外（Placemark / NetworkLink / GroundOverlay）は空 */
+/** 子を持つ（Document / Folder）なら子の一覧、それ以外（Placemark / NetworkLink / GroundOverlay / ScreenOverlay）は空 */
 export function childrenOf(f: Feature): Feature[] {
-  return f.kind === 'Placemark' || f.kind === 'NetworkLink' || f.kind === 'GroundOverlay' ? [] : f.children
+  return f.kind === 'Placemark' || f.kind === 'NetworkLink' || f.kind === 'GroundOverlay' || f.kind === 'ScreenOverlay' ? [] : f.children
 }
 
 export interface KmlDocument {

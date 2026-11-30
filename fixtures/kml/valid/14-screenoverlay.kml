@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>screen overlays</name>
+    <!-- 画面（地図の領域）に固定の画像。位置・大きさ・insetPixels・縦横比・回転・visibility の確認用 -->
+    <ScreenOverlay>
+      <name>center</name>
+      <drawOrder>2</drawOrder>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAAeCAIAAAD/+uoYAAAAMUlEQVR42u3OQQkAAAgAsetfWlP4EAYLsKbeSVpaWlpaWlpaWlpaWlpaWlpaWlr6ygK3JAFisbhcmgAAAABJRU5ErkJggg==</href></Icon>
+      <overlayXY x="0.5" y="0.5" xunits="fraction" yunits="fraction"/>
+      <screenXY x="0.5" y="0.5" xunits="fraction" yunits="fraction"/>
+    </ScreenOverlay>
+    <ScreenOverlay>
+      <name>top-left sized</name>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAGUlEQVR42mNgYPhPARrVPKp5VPOo5gHVDAAUwI6AwA6ITgAAAABJRU5ErkJggg==</href></Icon>
+      <overlayXY x="0" y="1" xunits="fraction" yunits="fraction"/>
+      <screenXY x="0" y="1" xunits="fraction" yunits="fraction"/>
+      <size x="100" y="50" xunits="pixels" yunits="pixels"/>
+    </ScreenOverlay>
+    <ScreenOverlay>
+      <name>top-right inset</name>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAKUlEQVR42u3NMQ0AAAjAsPlXgVRkwNGkf2u6IRaLxWKxWCwWi8Xiv/ECp8juH4waZ0kAAAAASUVORK5CYII=</href></Icon>
+      <overlayXY x="1" y="1" xunits="fraction" yunits="fraction"/>
+      <screenXY x="16" y="16" xunits="insetPixels" yunits="insetPixels"/>
+    </ScreenOverlay>
+    <ScreenOverlay>
+      <name>bottom-left aspect</name>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR42mP4f4dhQBDDqMWjFo9aPGrxqMWjFo9aPGrxyLEYAL9ozKyutoB7AAAAAElFTkSuQmCC</href></Icon>
+      <overlayXY x="0" y="0" xunits="fraction" yunits="fraction"/>
+      <screenXY x="0" y="0" xunits="fraction" yunits="fraction"/>
+      <size x="0.25" y="0" xunits="fraction" yunits="fraction"/>
+    </ScreenOverlay>
+    <ScreenOverlay>
+      <name>rotated</name>
+      <drawOrder>1</drawOrder>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3QsQkAMAwDQe0/WbZKZhAm4OLgWxWn5KTqpiv1og0AAAAAYNLvfwAAAAAAAAAAAAAAAAAAAAAAVgIeWkjc6uijynsAAAAASUVORK5CYII=</href></Icon>
+      <overlayXY x="0.5" y="0.5" xunits="fraction" yunits="fraction"/>
+      <screenXY x="0.75" y="0.5" xunits="fraction" yunits="fraction"/>
+      <rotationXY x="0.75" y="0.5" xunits="fraction" yunits="fraction"/>
+      <size x="128" y="64" xunits="pixels" yunits="pixels"/>
+      <rotation>30</rotation>
+    </ScreenOverlay>
+    <ScreenOverlay>
+      <name>hidden</name>
+      <visibility>0</visibility>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADIAAAAyCAIAAACRXR/mAAAAOUlEQVR42u3OAQkAAAwDoPUvvdfYQTCAaTooWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWr9aB2NDdZaOD0T1AAAAAElFTkSuQmCC</href></Icon>
+      <overlayXY x="0.5" y="0.5" xunits="fraction" yunits="fraction"/>
+      <screenXY x="0.25" y="0.5" xunits="fraction" yunits="fraction"/>
+    </ScreenOverlay>
+  </Document>
+</kml>

@@ -9,6 +9,8 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- COEP は、Firefox 以外では credentialless（CORS・CORP が無い外部画像も出す。開発サーバーと揃える）。Service Worker 側の判定（scripts/build-app-sw.mjs の COEP_TAIL）と同じにすること -->
+    <script>window.coi = { coepCredentialless: () => !window.netscape }</script>
     <!-- Service Worker（クロスオリジン分離 + GroundOverlay のタイル中継）。生成物: scripts/build-app-sw.mjs -->
     <script src="app-sw.js"></script>
     <script type="module" src="/src/main.tsx"></script>

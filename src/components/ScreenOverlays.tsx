@@ -18,22 +18,33 @@ interface Item {
 function ScreenOverlayImage({ item, screen, z }: { item: Item; screen: Dim; z: number }) {
   const [native, setNative] = useState<Dim | null>(null)
   const [failed, setFailed] = useState(false)
+  // 外部画像は、まず通常の取得（CORS を使わない）で試し、失敗したら CORS（crossOrigin=anonymous）で 1 回だけ取り直す。
+  // 本番（GitHub Pages）は COEP が require-corp になる環境（Firefox など）があり、CORS も Cross-Origin-Resource-Policy も
+  // 持たない外部画像は、通常の取得だと遮断される。CORS を許可しているサーバーなら、取り直しで読める
+  const [cors, setCors] = useState(false)
   useEffect(() => {
     setNative(null)
     setFailed(false)
+    setCors(false)
   }, [item.url])
   if (failed) return null
   const { overlay } = item
   const layout = native && screen.w > 0 && screen.h > 0 ? screenOverlayLayout(overlay, screen, native) : null
   return (
     <img
+      key={cors ? 'cors' : 'plain'} // 取り直しのときは要素ごと作り直す（属性の変更だけでは再取得されないことがあるため）
       className="screen-overlay"
       data-key={item.key}
       src={upgradeInsecureUrl(item.url, globalThis.location?.protocol)}
       alt={overlay.name ?? ''}
+      crossOrigin={cors ? 'anonymous' : undefined}
       draggable={false}
       onLoad={(e) => setNative({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
       onError={() => {
+        if (!cors) {
+          setCors(true) // CORS で取り直す
+          return
+        }
         console.warn(`[ScreenOverlay] 画像を読み込めません: ${overlay.href}`, overlay.name ?? item.key)
         setFailed(true)
       }}

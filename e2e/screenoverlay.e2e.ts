@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { dropText } from './helpers'
 
 /**
@@ -180,4 +182,47 @@ test('サイドバーのツリーに「画面オーバーレイ」として出�
   await box.press('Enter')
   await page.waitForTimeout(1500)
   await expect(page.locator('.search-result', { hasText: 'KML' }).filter({ hasText: 'center' })).toHaveCount(0)
+})
+
+// ---- 外部画像（本番では、CORS も Cross-Origin-Resource-Policy も無い外部画像が COEP で遮断され、描かれなかった） ----
+
+const PNG = Buffer.from(FIXTURE.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/)![1], 'base64')
+const ext = (name: string, href: string) =>
+  `<ScreenOverlay><name>${name}</name><Icon><href>${href}</href></Icon><overlayXY x="0" y="1" xunits="fraction" yunits="fraction"/><screenXY x="0" y="1" xunits="fraction" yunits="fraction"/><size x="64" y="32" xunits="pixels" yunits="pixels"/></ScreenOverlay>`
+
+async function serveImage(handler: (origin: string | undefined) => { status: number; headers: Record<string, string> }): Promise<{ server: Server; url: string; requests: (string | undefined)[] }> {
+  const requests: (string | undefined)[] = []
+  const server = createServer((req, res) => {
+    requests.push(req.headers.origin)
+    const r = handler(req.headers.origin)
+    res.writeHead(r.status, { 'content-type': 'image/png', ...r.headers })
+    res.end(r.status === 200 ? PNG : '')
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  return { server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/logo.png`, requests }
+}
+
+test('通常の取得が拒否される外部画像は、CORS（crossOrigin=anonymous）で取り直して描く。画像が無ければ警告して描かない', async ({ page }) => {
+  test.setTimeout(120_000)
+  // Origin ヘッダーが無い（通常の <img>）なら 403、CORS の取得（Origin あり）なら 200 + CORS 許可。
+  // 本番で COEP が require-corp になる環境（Firefox など）で、CORP の無い画像が通常の取得で遮断されるのを、開発サーバーで再現する
+  const corsOnly = await serveImage((origin) => (origin ? { status: 200, headers: { 'access-control-allow-origin': '*' } } : { status: 403, headers: {} }))
+  const missing = await serveImage(() => ({ status: 404, headers: {} }))
+  try {
+    const warnings: string[] = []
+    page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()) })
+    await page.goto('')
+    await page.locator('.map-view').waitFor()
+    await dropText(page, 'ext.kml', `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>${ext('cors-only', corsOnly.url)}${ext('missing', missing.url)}</Document></kml>`)
+    await expect
+      .poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.screen-overlay')].filter((i) => i.alt === 'cors-only' && i.naturalWidth > 0).length), { timeout: 30_000 })
+      .toBe(1)
+    expect(corsOnly.requests.some((o) => o === undefined), '最初は通常の取得（Origin なし）').toBe(true)
+    expect(corsOnly.requests.some((o) => o !== undefined), '失敗したあと、CORS（Origin あり）で取り直した').toBe(true)
+    await expect.poll(() => warnings.some((w) => w.includes('[ScreenOverlay] 画像を読み込めません')), { timeout: 30_000 }).toBe(true)
+    expect(missing.requests.length, '画像が無いものは、通常 → CORS の 2 回で諦める').toBe(2)
+  } finally {
+    corsOnly.server.close()
+    missing.server.close()
+  }
 })

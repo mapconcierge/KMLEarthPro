@@ -92,3 +92,50 @@ test('本番相当: 初回にリロードして分離され、Service Worker は
     await context.close()
   }
 })
+
+test('本番相当: CORS も CORP も無い外部画像の ScreenOverlay が出る。文書の COEP は credentialless（開発サーバーと同じ）', async ({ browser }) => {
+  test.setTimeout(240_000)
+  // 本番だけ COEP が require-corp で、外部画像が遮断されていた（開発サーバーは最初から credentialless）。
+  // 画像のサーバーは、CORS も Cross-Origin-Resource-Policy も付けない（多くの KML の画像サーバーと同じ）
+  const fixture = readFileSync('fixtures/kml/valid/14-screenoverlay.kml', 'utf8')
+  const png = Buffer.from(fixture.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/)![1], 'base64')
+  const plain = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'image/png' })
+    res.end(png)
+  })
+  const corsOnly = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*' })
+    res.end(png)
+  })
+  await Promise.all([plain, corsOnly].map((s) => new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))))
+  const url = (s: Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}/logo.png`
+  const so = (name: string, href: string, y: number) =>
+    `<ScreenOverlay><name>${name}</name><Icon><href>${href}</href></Icon><overlayXY x="0" y="1" xunits="fraction" yunits="fraction"/><screenXY x="0" y="${y}" xunits="fraction" yunits="fraction"/><size x="64" y="32" xunits="pixels" yunits="pixels"/></ScreenOverlay>`
+  const kml = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>${so('plain', url(plain), 1)}${so('cors-only', url(corsOnly), 0.8)}</Document></kml>`
+
+  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
+  const page = await context.newPage()
+  try {
+    await page.goto('')
+    await page.waitForFunction(() => window.crossOriginIsolated && !!navigator.serviceWorker.controller, undefined, { timeout: 90_000 })
+    // Service Worker が制御している状態で読み込み直したときの、文書のヘッダー
+    const res = await page.reload()
+    const headers = res!.headers()
+    expect(headers['cross-origin-embedder-policy'], '文書の COEP（Chromium）').toBe('credentialless')
+    await page.waitForFunction(() => window.crossOriginIsolated, undefined, { timeout: 30_000 })
+
+    await page.locator('.map-view').waitFor()
+    await page.evaluate((t) => {
+      const dt = new DataTransfer()
+      dt.items.add(new File([t], 'ext.kml'))
+      document.querySelector('.map-view')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    }, kml)
+    await expect
+      .poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.screen-overlay')].filter((i) => i.naturalWidth > 0).map((i) => i.alt).sort()), { timeout: 30_000 })
+      .toEqual(['cors-only', 'plain'])
+  } finally {
+    await context.close()
+    plain.close()
+    corsOnly.close()
+  }
+})

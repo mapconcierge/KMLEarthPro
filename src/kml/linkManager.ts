@@ -1,14 +1,13 @@
 import { useKmlStore, linkKey, type KmlEntry } from '../store/kmlStore'
 import { readKmlFile } from './kmz'
 import { buildLinkUrl, findNetworkLinks, nextRefreshDelayMs, normalizeArchivePath, resolveHref, type FoundLink, type LinkBase } from './networkLink'
-import { VIEW_DRIVEN_MODES } from './cesium-prep'
 import { parseKml } from './parse'
 import { regionActive, type RegionView } from './region'
 import { validateKmlSemantics } from './validate'
 
 // NetworkLink の取得・更新を行う。取得した文書は「派生エントリ」として kmlStore へ積み、
-// MapLibre / Navara は既存の購読（syncKml）でそのまま描画する。Cesium は自前の NetworkLink 処理があり、
-// 派生エントリには file が無いので二重には描かない。
+// MapLibre / Navara は既存の購読（syncKml）でそのまま描画する。Cesium は、NetworkLink を取り除いた KML を
+// KmlDataSource に渡し（cesium-prep）、派生エントリの file を別の KmlDataSource で描く。
 
 /** NetworkLink をたどる最大の深さ（循環参照・暴走の打ち切り） */
 const MAX_DEPTH = 5
@@ -162,9 +161,9 @@ async function load(c: Controller, first: boolean): Promise<void> {
       status: 'loaded',
       doc,
       resources,
-      // 表示範囲に連動するモード（onStop / onRegion）は、Cesium の KmlDataSource に任せず（cesium-prep 参照）
-      // こちらで取得する。派生エントリに file を持たせると Cesium も描く。他のモードは Cesium が自前で取得する
-      file: VIEW_DRIVEN_MODES.includes(viewMode(c)) ? file : undefined,
+      // NetworkLink は Cesium の KmlDataSource に任せず（cesium-prep 参照）こちらで取得する。
+      // 派生エントリに file を持たせると、Cesium もそれを描く
+      file,
       // 同じ KMZ の中から読んだ文書は、その KMZ の同梱ファイルを共有する
       files: target.kind === 'file' ? parent.files : files,
       base: inArchive ? { dir: base.dir ?? '' } : base,

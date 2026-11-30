@@ -2,36 +2,26 @@ import { hasElevatedGeometry, resolveKmlAltitudes, type HeightSources } from './
 import { readKmlFile, writeKmz } from './kmz'
 
 // Cesium の KmlDataSource に渡す前の下ごしらえ。
-// KmlDataSource は viewRefreshMode=onRegion の NetworkLink を警告つきで無視する。onStop は再取得するが、
-// 再取得の URL には最初の読み込み時の BBOX がそのまま残る。原因（Cesium 1.145 のソースと単体ページでの再現で確認）:
-// processNetworkLinkQueryString が href（Resource）の [bboxWest] などを読み込み時に置換して書き換え、その同じ href を
-// networkLinkInfo.href として保持するため、更新時に clone した href にはもう置換するプレースホルダーが無い。
-// アプリでは読み込み時のカメラが地球全体だったので、BBOX が常に -180,-90,180,90 になっていた。
-// そこで表示範囲に連動する 2 つのモードは Cesium に渡さず取り除き、linkManager が取得して派生エントリとして描かせる。
-
-/** 表示範囲に連動する viewRefreshMode（linkManager が担当するもの） */
-export const VIEW_DRIVEN_MODES = ['onStop', 'onRegion']
-
-/** 名前空間に依らず、子孫のうち localName が一致する最初の要素 */
-const child = (el: Element, name: string) => Array.from(el.getElementsByTagName('*')).find((e) => e.localName === name)
+// NetworkLink は、種類によらず Cesium に渡さず取り除き、linkManager が取得して派生エントリとして描かせる。理由:
+// - 自己参照・循環する NetworkLink で、KmlDataSource は同じ URL を際限なく取得してタブがクラッシュする
+//   （Cesium 1.147.0 単体で再現。processNetworkLink に深さの上限も取得済み URL の記録も見当たらない。Issue #10）。
+//   linkManager は、循環参照の検出と深さの上限で止める
+// - viewRefreshMode=onRegion は KmlDataSource が警告つきで無視する
+// - onStop は再取得の URL に最初の読み込み時の BBOX が残り続ける（Cesium 1.145 のソースと単体ページでの再現で確認）。
+//   processNetworkLinkQueryString が href（Resource）の [bboxWest] などを読み込み時に置換して書き換え、その同じ href を
+//   networkLinkInfo.href として保持するため、更新時に clone した href にはもう置換するプレースホルダーが無い（Issue #7）
+// 取得は、MapLibre・Navara と同じ linkManager に一本化している（更新モード・表示範囲連動・flyToView も同じ挙動になる）。
 
 /**
- * NetworkLink のうち viewRefreshMode が onStop / onRegion のものを取り除いた KML 文字列。
- * 該当が無ければ null（呼び出し側は元のファイルをそのまま使う）
+ * NetworkLink（入れ子のフォルダ内・旧形式の Url も含む）をすべて取り除いた KML 文字列。
+ * NetworkLink が無ければ null（呼び出し側は元のファイルをそのまま使う）
  */
-export function stripViewDrivenLinks(kml: string): string | null {
+export function stripNetworkLinks(kml: string): string | null {
   const doc = new DOMParser().parseFromString(kml, 'application/xml')
   if (doc.getElementsByTagName('parsererror').length) return null
-  let removed = 0
-  for (const nl of Array.from(doc.getElementsByTagName('*')).filter((e) => e.localName === 'NetworkLink')) {
-    const link = child(nl, 'Link') ?? child(nl, 'Url')
-    const mode = link && child(link, 'viewRefreshMode')?.textContent?.trim()
-    if (mode && VIEW_DRIVEN_MODES.includes(mode)) {
-      nl.parentNode?.removeChild(nl)
-      removed++
-    }
-  }
-  return removed ? new XMLSerializer().serializeToString(doc) : null
+  const links = Array.from(doc.getElementsByTagName('*')).filter((e) => e.localName === 'NetworkLink')
+  for (const nl of links) nl.parentNode?.removeChild(nl)
+  return links.length ? new XMLSerializer().serializeToString(doc) : null
 }
 
 /**
@@ -41,7 +31,7 @@ export function stripViewDrivenLinks(kml: string): string | null {
  */
 export async function prepareForCesium(file: File, heights?: HeightSources): Promise<File> {
   const { kml, files } = await readKmlFile(file)
-  let out = stripViewDrivenLinks(kml)
+  let out = stripNetworkLinks(kml)
   if (heights && hasElevatedGeometry(out ?? kml)) out = (await resolveKmlAltitudes(out ?? kml, heights)) ?? out
   if (out === null) return file
   const isKmz = Object.keys(files).length > 0 || /\.kmz$/i.test(file.name)

@@ -172,22 +172,35 @@ export default function NavaraView({ visible }: Props) {
         if (st.basemap !== prev.basemap) applyBasemap()
       })
 
+      // 建物（Re:Earth Buildings。CesiumJS の「建物（全世界）」と同じ tileset）。ズームが大きいとき、かつ「建物」のチェックがオンのときだけ載せる
       let buildings: { source: Source; layerId: string } | null = null
-      view.on('postUpdate', () => {
+      const removeBuildings = () => {
+        if (!buildings) return
+        // レイヤーが参照している間はソースを消せないので順序を守る
+        view.deleteLayerById(buildings.layerId)
+        buildings.source.delete()
+        buildings = null
+      }
+      const updateBuildings = () => {
         const zoom = view.camera.zoom
         if (zoom === undefined) return
-
-        if (!buildings && zoom >= BUILDINGS_ADD_ZOOM) {
+        const wanted = useLayerStore.getState().globalBuildings
+        if (!wanted) {
+          removeBuildings() // オフにしたら、ズームによらず外す
+        } else if (!buildings && zoom >= BUILDINGS_ADD_ZOOM) {
           const source = view.addSource({ type: '3d-tiles', url: BUILDINGS_TILESET })
           const layer = view.addLayer({ type: '3d-tiles', source })
           buildings = { source, layerId: layer.id }
         } else if (buildings && zoom < BUILDINGS_REMOVE_ZOOM) {
-          // レイヤーが参照している間はソースを消せないので順序を守る
-          view.deleteLayerById(buildings.layerId)
-          buildings.source.delete()
-          buildings = null
+          removeBuildings()
         }
+      }
+      view.on('postUpdate', updateBuildings)
+      // チェックの切り替えを、次の更新を待たずに反映する（オンに戻したとき、見えている縮尺ならすぐ載せる）
+      useLayerStore.subscribe((st, prev) => {
+        if (st.globalBuildings !== prev.globalBuildings) updateBuildings()
       })
+      registerDebug('navara-buildings', () => buildings !== null)
 
       // 各 TileJSON / tileset.json が要求する帰属表示
       view.attribution?.add([

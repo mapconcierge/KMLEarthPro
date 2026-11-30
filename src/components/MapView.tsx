@@ -59,10 +59,10 @@ export default function MapView() {
     // 読み込み直後（それらを足す前）のレイヤーを控える
     let baseLayers: BaseLayers | undefined
     const applyBasemap = () => {
-      if (baseLayers) setBasemapVisible(map, baseLayers, useLayerStore.getState().basemap)
+      if (baseLayers) setBasemapVisible(map, baseLayers, useLayerStore.getState().basemap, useLayerStore.getState().globalBuildings)
     }
     const unsubscribeLayers = useLayerStore.subscribe((s, prev) => {
-      if (s.basemap !== prev.basemap) applyBasemap()
+      if (s.basemap !== prev.basemap || s.globalBuildings !== prev.globalBuildings) applyBasemap()
     })
 
     map.on('load', () => {
@@ -71,6 +71,8 @@ export default function MapView() {
       registerDebug('maplibre', () => ({
         // ベースマップ由来のレイヤーの現在の visibility（'visible' / 'none'）の一覧と、アプリが足したレイヤーの visibility
         base: [...baseLayers!.keys()].map((id) => map.getLayoutProperty(id, 'visibility') ?? 'visible'),
+        // 建物のレイヤー（building・building-3d）の現在の visibility
+        buildings: [...baseLayers!].filter(([, l]) => l.building).map(([id]) => map.getLayoutProperty(id, 'visibility') ?? 'visible'),
         hillshade: map.getLayer('mapterhorn-hillshade') ? (map.getLayoutProperty('mapterhorn-hillshade', 'visibility') ?? 'visible') : null,
         terrain: !!map.getTerrain(),
       }))

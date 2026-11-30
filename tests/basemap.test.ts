@@ -3,7 +3,7 @@ import { captureBaseLayers, setBasemapVisible } from '../src/adapters/maplibre-b
 import { useLayerStore } from '../src/store/layerStore'
 
 /** 最小の MapLibre 風のスタブ（レイヤーとその layout.visibility だけ持つ） */
-function fakeMap(layers: { id: string; layout?: { visibility?: 'visible' | 'none' } }[]) {
+function fakeMap(layers: { id: string; 'source-layer'?: string; layout?: { visibility?: 'visible' | 'none' } }[]) {
   const state = new Map(layers.map((l) => [l.id, l.layout?.visibility ?? 'visible']))
   return {
     getStyle: () => ({ layers: layers.map((l) => ({ ...l })) }) as never,
@@ -35,6 +35,35 @@ describe('MapLibre のベースマップの表示切替', () => {
     expect(m.state.get('mapterhorn-hillshade')).toBe('visible')
     expect(m.state.get('kml-abc-fill')).toBe('visible')
     expect(m.state.get('water')).toBe('none')
+  })
+
+  describe('建物（source-layer が building）は「建物」のチェックでも切り替える', () => {
+    const style = [{ id: 'background' }, { id: 'water' }, { id: 'building', 'source-layer': 'building' }, { id: 'building-3d', 'source-layer': 'building' }]
+    const vis = (m: ReturnType<typeof fakeMap>) => Object.fromEntries(m.state)
+
+    it('建物だけがオフなら、建物のレイヤーだけ隠れ、他のベースマップは残る', () => {
+      const m = fakeMap(style)
+      const layers = captureBaseLayers(m)
+      expect([...layers.entries()].filter(([, l]) => l.building).map(([id]) => id)).toEqual(['building', 'building-3d'])
+      setBasemapVisible(m, layers, true, false)
+      expect(vis(m)).toEqual({ background: 'visible', water: 'visible', building: 'none', 'building-3d': 'none' })
+      setBasemapVisible(m, layers, true, true)
+      expect(Object.values(vis(m)).every((v) => v === 'visible')).toBe(true)
+    })
+    it('ベースマップがオフなら、建物がオンでも建物は隠れる（建物はベースマップの一部）', () => {
+      const m = fakeMap(style)
+      const layers = captureBaseLayers(m)
+      setBasemapVisible(m, layers, false, true)
+      expect(Object.values(vis(m)).every((v) => v === 'none')).toBe(true)
+      // ベースマップを戻すとき、建物がオフなら建物は隠れたまま
+      setBasemapVisible(m, layers, true, false)
+      expect(vis(m)).toEqual({ background: 'visible', water: 'visible', building: 'none', 'building-3d': 'none' })
+    })
+    it('建物のレイヤーが最初から非表示なら、オンに戻しても非表示のまま', () => {
+      const m = fakeMap([{ id: 'building', 'source-layer': 'building', layout: { visibility: 'none' } }])
+      setBasemapVisible(m, captureBaseLayers(m), true, true)
+      expect(m.state.get('building')).toBe('none')
+    })
   })
 
   it('無くなったレイヤーは飛ばす（例外にしない）', () => {

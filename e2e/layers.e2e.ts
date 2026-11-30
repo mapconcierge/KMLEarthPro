@@ -210,3 +210,101 @@ test('CesiumJS: PLATEAU・建物（全世界）のチェックで 3D Tiles が�
   await page.waitForTimeout(10_000)
   expect((await state()).global, '全世界の建物: 読み込み中にオフにしても、読み込み完了後に載らない').toBe(false)
 })
+
+// ---- 建物（全世界）のチェックは 3 エンジン共通 ----
+// Navara の灰色の建物は Re:Earth Buildings（CesiumJS の「建物（全世界）」と同じ tileset）。以前は CesiumJS にしか効かず、Navara では外せなかった。
+// MapLibre の 3D 建物は OpenFreeMap のスタイルの建物（building・building-3d）。
+
+const buildingsBox = (page: Page) => page.getByRole('checkbox', { name: /建物（全世界）/ })
+
+/** Navara の建物の灰色（130,129,128 前後）の画素数。基図（Papers）の道路などはもっと明るい */
+async function grayBuildingPixels(page: Page): Promise<number> {
+  const shot = (await page.screenshot()).toString('base64')
+  return page.evaluate(async (shot) => {
+    const canvas = [...document.querySelectorAll('canvas')].find((c) => c.getBoundingClientRect().width > 0)!
+    const r = canvas.getBoundingClientRect()
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + shot
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const k = img.width / window.innerWidth
+    const d = ctx.getImageData(Math.round(r.left * k), Math.round(r.top * k), Math.round(r.width * k), Math.round((r.height - 80) * k)).data
+    let n = 0
+    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 130) < 10 && Math.abs(d[i + 1] - 129) < 10 && Math.abs(d[i + 2] - 128) < 10) n++
+    return n
+  }, shot)
+}
+
+test('MapLibre: 建物（全世界）のチェックで、スタイルの建物のレイヤーだけが隠れる。ベースマップとの組み合わせも正しい', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('')
+  await page.locator('.map-view').waitFor()
+  await page.waitForTimeout(5000)
+  const dbg = () => debug(page, 'maplibre') as Promise<{ base: string[]; buildings: string[]; hillshade: string | null }>
+  const start = await dbg()
+  expect(start.buildings.length, 'building と building-3d').toBe(2)
+  expect(start.buildings.every((v) => v === 'visible')).toBe(true)
+  const baseVisible = start.base.filter((v) => v === 'visible').length
+
+  await buildingsBox(page).uncheck()
+  await expect.poll(async () => (await dbg()).buildings.every((v) => v === 'none')).toBe(true)
+  const off = await dbg()
+  expect(off.base.filter((v) => v === 'visible').length, '建物の 2 レイヤーだけが減る').toBe(baseVisible - 2)
+
+  // ベースマップをオフ → オン: 建物がオフのままなら、建物は隠れたまま。建物をオンに戻すと現れる
+  await basemapBox(page).uncheck()
+  await expect.poll(async () => (await dbg()).base.every((v) => v === 'none')).toBe(true)
+  await basemapBox(page).check()
+  await expect.poll(async () => (await dbg()).base.filter((v) => v === 'visible').length).toBe(baseVisible - 2)
+  expect((await dbg()).buildings.every((v) => v === 'none')).toBe(true)
+  await buildingsBox(page).check()
+  await expect.poll(async () => (await dbg()).base.filter((v) => v === 'visible').length).toBe(baseVisible)
+
+  // 建物がオンでもベースマップがオフなら、建物は隠れる（建物はベースマップの一部）
+  await basemapBox(page).uncheck()
+  await expect.poll(async () => (await dbg()).buildings.every((v) => v === 'none')).toBe(true)
+  expect((await dbg()).hillshade, '地形の陰影は残る').toBe('visible')
+})
+
+test('Navara: 建物（全世界）のチェックで、Re:Earth Buildings の建物が外れ、戻る。外したままなら、寄っても載らない', async ({ page }) => {
+  test.setTimeout(300_000)
+  await page.goto('')
+  await page.locator('.map-view').waitFor()
+  await page.getByText('Navara 3D', { exact: false }).first().click()
+  await expect.poll(() => debug(page, 'navara-buildings'), { timeout: 90_000, intervals: [1000] }).not.toBeUndefined()
+  await page.getByText('東京', { exact: true }).first().click()
+  const loaded = () => debug(page, 'navara-buildings') as Promise<boolean>
+  await expect.poll(loaded, { timeout: 90_000, intervals: [2000], message: '寄ると建物（ズーム 14 以上）が載る' }).toBe(true)
+  await page.waitForTimeout(12_000) // 3D Tiles の読み込み
+  const onPixels = await grayBuildingPixels(page)
+
+  await buildingsBox(page).uncheck()
+  await expect.poll(loaded, { timeout: 30_000 }).toBe(false)
+  await page.waitForTimeout(4000)
+  const offPixels = await grayBuildingPixels(page)
+  console.log(`Navara の建物の灰色の画素: オン ${onPixels} → オフ ${offPixels}`)
+  expect(onPixels, '建物が描かれている').toBeGreaterThan(5000)
+  expect(offPixels, '建物が画面から消える').toBeLessThan(onPixels * 0.1)
+  // 動かしても（更新が走っても）オフのまま
+  await page.evaluate(() => {
+    const a = (window as any).__kmlEarthPro.camera.getState().access['3d-navara']
+    const p = a.get()
+    a.set({ ...p, height: p.height * 1.05 })
+  })
+  await page.waitForTimeout(4000)
+  expect(await loaded(), '動かしてもオフのまま').toBe(false)
+
+  await buildingsBox(page).check()
+  await expect.poll(loaded, { timeout: 30_000, message: '見えている縮尺でオンに戻すと、すぐ載る' }).toBe(true)
+
+  // 外したまま寄っても載らない（チェックの状態が、エンジンの初期化や縮尺の変化より優先される）
+  await buildingsBox(page).uncheck()
+  await expect.poll(loaded, { timeout: 30_000 }).toBe(false)
+  await page.getByText('大阪', { exact: true }).first().click()
+  await page.waitForTimeout(15_000)
+  expect(await loaded(), '外したまま別の場所へ寄っても載らない').toBe(false)
+})

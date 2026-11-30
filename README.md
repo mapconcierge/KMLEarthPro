@@ -26,7 +26,7 @@ KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブ
 4. 左サイドバーの検索欄に、地名・座標（`35.68, 139.76`）・読み込み済み KML の名前を入れて Enter。結果を選ぶとそこへ飛びます
    - 座標と KML の名前はブラウザ内だけで検索します
    - 地名は [Nominatim](https://nominatim.org/)（OpenStreetMap の公開ジオコーダ）で検索します。**Enter を押したときだけ、入力した文字列が Nominatim へ送られます**（自動補完なし）。広域の結果は 500 km の高さまでの表示に丸めます
-5. 左サイドバーの「レイヤー」で、ベースマップ（MapLibre・CesiumJS は OpenFreeMap、Navara は Papers）、PLATEAU 建築物・建物（全世界）〈どちらも CesiumJS のみ〉の表示を切り替えます。ベースマップを隠しても、地形・KML・建物は隠れません
+5. 左サイドバーの「レイヤー」で、ベースマップ（MapLibre・CesiumJS は OpenFreeMap、Navara は Papers）、PLATEAU 建築物〈CesiumJS のみ〉・建物（全世界）〈3 エンジン共通。Navara・CesiumJS は Re:Earth Buildings、MapLibre は OpenFreeMap の建物〉の表示を切り替えます。ベースマップを隠しても、地形と KML は隠れません（MapLibre の建物はベースマップの一部なので、一緒に隠れます）
 
 ## ローカル開発 / Local Development
 

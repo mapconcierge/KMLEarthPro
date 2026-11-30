@@ -201,7 +201,7 @@ export default function Sidebar() {
               <label>
                 <input type="checkbox" checked={basemapVisible} onChange={(e) => setBasemapVisible(e.target.checked)} /> OpenFreeMap
               </label>
-              <span className="layer-note">Navara は Papers（Re:Earth）のタイル。地形・KML・建物は隠さない</span>
+              <span className="layer-note">Navara は Papers（Re:Earth）のタイル。地形・KML は隠さない（MapLibre の建物は、このチェックでも隠れる）</span>
             </li>
             <li>
               <label>
@@ -223,7 +223,7 @@ export default function Sidebar() {
                 />{' '}
                 建物（全世界）
               </label>
-              <span className="layer-note">CesiumJS のみ・PLATEAU 範囲は除外</span>
+              <span className="layer-note">3 エンジン共通（Re:Earth Buildings。MapLibre は OpenFreeMap の建物）。PLATEAU 範囲の除外は CesiumJS のみ</span>
             </li>
           </ul>
         </section>

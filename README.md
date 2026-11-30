@@ -23,6 +23,9 @@ KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブ
 1. [KML Earth Pro を開く](https://mapconcierge.github.io/KMLEarthPro/)
 2. KML/KMZ ファイルをドラッグ＆ドロップ、または左サイドバーから読み込む
 3. 地球儀を操作（Google Earth Pro 互換操作）
+4. 左サイドバーの検索欄に、地名・座標（`35.68, 139.76`）・読み込み済み KML の名前を入れて Enter。結果を選ぶとそこへ飛びます
+   - 座標と KML の名前はブラウザ内だけで検索します
+   - 地名は [Nominatim](https://nominatim.org/)（OpenStreetMap の公開ジオコーダ）で検索します。**Enter を押したときだけ、入力した文字列が Nominatim へ送られます**（自動補完なし）。広域の結果は 500 km の高さまでの表示に丸めます
 
 ## ローカル開発 / Local Development
 
@@ -68,6 +71,7 @@ docs/
 ## データソース・ライセンス / Data Sources & Licenses
 
 - ベースマップ: [OpenFreeMap](https://openfreemap.org/) — ODbL
+- 地名検索: [Nominatim](https://nominatim.org/) — © OpenStreetMap contributors, ODbL（[利用方針](https://operations.osmfoundation.org/policies/nominatim/)に従い、Enter 押下時のみ・1 秒 1 回以内）
 - 地図エンジン: [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) — BSD-3-Clause
 - 3D エンジン: [Navara](https://github.com/maplibre/navara) — MIT/Apache-2.0
 - 3D サブエンジン: [CesiumJS](https://cesium.com/platform/cesiumjs/) — Apache-2.0

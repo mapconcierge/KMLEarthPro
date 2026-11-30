@@ -342,3 +342,59 @@
   color: #666;
   line-height: 1.5;
 }
+
+.search-results {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.search-result {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  color: #c8c8d8;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-result:hover:not(:disabled) {
+  background: #2a2a3e;
+}
+
+.search-result:disabled {
+  color: #666;
+  cursor: default;
+}
+
+.search-type {
+  flex: none;
+  font-size: 0.65rem;
+  color: #7eb8f7;
+}
+
+.search-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-sub {
+  flex: none;
+  font-size: 0.65rem;
+  color: #777;
+}
+
+.search-note {
+  margin: 4px 0 0;
+  font-size: 0.7rem;
+  color: #888;
+}

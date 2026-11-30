@@ -10,6 +10,7 @@ import {
 } from '../store/placeStore'
 import { saveKml } from '../kml/save'
 import KmlTree from './KmlTree'
+import SearchBox from './SearchBox'
 import './Sidebar.css'
 
 const ENGINES: { id: Engine; label: string; badge: string; version: string }[] = [
@@ -101,7 +102,7 @@ export default function Sidebar() {
         </section>
         <section className="nav-section">
           <h2>検索</h2>
-          <input type="search" placeholder="場所を検索..." className="search-input" aria-label="場所を検索" />
+          <SearchBox />
         </section>
         <section className="nav-section">
           <h2>場所</h2>

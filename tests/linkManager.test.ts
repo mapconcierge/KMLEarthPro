@@ -86,14 +86,14 @@ describe('linkManager の循環参照・深さ上限', () => {
     expect(calls).toEqual([HOST + 'b.kml', HOST + 'c.kml'])
   })
 
-  it('循環でない鎖でも、深さ 5 を超えては取得しない', async () => {
+  it('循環でない鎖でも、深さ 20 を超えては取得しない（階層タイルの深さは通す）', async () => {
     const files: Record<string, string> = {}
-    for (let i = 1; i <= 9; i++) files[`d${i}.kml`] = kml(`d${i + 1}.kml`, `D${i}`)
+    for (let i = 1; i <= 29; i++) files[`d${i}.kml`] = kml(`d${i + 1}.kml`, `D${i}`)
     const calls = mockServer(files)
     addRoot('d0.kml', kml('d1.kml'))
     await vi.waitFor(() => expect(messages().some((m) => m.includes('上限'))).toBe(true))
-    expect(calls).toHaveLength(5)
-    expect(Math.max(...derived().map((e) => e.depth ?? 0))).toBe(5)
+    expect(calls).toHaveLength(20)
+    expect(Math.max(...derived().map((e) => e.depth ?? 0))).toBe(20)
   })
 
   it('親を取り除くと、取得した派生エントリも取り除かれる', async () => {

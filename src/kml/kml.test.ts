@@ -93,6 +93,11 @@ describe('resolveIconHref', () => {
   })
   it('解決できなければ undefined', () => {
     expect(resolveIconHref('missing.png', res)).toBeUndefined()
+    // URL から取得した KML の相対パスは、その KML の URL を基準に解決する（同梱ファイルがあればそちらを優先）
+    expect(resolveIconHref('154.png', undefined, 'https://e.com/r/8/227/154.kml')).toBe('https://e.com/r/8/227/154.png')
+    expect(resolveIconHref('../icon.png', {}, 'https://e.com/r/8/a.kml')).toBe('https://e.com/r/icon.png')
+    expect(resolveIconHref('files/a b.png', res, 'https://e.com/x.kml')).toBe('blob:x/1')
+    expect(resolveIconHref('missing.png', undefined, undefined)).toBeUndefined()
     expect(resolveIconHref(undefined, res)).toBeUndefined()
   })
 })

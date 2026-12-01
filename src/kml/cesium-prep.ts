@@ -25,6 +25,29 @@ export function stripNetworkLinks(kml: string): string | null {
   return links.length ? new XMLSerializer().serializeToString(doc) : null
 }
 
+/**
+ * Icon の href（GroundOverlay・ScreenOverlay・IconStyle）の相対パスを、その KML の URL を基準に絶対 URL へ直した KML 文字列。
+ * URL から取得した文書（NetworkLink の先）を Cesium へ File として渡すと、相対パスの基準が失われ、ページ基準に解決されて
+ * 画像を取得できないため。相対パスが無ければ null
+ */
+export function absolutizeIconHrefs(kml: string, baseUrl: string): string | null {
+  const doc = new DOMParser().parseFromString(kml, 'application/xml')
+  if (doc.getElementsByTagName('parsererror').length) return null
+  let changed = false
+  for (const icon of Array.from(doc.getElementsByTagName('*')).filter((e) => e.localName === 'Icon')) {
+    const href = Array.from(icon.children).find((c) => c.localName === 'href')
+    const h = href?.textContent?.trim() ?? ''
+    if (!href || h === '' || /^[a-z][a-z0-9+.-]*:/i.test(h)) continue
+    try {
+      href.textContent = new URL(h, baseUrl).href
+      changed = true
+    } catch {
+      /* 解決できないものはそのまま */
+    }
+  }
+  return changed ? new XMLSerializer().serializeToString(doc) : null
+}
+
 /** 画像を CORS 付きで取得できるか（取得は HTTP キャッシュに載るので、Cesium の取得は通常キャッシュを使う） */
 export type ImageProbe = (url: string) => Promise<boolean>
 
@@ -82,9 +105,10 @@ export async function dropUnloadableOverlays(kml: string, probe: ImageProbe = de
  * heights を渡すと、absolute / relativeToGround のジオメトリの高度を楕円体高へ直す
  * （KmlDataSource はそれらをそのまま楕円体高として描くため。resolveKmlAltitudes 参照）
  */
-export async function prepareForCesium(file: File, heights?: HeightSources, probe?: ImageProbe): Promise<File> {
+export async function prepareForCesium(file: File, heights?: HeightSources, probe?: ImageProbe, baseUrl?: string): Promise<File> {
   const { kml, files } = await readKmlFile(file)
   let out = stripNetworkLinks(kml)
+  if (baseUrl) out = absolutizeIconHrefs(out ?? kml, baseUrl) ?? out
   out = (await dropUnloadableOverlays(out ?? kml, probe)) ?? out
   if (heights && hasElevatedGeometry(out ?? kml)) out = (await resolveKmlAltitudes(out ?? kml, heights)) ?? out
   if (out === null) return file

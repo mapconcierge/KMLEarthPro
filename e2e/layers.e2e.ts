@@ -166,7 +166,7 @@ test('チェックの状態は、エンジンの切替をまたいで保たれ�
   await page.getByText('CesiumJS', { exact: false }).first().click()
   await expect.poll(() => debug(page, 'cesium-imagery'), { timeout: 60_000 }).toEqual([false, false])
   await page.getByText('MapLibre GL JS', { exact: false }).first().click()
-  await expect.poll(async () => (await debug(page, 'maplibre')).base.every((v: string) => v === 'none')).toBe(true)
+  await expect.poll(async () => (await debug(page, 'maplibre'))?.base?.every((v: string) => v === 'none') === true).toBe(true)
   await expect(basemapBox(page)).not.toBeChecked()
 })
 

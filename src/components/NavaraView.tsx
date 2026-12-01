@@ -306,7 +306,7 @@ export default function NavaraView({ visible }: Props) {
               })
             : Promise.resolve(e.doc)
           )
-            .then((doc) => addKmlToNavara(view, doc!, e.resources))
+            .then((doc) => addKmlToNavara(view, doc!, e.resources, e.base?.url))
             .then((k) => {
               if (!useKmlStore.getState().entries.some((x) => x.id === e.id)) {
                 removeKmlFromNavara(view, k)

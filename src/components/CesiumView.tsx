@@ -603,7 +603,7 @@ export default function CesiumView({ visible }: Props) {
               const Cesium = await import('cesium')
               // camera / canvas は KML の NetworkLink (viewRefreshMode) が参照する。
               // clampToGround で地表に沿わせないと地形から浮いたり埋まったりする
-              const ds: KmlDataSource = await Cesium.KmlDataSource.load(await prepareForCesium(e.file!, cesiumHeights(Cesium, viewer)), {
+              const ds: KmlDataSource = await Cesium.KmlDataSource.load(await prepareForCesium(e.file!, cesiumHeights(Cesium, viewer), undefined, e.base?.url), {
                 camera: viewer.camera,
                 canvas: viewer.canvas,
                 clampToGround: true,

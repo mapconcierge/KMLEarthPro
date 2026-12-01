@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { dropUnloadableOverlays, prepareForCesium, stripNetworkLinks } from '../src/kml/cesium-prep'
+import { absolutizeIconHrefs, dropUnloadableOverlays, prepareForCesium, stripNetworkLinks } from '../src/kml/cesium-prep'
 import { readKmlFile, writeKmz } from '../src/kml/kmz'
 
 const nl = (name: string, link: string) => `<NetworkLink><name>${name}</name><Link><href>http://example.com/${name}.kml</href>${link}</Link></NetworkLink>`
@@ -98,5 +98,23 @@ describe('dropUnloadableOverlays（取得できない画像の GroundOverlay は
     const file = new File([kml(overlay('ng', 'https://a.test/ng.png'))], 'a.kml')
     const out = await prepareForCesium(file, undefined, async () => false)
     expect(names(await out.text())).toEqual(['p'])
+  })
+})
+
+describe('absolutizeIconHrefs（URL から取得した KML の相対パス画像を、その URL 基準の絶対 URL にする）', () => {
+  const kml = (href: string) =>
+    `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><GroundOverlay><Icon><href>${href}</href></Icon></GroundOverlay></Document></kml>`
+  const hrefOf = (xml: string) => new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('href')[0].textContent
+  it('相対パスを基準 URL に対して解決する', () => {
+    expect(hrefOf(absolutizeIconHrefs(kml('154.png'), 'https://h.test/r/8/227/154.kml')!)).toBe('https://h.test/r/8/227/154.png')
+    expect(hrefOf(absolutizeIconHrefs(kml('../x.png'), 'https://h.test/r/8/a.kml')!)).toBe('https://h.test/r/x.png')
+  })
+  it('絶対 URL・data URI は触らず、変更が無ければ null', () => {
+    expect(absolutizeIconHrefs(kml('https://o.test/a.png'), 'https://h.test/a.kml')).toBeNull()
+    expect(absolutizeIconHrefs(kml('data:image/png;base64,AA'), 'https://h.test/a.kml')).toBeNull()
+  })
+  it('prepareForCesium が baseUrl を通す', async () => {
+    const out = await prepareForCesium(new File([kml('a.png')], 'a.kml'), undefined, async () => true, 'https://h.test/d/x.kml')
+    expect(hrefOf(await out.text())).toBe('https://h.test/d/a.png')
   })
 })

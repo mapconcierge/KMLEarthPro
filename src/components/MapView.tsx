@@ -275,7 +275,7 @@ export default function MapView() {
           // アイコン読み込み中の重複登録を防ぐため先に印を付ける
           rendered[e.id] = true
           const entryId = e.id
-          void addKmlToMap(map, entryId, e.doc, e.resources).then((fc) => {
+          void addKmlToMap(map, entryId, e.doc, e.resources, e.base?.url).then((fc) => {
             // 読み込み中に削除されていたら後始末する
             if (!useKmlStore.getState().entries.some((x) => x.id === entryId)) {
               removeKmlFromMap(map, entryId)

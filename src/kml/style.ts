@@ -23,10 +23,21 @@ export function resolveStyle(doc: KmlDocument, f: Feature): Style | undefined {
 export function resolveIconHref(
   href: string | undefined,
   resources: Record<string, string> | undefined,
+  baseUrl?: string,
 ): string | undefined {
   if (!href) return undefined
   if (/^(https?:|data:|blob:)/i.test(href)) return href
-  if (!resources) return undefined
+  // URL から取得した KML（NetworkLink の先など）の相対パスは、その KML の URL を基準に解決する。
+  // 同梱ファイル（KMZ）に在るものを優先する
+  const viaBase = (): string | undefined => {
+    if (!baseUrl) return undefined
+    try {
+      return new URL(href, baseUrl).href
+    } catch {
+      return undefined
+    }
+  }
+  if (!resources) return viaBase()
   // 不正な % 列（"100%.png" など）は、そのままのパスとして扱う
   let path = href
   try {
@@ -39,7 +50,7 @@ export function resolveIconHref(
   // macOS は名前を NFD（濁点・半濁点を分解）で保存するので、KML の href（NFC）と文字列が違うことがある。正規化して照合する
   const nfc = key.normalize('NFC')
   for (const [name, url] of Object.entries(resources)) if (name.normalize('NFC') === nfc) return url
-  return undefined
+  return viaBase()
 }
 
 /** KML 既定のアイコン寸法（px）。scale=1 でこの大きさに描く */

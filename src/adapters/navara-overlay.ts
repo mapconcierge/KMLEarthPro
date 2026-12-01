@@ -59,7 +59,7 @@ async function encodePng(px: Uint8ClampedArray): Promise<ArrayBuffer> {
  * 呼び出し側（addKmlToNavara）は、描画順が追加順なので、ベクターより前に呼ぶ。
  * Service Worker が使えない環境では、描かずに警告して空を返す。範囲の無いもの・画像を引けないものも、描かずに警告する
  */
-export async function addGroundOverlaysToNavara(view: View, doc: KmlDocument, resources?: Record<string, string>): Promise<NavaraOverlay[]> {
+export async function addGroundOverlaysToNavara(view: View, doc: KmlDocument, resources?: Record<string, string>, baseUrl?: string): Promise<NavaraOverlay[]> {
   const found = groundOverlays(doc)
     .filter((f) => f.visible)
     .map((f, order) => ({ f, order }))
@@ -76,7 +76,7 @@ export async function addGroundOverlaysToNavara(view: View, doc: KmlDocument, re
     const name = f.overlay.name ?? f.path.join('/')
     const corners = overlayCorners(f.overlay)
     const mapping = corners && overlayMapping(corners)
-    const url = resolveIconHref(f.overlay.href, resources)
+    const url = resolveIconHref(f.overlay.href, resources, baseUrl)
     if (!corners || !mapping || !url) {
       console.warn(`[Navara] GroundOverlay を描けません（${!url ? `画像 ${f.overlay.href ?? '(href なし)'} を解決できません` : '範囲がありません'}）:`, name)
       continue

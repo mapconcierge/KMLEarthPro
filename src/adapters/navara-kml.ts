@@ -71,12 +71,13 @@ export async function addKmlToNavara(
   view: View,
   doc: KmlDocument,
   resources?: Record<string, string>,
+  baseUrl?: string,
 ): Promise<NavaraKml> {
   // フォント取得に失敗してもラベルが出ないだけで、点・線・面は描く
   await ensureFont(view).catch((e: unknown) => console.warn('[Navara] font load failed:', e))
   // GroundOverlay（地図画像）は、描画順が追加順なので、ベクターより先に足す（点・線・面の下に敷く）
-  const overlays = await addGroundOverlaysToNavara(view, doc, resources)
-  const fc = kmlToGeoJson(doc, resources, { altitude: true })
+  const overlays = await addGroundOverlaysToNavara(view, doc, resources, baseUrl)
+  const fc = kmlToGeoJson(doc, resources, { altitude: true, baseUrl })
   const groups = await prepareIcons(fc)
 
   // Navara の billboard / text の center（アンカー）はレイヤ単位で、フィーチャごとには変えられない。

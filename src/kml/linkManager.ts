@@ -9,8 +9,11 @@ import { validateKmlSemantics } from './validate'
 // MapLibre / Navara は既存の購読（syncKml）でそのまま描画する。Cesium は、NetworkLink を取り除いた KML を
 // KmlDataSource に渡し（cesium-prep）、派生エントリの file を別の KmlDataSource で描く。
 
-/** NetworkLink をたどる最大の深さ（循環参照・暴走の打ち切り） */
-const MAX_DEPTH = 5
+/**
+ * NetworkLink をたどる最大の深さ（暴走の打ち切り）。循環参照は取得元の照合で別に止める。
+ * 階層タイル（zoom 8〜16 の NetworkLink の入れ子など。habs の迅速測図）が途中で止まらないよう、十分な深さにする
+ */
+const MAX_DEPTH = 20
 /** 取得する KML/KMZ の上限サイズ */
 const MAX_BYTES = 50 * 1024 * 1024
 /** 1 回の取得のタイムアウト */

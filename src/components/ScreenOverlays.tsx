@@ -88,7 +88,7 @@ export default function ScreenOverlays() {
       if (!e.doc) continue
       for (const f of screenOverlays(e.doc)) {
         if (!f.visible) continue
-        const url = resolveIconHref(f.overlay.href, e.resources)
+        const url = resolveIconHref(f.overlay.href, e.resources, e.base?.url)
         if (!url) continue
         out.push({ key: `${e.id}/${f.path.join('/')}`, overlay: f.overlay, url, drawOrder: f.overlay.drawOrder ?? 0, order: out.length })
       }

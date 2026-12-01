@@ -32,11 +32,11 @@ function luminance(hex: string): number {
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
 }
 
-function props(name: string | undefined, s: Style | undefined, resources: Record<string, string> | undefined, kmlPath: string) {
+function props(name: string | undefined, s: Style | undefined, resources: Record<string, string> | undefined, kmlPath: string, baseUrl?: string) {
   return {
     // 地図クリックでどの Placemark かを特定するための文書内の位置（FeaturePath を '/' で連結）
     kmlPath,
-    iconHref: resolveIconHref(s?.icon?.href, resources) ?? '',
+    iconHref: resolveIconHref(s?.icon?.href, resources, baseUrl) ?? '',
     iconScale: s?.icon?.scale ?? 1,
     // hotSpot は単位つきの生値で持ち、画像サイズが分かった後に prepareIcons が割合へ直す
     hotX: s?.icon?.hotSpot?.x ?? 0.5,
@@ -68,7 +68,7 @@ function props(name: string | undefined, s: Style | undefined, resources: Record
  * altitude を true にすると、resolveAltitudes で高さを解決したジオメトリを、地表に貼らないフィーチャ
  * （Z は楕円体高。properties.elevated = true）として出す（Navara 用。MapLibre は高度を使わない）
  */
-export function kmlToGeoJson(doc: KmlDocument, resources?: Record<string, string>, opts: { altitude?: boolean } = {}): FeatureCollection {
+export function kmlToGeoJson(doc: KmlDocument, resources?: Record<string, string>, opts: { altitude?: boolean; baseUrl?: string } = {}): FeatureCollection {
   const features: GjFeature[] = []
   const hasResolved = (g: Geometry): boolean => (g.type === 'MultiGeometry' ? g.geometries.some(hasResolved) : isResolved(g))
   const leaves = (g: Geometry): Geometry[] => (g.type === 'MultiGeometry' ? g.geometries.flatMap(leaves) : [g])
@@ -76,7 +76,7 @@ export function kmlToGeoJson(doc: KmlDocument, resources?: Record<string, string
     if (!f.visibility) return
     if (f.kind === 'Placemark') {
       if (!f.geometry) return
-      const p = props(f.name, resolveStyle(doc, f), resources, path.join('/'))
+      const p = props(f.name, resolveStyle(doc, f), resources, path.join('/'), opts.baseUrl)
       if (opts.altitude && hasResolved(f.geometry)) {
         // 地表に貼るものと貼らないものが混ざりうるので、MultiGeometry は部品ごとのフィーチャにする
         for (const g of leaves(f.geometry)) {
@@ -149,6 +149,7 @@ function addGroundOverlays(
   id: string,
   doc: KmlDocument,
   resources: Record<string, string> | undefined,
+  baseUrl: string | undefined,
   add: (layer: Parameters<MlMap['addLayer']>[0]) => void,
 ): void {
   const found = groundOverlays(doc)
@@ -165,7 +166,7 @@ function addGroundOverlays(
   for (const { f } of found) {
     const key = f.path.join('/')
     const corners = overlayCorners(f.overlay)
-    const url = resolveIconHref(f.overlay.href, resources)
+    const url = resolveIconHref(f.overlay.href, resources, baseUrl)
     if (!corners || !url) {
       console.warn(`[MapLibre] GroundOverlay を描けません（${!corners ? '範囲がありません' : `画像 ${f.overlay.href ?? '(href なし)'} を解決できません`}）:`, f.overlay.name ?? key)
       continue
@@ -211,8 +212,9 @@ export async function addKmlToMap(
   id: string,
   doc: KmlDocument,
   resources?: Record<string, string>,
+  baseUrl?: string,
 ): Promise<FeatureCollection> {
-  const fc = kmlToGeoJson(doc, resources)
+  const fc = kmlToGeoJson(doc, resources, { baseUrl })
   const groups = await prepareIcons(fc)
   // MapLibre 側の画像も読み込む。取れなければ円で代用する
   const iconIdByHref = new Map(
@@ -236,7 +238,7 @@ export async function addKmlToMap(
     map.addLayer(layer)
     added.push(layer.id)
   }
-  addGroundOverlays(map, id, doc, resources, add)
+  addGroundOverlays(map, id, doc, resources, baseUrl, add)
   map.addSource(n.src, { type: 'geojson', data: fc })
   const isPoint: FilterSpecification = ['==', ['geometry-type'], 'Point']
   const noIcon: FilterSpecification = ['!', ['has', 'iconGroup']]

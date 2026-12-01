@@ -1,4 +1,4 @@
-import { childrenOf, type Feature, type GroundOverlay, type KmlDocument } from './types'
+import { childrenOf, type Feature, type GroundOverlay, type KmlDocument, type Region } from './types'
 import type { Bounds, FeaturePath } from './target'
 
 // GroundOverlay（地図画像）を地表へ貼るための幾何。エンジンに依存しない純関数。座標は WGS84（EPSG:4326）の度。
@@ -53,16 +53,19 @@ export interface FoundOverlay {
   overlay: GroundOverlay
   /** 自分と祖先の visibility がすべて 1 か（Region は含めない。regionVisibleKeys が別に判定する） */
   visible: boolean
+  /** 自分と祖先（文書・フォルダ）の Region。すべてが有効なときだけ見える（Region は子孫に及ぶ） */
+  regions: Region[]
 }
 
 /** 文書中の GroundOverlay（出現順）。祖先に visibility=0 があれば visible=false */
 export function groundOverlays(doc: KmlDocument): FoundOverlay[] {
   const out: FoundOverlay[] = []
-  const walk = (f: Feature, path: FeaturePath, visible: boolean) => {
+  const walk = (f: Feature, path: FeaturePath, visible: boolean, regions: Region[]) => {
     const v = visible && f.visibility
-    if (f.kind === 'GroundOverlay') out.push({ path, overlay: f, visible: v })
-    else childrenOf(f).forEach((c, i) => walk(c, [...path, i], v))
+    const rs = f.region ? [...regions, f.region] : regions
+    if (f.kind === 'GroundOverlay') out.push({ path, overlay: f, visible: v, regions: rs })
+    else childrenOf(f).forEach((c, i) => walk(c, [...path, i], v, rs))
   }
-  walk(doc.root, [], true)
+  walk(doc.root, [], true, [])
   return out
 }

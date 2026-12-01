@@ -3,7 +3,7 @@ import { Color, fetchFontFamilyFromCss, type FeatureEvaluator, type Source } fro
 import type { DefaultDescriptions } from '@navaramap/three-default-plugin'
 import type { FeatureCollection } from 'geojson'
 import { kmlToGeoJson } from './maplibre-kml'
-import { addGroundOverlaysToNavara, removeNavaraOverlays, setNavaraOverlayVisibleKeys, type NavaraOverlay } from './navara-overlay'
+import { addGroundOverlaysToNavara, removeNavaraOverlays, type NavaraOverlay } from './navara-overlay'
 import { prepareIcons } from './kml-icons'
 import { KML_ICON_BASE_PX } from '../kml/style'
 import { resolveAbsoluteView, type ElevationSampler } from '../kml/camera'
@@ -43,7 +43,7 @@ export interface NavaraKml {
   parts: NavaraPart[]
   /** Region（Lod）で見える Placemark の kmlPath。null なら全部見せる */
   visibleKeys?: Set<string> | null
-  /** GroundOverlay（地図画像）。raster-tile + raster レイヤー。ベクターより先に足す（描画順は追加順） */
+  /** GroundOverlay（地図画像）の取っ手。実体は View 共有の 1 つの raster レイヤー（navara-overlay.ts）。Region はタイルのズームで判定する */
   overlays?: NavaraOverlay[]
 }
 
@@ -54,7 +54,6 @@ export interface NavaraKml {
 export function setNavaraVisibleKeys(k: NavaraKml, keys: Set<string> | null): void {
   k.visibleKeys = keys
   for (const part of k.parts) part.layer?.forceUpdate()
-  if (k.overlays) setNavaraOverlayVisibleKeys(k.overlays, keys)
 }
 
 const LABEL_SIZE_PX = 18

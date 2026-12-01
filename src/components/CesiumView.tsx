@@ -16,6 +16,7 @@ import { useKmlStore } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
 import { FLY_DURATION_MS, PLACE_PITCH_DEG, usePlaceStore } from '../store/placeStore'
+import { sseForTilt } from './cesiumTuning'
 import { MvtImageryProvider } from './MvtImageryProvider'
 import './CesiumView.css'
 
@@ -450,6 +451,8 @@ export default function CesiumView({ visible }: Props) {
       }
       applyBasemap() // 読み込み中にチェックが外されていた場合
       registerDebug('cesium-imagery', () => basemapLayers.map((l) => l.show))
+      // E2E の計測用（開発時だけ）。Cesium の Viewer そのもの
+      registerDebug('cesium-viewer', () => viewer)
       useLayerStore.subscribe((s, prev) => {
         if (s.basemap !== prev.basemap) applyBasemap()
       })
@@ -578,7 +581,14 @@ export default function CesiumView({ visible }: Props) {
       const publishView = () => {
         if (engineIsCesium()) useKmlStore.getState().setView(currentView())
       }
+      // 傾けると、地平線までの地形・イメージャリのタイルが必要になり、重くなる（計測: 傾け 80° で 30 fps、SSE を 5 にすると 50 fps）。
+      // 傾きが大きいほど、地球の描画の許容誤差（maximumScreenSpaceError、既定 2）を緩め、遠方だけを粗くする。真上から斜め 40° までは既定のまま
+      const tuneSse = () => {
+        const tilt = Cesium.Math.toDegrees(viewer.camera.pitch) + 90 // 真上から見下ろす = 0°、水平 = 90°
+        viewer.scene.globe.maximumScreenSpaceError = sseForTilt(tilt)
+      }
       const onMoved = () => {
+        tuneSse()
         applyRegions()
         publishView()
       }

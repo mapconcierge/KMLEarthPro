@@ -1,6 +1,7 @@
 import { useKmlStore, linkKey, type KmlEntry } from '../store/kmlStore'
 import { readKmlFile } from './kmz'
 import { buildLinkUrl, findNetworkLinks, nextRefreshDelayMs, normalizeArchivePath, resolveHref, type FoundLink, type LinkBase } from './networkLink'
+import { FetchQueue } from './fetchQueue'
 import { parseKml } from './parse'
 import { regionActive, type RegionView } from './region'
 import { validateKmlSemantics } from './validate'
@@ -16,6 +17,12 @@ import { validateKmlSemantics } from './validate'
 const MAX_DEPTH = 20
 /** 取得する KML/KMZ の上限サイズ */
 const MAX_BYTES = 50 * 1024 * 1024
+/**
+ * KML の同時取得数の上限。HTTP/2 のサーバーなら十分に大きく、遠くへ引いた画面で数百件が一度に有効になるときの暴走だけを防ぐ。
+ * 待っているものは、画面の中心に近い Region から取る
+ */
+const MAX_CONCURRENT_FETCHES = 16
+const fetchQueue = new FetchQueue(MAX_CONCURRENT_FETCHES)
 /** 1 回の取得のタイムアウト */
 const FETCH_TIMEOUT_MS = 30_000
 
@@ -35,6 +42,8 @@ interface Controller {
   abort?: AbortController
   /** 現在の派生エントリ（更新のたびに作り替える） */
   derivedId?: string
+  /** 領域の外へ出たので中止した（取得の失敗として扱わない） */
+  cancelled?: boolean
   /** 停止済みなら true（非同期の取得が戻ってきても何もしない） */
   stopped: boolean
 }
@@ -59,8 +68,10 @@ export function removeEntryTree(id: string): void {
 async function fetchResource(
   url: string,
   signal: AbortSignal,
+  /** 更新（onInterval / onExpire）のある NetworkLink は、必ず取り直す。無いもの（階層タイルなど）はブラウザのキャッシュを使う */
+  refreshing: boolean,
 ): Promise<{ file: File; headers: { cacheControl: string | null; expires: string | null } }> {
-  const res = await fetch(url, { signal, cache: 'no-store' })
+  const res = await fetch(url, refreshing ? { signal, cache: 'no-store' } : { signal })
   if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`.trim())
   const len = Number(res.headers.get('content-length'))
   if (Number.isFinite(len) && len > MAX_BYTES) throw new Error(`サイズが大きすぎます（${Math.round(len / 1048576)} MB）`)
@@ -92,6 +103,14 @@ function regionOpen(c: Controller): boolean {
   return viewMode(c) !== 'onRegion' || !region || !view || regionActive(region, view)
 }
 
+/** 取得の優先度: NetworkLink の Region の中心と、表示範囲の中心の距離（度）。小さいほど先。分からなければ 0 */
+function distanceToView(c: Controller): number {
+  const view = useKmlStore.getState().view
+  const box = c.link.feature.region?.box
+  if (!view || !box) return 0
+  return Math.hypot((box.west + box.east) / 2 - (view.west + view.east) / 2, (box.south + box.north) / 2 - (view.south + view.north) / 2)
+}
+
 async function load(c: Controller, first: boolean): Promise<void> {
   if (c.loading) return
   const store = useKmlStore.getState()
@@ -110,6 +129,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
     return
   }
   c.loading = true
+  c.cancelled = false
   store.setLink(key, { ...prev, status: 'loading' })
   c.abort = new AbortController()
   const timeout = setTimeout(() => c.abort?.abort(), FETCH_TIMEOUT_MS)
@@ -142,7 +162,9 @@ async function load(c: Controller, first: boolean): Promise<void> {
       // onStop の再取得判定は、拡縮前の表示範囲で比べる（onViewChange と同じ形）
       c.lastViewKey = view && useView ? [view.west, view.south, view.east, view.north].map((x) => x.toFixed(4)).join(',') : undefined
       const url = buildLinkUrl(target.url, link, { ...clientContext(), view: bbox }, useView)
-      const r = await fetchResource(url, c.abort.signal)
+      const refreshing = link.refreshMode === 'onInterval' || link.refreshMode === 'onExpire'
+      const signal = c.abort.signal
+      const r = await fetchQueue.enqueue(() => fetchResource(url, signal, refreshing), () => distanceToView(c), signal)
       file = r.file
       headers = r.headers
       base = { url: target.url }
@@ -185,6 +207,10 @@ async function load(c: Controller, first: boolean): Promise<void> {
     if (delay !== undefined && !c.stopped) c.timer = setTimeout(() => void load(c, false), delay)
   } catch (err: unknown) {
     if (c.stopped) return
+    if (c.cancelled) {
+      useKmlStore.getState().setLink(key, { status: 'inactive', message: 'リージョンの外へ出たため中止しました' })
+      return
+    }
     const aborted = err instanceof DOMException && err.name === 'AbortError'
     const msg = aborted ? `タイムアウト（${FETCH_TIMEOUT_MS / 1000} 秒）` : err instanceof Error ? err.message : String(err)
     // fetch の失敗理由は CORS・ネットワーク断・混在コンテンツなどでブラウザが区別して教えない
@@ -244,6 +270,11 @@ export function startNetworkLinks(): () => void {
         const open = regionOpen(c)
         if (open && !c.derivedId && !c.loading) void load(c, true)
         else if (!open && c.derivedId) void load(c, false) // 外す（load が inactive にする）
+        else if (!open && c.loading && !c.derivedId) {
+          // まだ取得していない（待っている・取得中の）ものは、領域の外へ出たら中止する。戻ったらまた取る
+          c.cancelled = true
+          c.abort?.abort()
+        }
       } else if (mode === 'onStop' && view && c.derivedId) {
         const key = [view.west, view.south, view.east, view.north].map((x) => x.toFixed(4)).join(',')
         if (key === c.lastViewKey) continue

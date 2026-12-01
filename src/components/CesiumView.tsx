@@ -583,14 +583,20 @@ export default function CesiumView({ visible }: Props) {
         publishView()
       }
       let viewTimer: ReturnType<typeof setTimeout> | undefined
+      // moveEnd は、カメラが止まってからだいぶ遅れて出る（計測で、NetworkLink の詳細化の開始が約 0.7 秒遅れた）。
+      // changed（変化が一定以上）でも、短い待ちで測る。動き続けている間も、待ちを延ばさず一定間隔で測る
+      viewer.camera.percentageChanged = 0.02
+      viewer.camera.changed.addEventListener(() => {
+        if (viewTimer === undefined) viewTimer = setTimeout(() => { viewTimer = undefined; onMoved() }, 100)
+      })
       viewer.camera.moveEnd.addEventListener(() => {
         clearTimeout(viewTimer)
-        viewTimer = setTimeout(onMoved, 150)
+        viewTimer = setTimeout(() => { viewTimer = undefined; onMoved() }, 50)
       })
       useEngineStore.subscribe(() => {
         clearTimeout(viewTimer)
         // 表示の切替直後は寸法が確定してから測る
-        viewTimer = setTimeout(onMoved, 400)
+        viewTimer = setTimeout(() => { viewTimer = undefined; onMoved() }, 400)
       })
       const loading = new Set<string>()
       const syncKml = () => {

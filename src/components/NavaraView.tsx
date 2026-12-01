@@ -262,16 +262,17 @@ export default function NavaraView({ visible }: Props) {
         const rv = navaraRegionView(view)
         if (!rv) {
           // 地形レイヤーを付けた直後などは、メッシュができるまで地表を引けない。少し待って測り直す
-          if (retry < 8) viewTimer = setTimeout(() => onMoved(retry + 1), 500)
+          if (retry < 20) viewTimer = setTimeout(() => onMoved(retry + 1), 150)
           return
         }
         applyRegions(rv)
         useKmlStore.getState().setView(rv)
       }
-      // 動きが止まってから測る（イベントは動いている間に連続して出るため、短く待って 1 回にまとめる）
+      // 動きが止まってから測る（イベントは動いている間に連続して出るため、短く待って 1 回にまとめる）。
+      // 待ちが長いと、NetworkLink（onRegion）の詳細化が始まるのが遅れる（計測で、止まってから約 0.8 秒かかっていた）ので短くする
       const scheduleMoved = () => {
         clearTimeout(viewTimer)
-        viewTimer = setTimeout(onMoved, 250)
+        viewTimer = setTimeout(onMoved, 100)
       }
       // camera の move 系イベントは setCamera では出ないことがあるため、postUpdate でカメラ位置の変化を検出する
       let lastCam = ''

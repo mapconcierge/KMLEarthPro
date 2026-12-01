@@ -10,7 +10,7 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { registerDebug } from '../debug'
 import { captureBaseLayers, setBasemapVisible, type BaseLayers } from '../adapters/maplibre-basemap'
-import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisibleKeys, setOverlayVisibleKeys } from '../adapters/maplibre-kml'
+import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisibleKeys } from '../adapters/maplibre-kml'
 import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
 import { centerZoomToPose, poseToCenterZoom, resolveAbsoluteView, VERTICAL_FOV_DEG, viewToCenterZoom } from '../kml/camera'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
@@ -76,6 +76,8 @@ export default function MapView() {
         hillshade: map.getLayer('mapterhorn-hillshade') ? (map.getLayoutProperty('mapterhorn-hillshade', 'visibility') ?? 'visible') : null,
         terrain: !!map.getTerrain(),
       }))
+      // E2E の計測用（開発時だけ）。MapLibre の地図そのもの
+      registerDebug('maplibre-map', () => map)
       map.setProjection({ type: 'globe' })
       // 傾けたとき、遠方ほど低いズームのタイルが選ばれ、建物（OpenMapTiles の building は z13 以上にしか無い）が
       // 描かれなくなる（3D 建物の消失。Navara / Cesium は地平線まで描く）。画面内のズームの差を 1 段階に抑えて遠方も
@@ -225,7 +227,19 @@ export default function MapView() {
       const c = map.getContainer()
       if (c.clientWidth === 0 || c.clientHeight === 0) return null // 非表示（2D 以外のエンジン表示中）
       const b = map.getBounds()
-      return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth(), widthPx: c.clientWidth, heightPx: c.clientHeight }
+      return {
+        west: b.getWest(),
+        south: b.getSouth(),
+        east: b.getEast(),
+        north: b.getNorth(),
+        widthPx: c.clientWidth,
+        heightPx: c.clientHeight,
+        // 傾けたとき、Region を実際に画面へ投影して大きさを測る（手前は大きく、遠方は小さい）
+        project: (lng, lat) => {
+          const p = map.project([lng, lat])
+          return [p.x, p.y]
+        },
+      }
     }
     const applyRegions = () => {
       const view = currentView()
@@ -239,7 +253,6 @@ export default function MapView() {
         if (prev && prev.size === keys.size && [...keys].every((k) => prev.has(k))) continue
         lastKeys[id] = keys
         setKmlVisibleKeys(map, id, full, keys)
-        setOverlayVisibleKeys(map, id, keys)
       }
     }
     // 他のコンポーネント（NetworkLink の更新）が参照する表示範囲。2D を表示しているときだけ公開する

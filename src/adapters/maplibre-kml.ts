@@ -3,7 +3,7 @@ import type { FilterSpecification, Map as MlMap } from 'maplibre-gl'
 import { resolveIconHref, resolveStyle, upgradeInsecureUrl } from '../kml/style'
 import { prepareIcons } from './kml-icons'
 import { elevatedFeatures, isResolved } from './altitude-geojson'
-import { overlayCorners, groundOverlays } from '../kml/overlay'
+import { addMapLibreOverlays, removeMapLibreOverlays, setOverlayBeforeId } from './maplibre-overlay'
 import { childrenOf, type Feature, type Geometry, type KmlDocument, type Style } from '../kml/types'
 
 // 2D(MapLibre) では高度を無視する。アイコンは画像（取れなければ円）、hotSpot とラベル位置に対応。
@@ -138,64 +138,14 @@ const LABEL_GAP_PX = 4
 /** アイコンの無い点のラベル（円の半径 6px + すき間）の ems */
 const LABEL_OFFSET_EM_NO_ICON = 1.2
 
-/**
- * GroundOverlay を image ソース + raster レイヤーとして追加する。呼び出し側がその文書のベクターより先に呼ぶので、
- * 画像は同じ文書の点・線・面の下に敷かれる。drawOrder の昇順（同じなら文書内の順）で積む。
- * 範囲の無いもの・画像を解決できないものは描かない（警告する）。画像の読み込み失敗（CORS・404 など）も警告する。
- * 色は不透明度だけ使い、alt / altitudeMode は無視して地表に貼る
- */
-function addGroundOverlays(
-  map: MlMap,
-  id: string,
-  doc: KmlDocument,
-  resources: Record<string, string> | undefined,
-  baseUrl: string | undefined,
-  add: (layer: Parameters<MlMap['addLayer']>[0]) => void,
-): void {
-  const found = groundOverlays(doc)
-    .map((f, order) => ({ f, order }))
-    .sort((a, b) => (a.f.overlay.drawOrder ?? 0) - (b.f.overlay.drawOrder ?? 0) || a.order - b.order)
-  if (found.length === 0) return
-  const entry = { layers: new Map<string, string>(), sources: [] as string[], onError: (_e: unknown) => {} }
-  entry.onError = (e: unknown) => {
-    const ev = e as { sourceId?: string; error?: unknown }
-    if (ev.sourceId && entry.sources.includes(ev.sourceId)) console.warn('[MapLibre] GroundOverlay の画像を読み込めません:', ev.sourceId, ev.error)
-  }
-  map.on('error', entry.onError)
-  overlaysByDoc.set(id, entry)
-  for (const { f } of found) {
-    const key = f.path.join('/')
-    const corners = overlayCorners(f.overlay)
-    const url = resolveIconHref(f.overlay.href, resources, baseUrl)
-    if (!corners || !url) {
-      console.warn(`[MapLibre] GroundOverlay を描けません（${!corners ? '範囲がありません' : `画像 ${f.overlay.href ?? '(href なし)'} を解決できません`}）:`, f.overlay.name ?? key)
-      continue
-    }
-    const src = `kml-${id}-ov-${key}`
-    map.addSource(src, { type: 'image', url: upgradeInsecureUrl(url, globalThis.location?.protocol), coordinates: corners })
-    entry.sources.push(src)
-    add({
-      id: src,
-      type: 'raster',
-      source: src,
-      layout: { visibility: f.visible ? 'visible' : 'none' },
-      paint: { 'raster-opacity': f.overlay.color?.opacity ?? 1, 'raster-fade-duration': 0 },
-    })
-    entry.layers.set(key, src)
-  }
-}
-
-/** Region / visibility による GroundOverlay の表示切替。keys は visiblePlacemarkKeys の結果（見える kmlPath の集合） */
-export function setOverlayVisibleKeys(map: MlMap, id: string, keys: Set<string>): void {
-  for (const [key, layer] of overlaysByDoc.get(id)?.layers ?? []) {
-    if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', keys.has(key) ? 'visible' : 'none')
-  }
-}
-
 const layerIdsByDoc = new Map<string, string[]>()
-/** 文書ごとの GroundOverlay: kmlPath → レイヤー ID、と image ソース ID、読み込み失敗の警告用リスナー */
-const overlaysByDoc = new Map<string, { layers: Map<string, string>; sources: string[]; onError: (e: unknown) => void }>()
 
+// 合成した GroundOverlay のレイヤーは、KML のベクターレイヤー（点・線・面）の最下の直前に敷く（画像が点・線・面の下になる）
+setOverlayBeforeId(() => {
+  const all = new Set([...layerIdsByDoc.values()].flat())
+  return currentMap && currentMap.getStyle().layers.find((l) => all.has(l.id))?.id
+})
+let currentMap: MlMap | undefined
 /** 文書を描いているレイヤ ID（クリック判定の対象） */
 export const kmlLayerIds = (id: string) => layerIdsByDoc.get(id) ?? []
 
@@ -232,13 +182,21 @@ export async function addKmlToMap(
     else delete p.iconGroup
   }
 
+  currentMap = map
   const n = ids(id)
   const added: string[] = []
   const add = (layer: Parameters<MlMap['addLayer']>[0]) => {
     map.addLayer(layer)
     added.push(layer.id)
   }
-  addGroundOverlays(map, id, doc, resources, baseUrl, add)
+  // GroundOverlay は、全文書で 1 つの合成レイヤーへ（maplibre-overlay.ts）。画像の読み込みは待たない
+  void addMapLibreOverlays(map, id, doc, resources, baseUrl)
+  // 地物が 1 つも無い文書（階層タイルの GroundOverlay だけの KML など）は、ベクターのソースとレイヤーを作らない
+  // （1 文書で十数枚のレイヤーが増え、数百文書で描画が重くなる）
+  if (fc.features.length === 0) {
+    layerIdsByDoc.set(id, added)
+    return fc
+  }
   map.addSource(n.src, { type: 'geojson', data: fc })
   const isPoint: FilterSpecification = ['==', ['geometry-type'], 'Point']
   const noIcon: FilterSpecification = ['!', ['has', 'iconGroup']]
@@ -369,10 +327,5 @@ export function removeKmlFromMap(map: MlMap, id: string): void {
   for (const l of [...(layerIdsByDoc.get(id) ?? [])].reverse()) if (map.getLayer(l)) map.removeLayer(l)
   layerIdsByDoc.delete(id)
   if (map.getSource(n.src)) map.removeSource(n.src)
-  const ov = overlaysByDoc.get(id)
-  if (ov) {
-    map.off('error', ov.onError)
-    for (const src of ov.sources) if (map.getSource(src)) map.removeSource(src)
-    overlaysByDoc.delete(id)
-  }
+  removeMapLibreOverlays(map, id)
 }

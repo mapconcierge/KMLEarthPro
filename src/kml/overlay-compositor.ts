@@ -12,6 +12,13 @@ export const MAX_SOURCE_SIDE = 4096
 
 /** 集合が変わってから作り直すまでの待ち（ms）。NetworkLink の読み込みで次々に変わるのを 1 回にまとめる */
 export const REBUILD_DELAY_MS = 800
+/**
+ * MapLibre の作り直しの待ち（ms）。最後の追加から TRAILING、ただし変化が続いても最初の保留から MAX_WAIT を超えては待たない。
+ * 階層 NetworkLink は、読み込みが数百 ms おきに波のように続くので、REBUILD_DELAY_MS（追加のたびにリセット）だと、
+ * 連鎖が終わるまで何も更新されない。待ちを上限つきにすると、途中経過が出る（計測: 実画面の安定が 0.4〜0.6 秒早い。作り直しは約 2 倍）
+ */
+export const MAPLIBRE_REBUILD_TRAILING_MS = 300
+export const MAPLIBRE_REBUILD_MAX_WAIT_MS = 800
 /** 最初の 1 枚のときの待ち（ms）。何も描いていないので、待たずに作る（同じ tick の複数枚だけまとめる） */
 export const FIRST_REBUILD_DELAY_MS = 30
 /** 作り直したあと、古いレイヤーを残しておく時間（ms）。新しいタイルが届くまで、地図画像が消えないようにする */

@@ -1,7 +1,7 @@
 import { addProtocol, type Map as MlMap } from 'maplibre-gl'
 import { groundOverlays } from '../kml/overlay'
 import { compositeTile } from '../kml/overlay-composite'
-import { createOverlayItem, encodePng, FIRST_REBUILD_DELAY_MS, OLD_LAYER_GRACE_MS, REBUILD_DELAY_MS, type OverlayItem } from '../kml/overlay-compositor'
+import { createOverlayItem, encodePng, FIRST_REBUILD_DELAY_MS, MAPLIBRE_REBUILD_MAX_WAIT_MS, MAPLIBRE_REBUILD_TRAILING_MS, OLD_LAYER_GRACE_MS, type OverlayItem } from '../kml/overlay-compositor'
 import { MAX_ZOOM, TILE_SIZE } from '../kml/overlay-tiles'
 
 // MapLibre で GroundOverlay（地図画像）を描く。画像ごとに source + layer を足すと、階層タイルの KML（数百枚）でレイヤーが爆発し、
@@ -25,6 +25,8 @@ interface Compositor {
   retiring?: Generation
   retireTimer?: ReturnType<typeof setTimeout>
   timer?: ReturnType<typeof setTimeout>
+  /** 保留中の変更が最初に起きた時刻（作り直しで解除） */
+  pendingSince?: number
   /** 世代の ID → タイルの要求を受ける持ち主 */
 }
 
@@ -72,6 +74,7 @@ function flushRetiring(c: Compositor): void {
 
 /** 現在の集合から、新しいソース・レイヤーを作る。古いものは、新しいタイルが届くまで少し残してから消す。beforeId は、画像を敷くレイヤーの位置（KML のベクターの下） */
 function rebuild(c: Compositor, beforeId: () => string | undefined): void {
+  c.pendingSince = undefined
   flushRetiring(c)
   const old = c.current
   c.current = undefined
@@ -104,8 +107,17 @@ export function setOverlayBeforeId(fn: () => string | undefined): void {
 
 function schedule(c: Compositor): void {
   clearTimeout(c.timer)
-  // まだ何も描いていないとき（最初の 1 枚）は待たずに作る。すでに描いているときは、変化をまとめるために待つ
-  c.timer = setTimeout(() => rebuild(c, beforeIdOf), c.current ? REBUILD_DELAY_MS : FIRST_REBUILD_DELAY_MS)
+  // まだ何も描いていないとき（最初の 1 枚）は待たずに作る
+  if (!c.current) {
+    c.pendingSince = undefined
+    c.timer = setTimeout(() => rebuild(c, beforeIdOf), FIRST_REBUILD_DELAY_MS)
+    return
+  }
+  // すでに描いているときは、変化をまとめるために待つ。ただし、変化が続いても、最初の保留から MAX_WAIT を超えては待たない
+  const now = Date.now()
+  c.pendingSince ??= now
+  const wait = Math.max(0, Math.min(MAPLIBRE_REBUILD_TRAILING_MS, c.pendingSince + MAPLIBRE_REBUILD_MAX_WAIT_MS - now))
+  c.timer = setTimeout(() => rebuild(c, beforeIdOf), wait)
 }
 
 /** 文書ごとの取っ手（後始末用）。画像の読み込み中に文書が消えたら、読み込み後に捨てる */

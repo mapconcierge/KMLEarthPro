@@ -69,7 +69,23 @@ docs/
 | Phase 4 | Earth Pro 製品機能・歴代機能 | 未着手 |
 | Phase 5 | 性能・機種差・配布整備 | 未着手 |
 
+## サンプルデータ / Sample Data
+
+[`sampledata/`](sampledata/) に、動作確認用のサンプルデータを置いています。自由に使えます（ライセンス: **CC BY-SA 4.0**）。
+Sample files for trying the app are in [`sampledata/`](sampledata/) — free to use under **CC BY-SA 4.0**.
+
+| フォルダ / Folder | 内容 / Contents |
+|---|---|
+| `Placemark/` | ドローン飛行計画の点・線・面（KML / KMZ） |
+| `GroundImageOverlay/` | 地図画像を貼る GroundOverlay（KMZ） |
+| `ScreenOverlay/` | 画面に固定する ScreenOverlay と、歴史的農業環境閲覧システムへの階層 NetworkLink（`habs_cc.kml`） |
+| `SuperOverlay/` | SuperOverlay（階層 NetworkLink + Region）。Google Earth Pro の KMZ（43 MB）と、MapTiler のフォルダ（フォルダごとドロップで読み込めます） |
+
+詳しくは [`sampledata/README.md`](sampledata/README.md) を参照してください。
+
 ## データソース・ライセンス / Data Sources & Licenses
+
+- サンプルデータ（`sampledata/`）: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)（帰属表示: 古橋大地研究室・青山学院大学。OSM 由来の画像は © OpenStreetMap contributors の表示も必要）
 
 - ベースマップ: [OpenFreeMap](https://openfreemap.org/) — ODbL
 - 地名検索: [Nominatim](https://nominatim.org/) — © OpenStreetMap contributors, ODbL（[利用方針](https://operations.osmfoundation.org/policies/nominatim/)に従い、Enter 押下時のみ・1 秒 1 回以内）

@@ -20,7 +20,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useLayerStore } from '../store/layerStore'
-import { useKmlStore } from '../store/kmlStore'
+import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import './MapView.css'
 
@@ -181,6 +181,7 @@ export default function MapView() {
     // KML: kmlStore の文書を購読して描画する。エンジン切替後も文書は store に残るので、
     // MapLibre が後から初期化されても、すでに読み込まれた KML がここで描かれる
     const rendered: Record<string, true> = {}
+    registerDebug('rendered-maplibre', () => Object.keys(rendered))
     // path 無しは文書全体（最初の視点、無ければ全体の範囲）、あればそのフォルダ/Placemark（自身の視点、
     // 無ければ配下の範囲）へ飛ぶ。範囲は LookAt に直されるので、視点の有無で処理は分かれない
     const flyToKml = (id: string, path: FeaturePath | undefined, duration: number) => {
@@ -284,7 +285,7 @@ export default function MapView() {
     }
     const syncKml = () => {
       if (!ready) return
-      const entries = useKmlStore.getState().entries
+      const entries = visibleEntries(useKmlStore.getState().entries)
       for (const e of entries) {
         if (e.doc && !(e.id in rendered)) {
           // アイコン読み込み中の重複登録を防ぐため先に印を付ける
@@ -292,7 +293,7 @@ export default function MapView() {
           const entryId = e.id
           void addKmlToMap(map, entryId, e.doc, e.resources, e.base?.url).then((fc) => {
             // 読み込み中に削除されていたら後始末する
-            if (!useKmlStore.getState().entries.some((x) => x.id === entryId)) {
+            if (!visibleEntries(useKmlStore.getState().entries).some((x) => x.id === entryId)) {
               removeKmlFromMap(map, entryId)
               delete rendered[entryId]
               return

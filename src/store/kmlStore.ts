@@ -35,6 +35,23 @@ export interface KmlEntry {
   autoFly?: boolean
   /** NetworkLink をたどった深さ（ルートは 0）。循環参照の打ち切りに使う */
   depth?: number
+  /** ユーザーがサイドバーのチェックで隠したか（描かない。KML の visibility とは別で、保存内容は変えない）。派生エントリは祖先の値を引き継ぐ */
+  hidden?: boolean
+}
+
+/** 隠されているか（自分か、NetworkLink の取得元をたどった祖先のどれかが hidden） */
+export function isEntryHidden(entries: KmlEntry[], id: string): boolean {
+  const seen = new Set<string>()
+  for (let e = entries.find((x) => x.id === id); e && !seen.has(e.id); e = e.parent && entries.find((x) => x.id === e!.parent!.id)) {
+    if (e.hidden) return true
+    seen.add(e.id)
+  }
+  return false
+}
+
+/** 描く対象のエントリ（隠されていないもの）。各エンジンの同期は、entries の代わりにこれを見る */
+export function visibleEntries(entries: KmlEntry[]): KmlEntry[] {
+  return entries.some((e) => e.hidden) ? entries.filter((e) => !isEntryHidden(entries, e.id)) : entries
 }
 
 /** NetworkLink ごとの取得状態（キーは `${文書 ID}/${フィーチャのパス}`） */
@@ -72,6 +89,8 @@ interface KmlState {
   add: (entry: KmlEntry) => void
   update: (id: string, patch: Partial<Omit<KmlEntry, 'id'>>) => void
   remove: (id: string) => void
+  /** レイヤーの表示/非表示を切り替える。隠すときは、再表示で視点が飛ばないよう autoFly を切り、選択が配下なら解除する */
+  setHidden: (id: string, hidden: boolean) => void
   registerFlyer: (engine: Engine, fn: Flyer | null) => void
 }
 
@@ -98,6 +117,18 @@ export const useKmlStore = create<KmlState>((set) => ({
       entries: s.entries.filter((e) => e.id !== id),
       selection: s.selection?.id === id ? null : s.selection,
     })),
+  setHidden: (id, hidden) =>
+    set((s) => {
+      const ids = new Set([id])
+      for (let grew = true; grew; ) {
+        grew = false
+        for (const e of s.entries) if (e.parent && ids.has(e.parent.id) && !ids.has(e.id)) ids.add(e.id), (grew = true)
+      }
+      return {
+        entries: s.entries.map((e) => (e.id === id ? { ...e, hidden, autoFly: false } : e)),
+        selection: hidden && s.selection && ids.has(s.selection.id) ? null : s.selection,
+      }
+    }),
   registerFlyer: (engine, fn) =>
     set((s) => ({ flyers: { ...s.flyers, [engine]: fn ?? undefined } })),
 }))

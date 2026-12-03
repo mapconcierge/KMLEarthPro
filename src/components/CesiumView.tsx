@@ -12,7 +12,7 @@ import { ingestDrop } from '../kml/ingest'
 import { normalizeHeading, useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
-import { useKmlStore } from '../store/kmlStore'
+import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
 import { FLY_DURATION_MS, PLACE_PITCH_DEG, usePlaceStore } from '../store/placeStore'
@@ -608,9 +608,10 @@ export default function CesiumView({ visible }: Props) {
         // 表示の切替直後は寸法が確定してから測る
         viewTimer = setTimeout(() => { viewTimer = undefined; onMoved() }, 400)
       })
+      registerDebug('rendered-cesium', () => [...sourcesRef.current.keys()])
       const loading = new Set<string>()
       const syncKml = () => {
-        const entries = useKmlStore.getState().entries
+        const entries = visibleEntries(useKmlStore.getState().entries)
         for (const e of entries) {
           if (e.status !== 'loaded' || !e.file || sourcesRef.current.has(e.id) || loading.has(e.id)) continue
           loading.add(e.id)
@@ -624,6 +625,8 @@ export default function CesiumView({ visible }: Props) {
                 canvas: viewer.canvas,
                 clampToGround: true,
               })
+              // 読み込み中に隠された・削除されたら、加えない
+              if (!visibleEntries(useKmlStore.getState().entries).some((x) => x.id === e.id)) return
               await viewer.dataSources.add(ds)
               sourcesRef.current.set(e.id, ds)
               indexEntities(e.id, ds)

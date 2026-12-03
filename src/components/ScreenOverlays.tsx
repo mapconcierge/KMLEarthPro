@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { screenOverlayLayout, screenOverlays, type Dim } from '../kml/screen-overlay'
 import { resolveIconHref, upgradeInsecureUrl } from '../kml/style'
 import type { ScreenOverlay } from '../kml/types'
-import { useKmlStore } from '../store/kmlStore'
+import { useKmlStore, visibleEntries } from '../store/kmlStore'
 
 // ScreenOverlay（画面に固定の画像。凡例・ロゴなど）を、地図の領域の上に HTML の <img> で描く。
 // 3 エンジン共通の 1 つの層なので、エンジンを切り替えても同じ見た目になる（CesiumJS の KmlDataSource は
@@ -67,7 +67,8 @@ function ScreenOverlayImage({ item, screen, z }: { item: Item; screen: Dim; z: n
 }
 
 export default function ScreenOverlays() {
-  const entries = useKmlStore((s) => s.entries)
+  const allEntries = useKmlStore((s) => s.entries)
+  const entries = useMemo(() => visibleEntries(allEntries), [allEntries])
   const ref = useRef<HTMLDivElement>(null)
   const [screen, setScreen] = useState<Dim>({ w: 0, h: 0 })
 

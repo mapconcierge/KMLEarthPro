@@ -14,7 +14,7 @@ import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
-import { useKmlStore } from '../store/kmlStore'
+import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, PLACE_PITCH_DEG, usePlaceStore } from '../store/placeStore'
 import './NavaraView.css'
 
@@ -230,6 +230,7 @@ export default function NavaraView({ visible }: Props) {
         (await view.sampleTerrainMostDetailed(dem, [{ lat, lng }]))[0]?.height
       const pending: NavaraKml = { parts: [] }
       const rendered: Record<string, NavaraKml> = {}
+      registerDebug('rendered-navara', () => Object.keys(rendered).filter((id) => rendered[id] !== pending))
       // path 無しは文書全体、あればそのフォルダ/Placemark へ（視点の決め方は resolveFlyView）
       const flyToKml = (id: string, path?: FeaturePath) => {
         const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
@@ -290,7 +291,7 @@ export default function NavaraView({ visible }: Props) {
         viewTimer = setTimeout(onMoved, 400)
       })
       const syncKml = () => {
-        const entries = useKmlStore.getState().entries
+        const entries = visibleEntries(useKmlStore.getState().entries)
         for (const e of entries) {
           if (!e.doc || e.id in rendered) continue
           // 非同期（フォント取得）の間に重複登録されないよう先に印を付ける
@@ -309,7 +310,7 @@ export default function NavaraView({ visible }: Props) {
           )
             .then((doc) => addKmlToNavara(view, doc!, e.resources, e.base?.url))
             .then((k) => {
-              if (!useKmlStore.getState().entries.some((x) => x.id === e.id)) {
+              if (!visibleEntries(useKmlStore.getState().entries).some((x) => x.id === e.id)) {
                 removeKmlFromNavara(view, k)
                 delete rendered[e.id]
                 return

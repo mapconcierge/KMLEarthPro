@@ -321,16 +321,6 @@
   color: #555;
   cursor: default;
 }
-.kml-save {
-  margin-left: 4px;
-  padding: 0 6px;
-  font-size: 0.7rem;
-  background: transparent;
-  color: #7eb8f7;
-  border: 1px solid #3a4a66;
-  border-radius: 3px;
-  cursor: pointer;
-}
 
 .app-title-row {
   display: flex;
@@ -397,4 +387,120 @@
   margin: 4px 0 0;
   font-size: 0.7rem;
   color: #888;
+}
+
+.kml-visible {
+  flex: none;
+  margin: 0;
+}
+.kml-name.kml-hidden {
+  color: #777;
+}
+
+/* 右クリックメニュー */
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 190px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: #23233a;
+  border: 1px solid #3a3a55;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.context-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 14px;
+  text-align: left;
+  background: none;
+  border: none;
+  color: #e0e0e0;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.context-menu button:hover:not(:disabled) {
+  background: #34344f;
+}
+.context-menu button.danger {
+  color: #f87171;
+}
+
+/* プロパティのダイアログ */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 16px 18px;
+  background: #1f1f33;
+  color: #e0e0e0;
+  border: 1px solid #3a3a55;
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+.dialog h3 {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+}
+.dialog label {
+  display: block;
+  margin-bottom: 8px;
+}
+.dialog input,
+.dialog textarea {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  padding: 5px 7px;
+  box-sizing: border-box;
+  background: #14141f;
+  color: inherit;
+  border: 1px solid #3a3a55;
+  border-radius: 4px;
+  font: inherit;
+}
+.dialog-info {
+  display: grid;
+  grid-template-columns: 5.5em 1fr;
+  gap: 4px 8px;
+  margin: 10px 0;
+  color: #b8b8c8;
+}
+.dialog-info dt {
+  color: #888;
+}
+.dialog-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dialog-buttons button {
+  padding: 4px 14px;
+  background: transparent;
+  color: #d0d0d0;
+  border: 1px solid #3a3a55;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.dialog-buttons button.primary {
+  background: #2f5fa8;
+  border-color: #2f5fa8;
+  color: #fff;
 }

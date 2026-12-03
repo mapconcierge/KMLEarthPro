@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useEngineStore, type Engine } from '../store/engineStore'
-import { useKmlStore } from '../store/kmlStore'
+import { useKmlStore, type KmlEntry } from '../store/kmlStore'
 import { useLayerStore } from '../store/layerStore'
 import {
   FAVORITE_PLACES,
@@ -8,7 +8,10 @@ import {
   usePlaceStore,
   type Place,
 } from '../store/placeStore'
-import { saveKml } from '../kml/save'
+import { deleteEntry } from '../kml/entry-actions'
+import { saveKmlAs } from '../kml/save'
+import KmlContextMenu from './KmlContextMenu'
+import KmlPropertiesDialog from './KmlPropertiesDialog'
 import KmlTree from './KmlTree'
 import SearchBox from './SearchBox'
 import './Sidebar.css'
@@ -36,6 +39,14 @@ export default function Sidebar() {
   const currentPlaceId = usePlaceStore((s) => s.currentId)
   const setTouring = usePlaceStore((s) => s.setTouring)
   const [favoritesOpen, setFavoritesOpen] = useState(true)
+  // レイヤー名の右クリックメニューと、プロパティのダイアログ
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
+  const [propsId, setPropsId] = useState<string | null>(null)
+  const menuEntry = menu && allEntries.find((x) => x.id === menu.id)
+  const propsEntry = propsId ? allEntries.find((x) => x.id === propsId) : undefined
+  const removeLayer = (e: KmlEntry) => {
+    if (window.confirm(`「${e.name}」を削除しますか？\n（読み込んだ内容が地図と一覧から外れます。元のファイルは変わりません）`)) deleteEntry(e.id)
+  }
   // KML ごとのフォルダ/Placemark 一覧の開閉
   const [treeOpen, setTreeOpen] = useState<Record<string, boolean>>({})
   // 地図クリックで選ばれた文書のツリーが閉じていれば開く
@@ -153,7 +164,15 @@ export default function Sidebar() {
             <ul className="kml-list">
               {kmlEntries.map((e) => (
                 <li key={e.id} className="kml-entry">
-                  <div className={`kml-item kml-${e.status}`} title={e.message ?? e.name}>
+                  <div
+                    className={`kml-item kml-${e.status}`}
+                    title={e.message ?? e.name}
+                    onContextMenu={(ev) => {
+                      if (e.status !== 'loaded' || !e.doc) return
+                      ev.preventDefault()
+                      setMenu({ x: ev.clientX, y: ev.clientY, id: e.id })
+                    }}
+                  >
                     {e.status === 'loaded' && e.doc ? (
                       <button
                         className="kml-tree-caret"
@@ -166,23 +185,21 @@ export default function Sidebar() {
                     ) : (
                       <span className="kml-tree-caret" />
                     )}
+                    <input
+                      type="checkbox"
+                      className="kml-visible"
+                      aria-label={`${e.name} を表示`}
+                      checked={!e.hidden}
+                      disabled={e.status !== 'loaded'}
+                      onChange={(ev) => useKmlStore.getState().setHidden(e.id, !ev.target.checked)}
+                    />
                     <button
-                      className="kml-name"
-                      disabled={e.status !== 'loaded' || !flyToKml}
+                      className={`kml-name${e.hidden ? ' kml-hidden' : ''}`}
+                      disabled={e.status !== 'loaded' || !flyToKml || !!e.hidden}
                       onClick={() => flyToKml?.(e.id)}
                     >
                       {e.name}
                     </button>
-                    {e.status === 'loaded' && e.doc && (
-                      <>
-                        <button className="kml-save" title="KML で保存" onClick={() => saveKml(e, 'kml')}>
-                          KML
-                        </button>
-                        <button className="kml-save" title="KMZ で保存" onClick={() => saveKml(e, 'kmz')}>
-                          KMZ
-                        </button>
-                      </>
-                    )}
                     {e.status === 'loading' && <span className="kml-state">読込中</span>}
                     {e.status === 'error' && <span className="kml-state">エラー</span>}
                   </div>
@@ -194,6 +211,19 @@ export default function Sidebar() {
             </ul>
           )}
         </section>
+        {menu && menuEntry && (
+          <KmlContextMenu
+            x={menu.x}
+            y={menu.y}
+            onClose={() => setMenu(null)}
+            items={[
+              { label: 'レイヤを削除', danger: true, onSelect: () => removeLayer(menuEntry) },
+              { label: '名前をつけて場所を保存…', onSelect: () => void saveKmlAs(menuEntry).catch((err) => window.alert(`保存できませんでした: ${err instanceof Error ? err.message : err}`)) },
+              { label: 'プロパティ/情報を取得', onSelect: () => setPropsId(menuEntry.id) },
+            ]}
+          />
+        )}
+        {propsEntry && <KmlPropertiesDialog key={propsEntry.id} entry={propsEntry} onClose={() => setPropsId(null)} />}
         <section className="nav-section">
           <h2>レイヤー</h2>
           <ul className="layer-list">

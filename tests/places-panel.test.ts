@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildKmlBlob, saveBaseName, saveKmlAs } from '../src/kml/save'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { buildKmlBlob, saveBaseName } from '../src/kml/save'
 import { kmlProperties } from '../src/kml/properties'
 import { updateEntryProperties } from '../src/kml/entry-actions'
 import { isEntryHidden, useKmlStore, visibleEntries, type KmlEntry } from '../src/store/kmlStore'
@@ -73,22 +73,12 @@ describe('プロパティ', () => {
   })
 })
 
-describe('名前をつけて場所を保存', () => {
+describe('場所をKML/KMZで保存', () => {
   const e = entry('a', { name: 'a/b:c.kmz', doc: parseKml(KML) })
   it('ファイル名にできない文字と拡張子を直す', () => expect(saveBaseName(e)).toBe('a_b_c'))
   it('KML / KMZ の Blob を作る（KMZ は ZIP）', async () => {
     expect(buildKmlBlob(e, 'kml')!.type).toContain('kml')
     const kmz = new Uint8Array(await buildKmlBlob(e, 'kmz')!.arrayBuffer())
     expect([kmz[0], kmz[1]]).toEqual([0x50, 0x4b])
-  })
-  it('保存ダイアログがあれば、選んだ拡張子の形式で書く。キャンセルは cancelled', async () => {
-    const write = vi.fn(), close = vi.fn()
-    const picker = vi.fn(async (o: { suggestedName?: string }) => ({ name: 'x.kml', createWritable: async () => ({ write, close }), o }))
-    expect(await saveKmlAs(e, picker as never)).toBe('saved')
-    expect(picker.mock.calls[0][0].suggestedName).toBe('a_b_c.kmz')
-    expect((write.mock.calls[0][0] as Blob).type).toContain('kml+xml')
-    expect(close).toHaveBeenCalled()
-    const abort = vi.fn(async () => { throw new DOMException('x', 'AbortError') })
-    expect(await saveKmlAs(e, abort as never)).toBe('cancelled')
   })
 })

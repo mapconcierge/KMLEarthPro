@@ -40,7 +40,7 @@ for (const eng of ENGINES) {
     // 右クリックメニューの 3 項目
     await row.locator('.kml-name').click({ button: 'right' })
     const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem')).toHaveText(['レイヤを削除', '名前をつけて場所を保存…', 'プロパティ/情報を取得'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['レイヤを削除', '場所をKML保存...', '場所をKMZ保存...', 'プロパティ/情報を取得'])
 
     // プロパティ: 名前と説明を変える。内容の情報が出る
     await menu.getByRole('menuitem', { name: 'プロパティ/情報を取得' }).click()
@@ -55,12 +55,13 @@ for (const eng of ENGINES) {
     await expect(row.locator('.kml-name')).toHaveText('改名したレイヤー')
     expect(await rendered(page, eng.hook)).toHaveLength(1) // 名前の変更では再描画しない
 
-    // 名前をつけて場所を保存: 保存ダイアログが無い環境では KMZ のダウンロードになる（既定は KMZ）
-    await page.evaluate(() => delete (window as any).showSaveFilePicker)
-    await row.locator('.kml-name').click({ button: 'right' })
-    const download = page.waitForEvent('download')
-    await page.getByRole('menuitem', { name: '名前をつけて場所を保存…' }).click()
-    expect((await download).suggestedFilename()).toBe('改名したレイヤー.kmz')
+    // 場所をKML保存 / KMZ保存: ブラウザのダウンロードで保存される（保存ダイアログは使わない）
+    for (const [item, ext] of [['場所をKML保存...', 'kml'], ['場所をKMZ保存...', 'kmz']] as const) {
+      await row.locator('.kml-name').click({ button: 'right' })
+      const download = page.waitForEvent('download')
+      await page.getByRole('menuitem', { name: item }).click()
+      expect((await download).suggestedFilename()).toBe(`改名したレイヤー.${ext}`)
+    }
 
     // 削除: 確認 → 一覧と描画から消える。キャンセルなら残る
     page.once('dialog', (d) => void d.dismiss())

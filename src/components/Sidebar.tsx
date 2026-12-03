@@ -9,7 +9,7 @@ import {
   type Place,
 } from '../store/placeStore'
 import { deleteEntry } from '../kml/entry-actions'
-import { saveKmlAs } from '../kml/save'
+import { saveKml } from '../kml/save'
 import KmlContextMenu from './KmlContextMenu'
 import KmlPropertiesDialog from './KmlPropertiesDialog'
 import KmlTree from './KmlTree'
@@ -218,7 +218,8 @@ export default function Sidebar() {
             onClose={() => setMenu(null)}
             items={[
               { label: 'レイヤを削除', danger: true, onSelect: () => removeLayer(menuEntry) },
-              { label: '名前をつけて場所を保存…', onSelect: () => void saveKmlAs(menuEntry).catch((err) => window.alert(`保存できませんでした: ${err instanceof Error ? err.message : err}`)) },
+              { label: '場所をKML保存...', onSelect: () => saveKml(menuEntry, 'kml') },
+              { label: '場所をKMZ保存...', onSelect: () => saveKml(menuEntry, 'kmz') },
               { label: 'プロパティ/情報を取得', onSelect: () => setPropsId(menuEntry.id) },
             ]}
           />

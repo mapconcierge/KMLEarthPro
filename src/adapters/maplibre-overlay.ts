@@ -1,7 +1,7 @@
 import { addProtocol, type Map as MlMap } from 'maplibre-gl'
 import { groundOverlays } from '../kml/overlay'
-import { compositeTile } from '../kml/overlay-composite'
-import { createOverlayItem, encodePng, FIRST_REBUILD_DELAY_MS, MAPLIBRE_REBUILD_MAX_WAIT_MS, MAPLIBRE_REBUILD_TRAILING_MS, OLD_LAYER_GRACE_MS, type OverlayItem } from '../kml/overlay-compositor'
+import { compositeTileAsync } from '../kml/overlay-composite'
+import { createLazyOverlayItem, disposeOverlayItem, encodePng, FIRST_REBUILD_DELAY_MS, MAPLIBRE_REBUILD_MAX_WAIT_MS, MAPLIBRE_REBUILD_TRAILING_MS, OLD_LAYER_GRACE_MS, type OverlayItem } from '../kml/overlay-compositor'
 import { MAX_ZOOM, TILE_SIZE } from '../kml/overlay-tiles'
 
 // MapLibre で GroundOverlay（地図画像）を描く。画像ごとに source + layer を足すと、階層タイルの KML（数百枚）でレイヤーが爆発し、
@@ -49,7 +49,7 @@ function ensureProtocol(): void {
   addProtocol(PROTOCOL, async (params) => {
     const m = /^kmlov:\/\/([^/]+)\/(\d+)\/(\d+)\/(\d+)/.exec(params.url)
     const c = m && owners.get(m[1])
-    const px = c && m ? compositeTile(c.items, +m[2], +m[3], +m[4]) : null
+    const px = c && m ? await compositeTileAsync(c.items, +m[2], +m[3], +m[4]) : null
     return { data: px ? await encodePng(px) : await emptyTile() }
   })
 }
@@ -132,10 +132,10 @@ export async function addMapLibreOverlays(map: MlMap, docId: string, doc: Parame
   const entry = { items: [] as OverlayItem[], removed: false }
   handlesByDoc.set(docId, entry)
   for (const f of found) {
-    const item = await createOverlayItem(f, 'MapLibre', resources, baseUrl)
+    const item = createLazyOverlayItem(f, 'MapLibre', resources, baseUrl)
     if (!item) continue
     if (entry.removed) {
-      item.mips.length = 0
+      disposeOverlayItem(item)
       continue
     }
     entry.items.push(item)
@@ -154,10 +154,8 @@ export function removeMapLibreOverlays(map: MlMap, docId: string): void {
   if (!c) return
   let changed = false
   for (const item of entry.items) {
-    if (c.items.delete(item)) {
-      item.mips.length = 0
-      changed = true
-    }
+    disposeOverlayItem(item)
+    if (c.items.delete(item)) changed = true
   }
   if (changed) schedule(c)
 }

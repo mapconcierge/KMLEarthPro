@@ -2,8 +2,8 @@ import type ThreeView from '@navaramap/three'
 import type { Source } from '@navaramap/three'
 import type { DefaultDescriptions } from '@navaramap/three-default-plugin'
 import { groundOverlays } from '../kml/overlay'
-import { compositeTile } from '../kml/overlay-composite'
-import { createOverlayItem, encodePng, OLD_LAYER_GRACE_MS, REBUILD_DELAY_MS, type OverlayItem } from '../kml/overlay-compositor'
+import { compositeTileAsync } from '../kml/overlay-composite'
+import { createLazyOverlayItem, disposeOverlayItem, encodePng, OLD_LAYER_GRACE_MS, REBUILD_DELAY_MS, type OverlayItem } from '../kml/overlay-compositor'
 import { MAX_ZOOM } from '../kml/overlay-tiles'
 import type { KmlDocument } from '../kml/types'
 import { ensureAppServiceWorker, overlayTileUrl, registerOverlayOwner } from '../sw/appServiceWorker'
@@ -69,7 +69,7 @@ function rebuild(c: Compositor): void {
   if (items.length > 0) {
     const id = crypto.randomUUID()
     const unregister = registerOverlayOwner(id, async ({ z, x, y }) => {
-      const px = compositeTile(c.items, z, x, y)
+      const px = await compositeTileAsync(c.items, z, x, y)
       return px ? encodePng(px) : null
     })
     const source = addTileSource(c.view, id, Math.max(...items.map((i) => i.maxZoom)))
@@ -114,15 +114,15 @@ export async function addGroundOverlaysToNavara(view: View, doc: KmlDocument, re
   const c = compositorOf(view)
   const out: NavaraOverlay[] = []
   for (const f of found) {
-    const item = await createOverlayItem(f, 'Navara', resources, baseUrl)
+    const item = createLazyOverlayItem(f, 'Navara', resources, baseUrl)
     if (!item) continue
     c.items.add(item)
     schedule(c)
     out.push({
       key: f.path.join('/'),
       dispose: () => {
+        disposeOverlayItem(item)
         if (!c.items.delete(item)) return
-        item.mips.length = 0
         schedule(c)
       },
     })

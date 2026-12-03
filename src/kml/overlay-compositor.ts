@@ -1,6 +1,6 @@
 import { overlayCorners, type FoundOverlay } from './overlay'
 import type { CompositeItem } from './overlay-composite'
-import { buildMips, maxZoomFor, OVERSAMPLE_ZOOM, overlayMapping, TILE_SIZE, type RGBA } from './overlay-tiles'
+import { buildMips, MAX_ZOOM, maxZoomFor, OVERSAMPLE_ZOOM, overlayMapping, TILE_SIZE, type RGBA } from './overlay-tiles'
 import { resolveIconHref } from './style'
 
 // GroundOverlay を 1 つのラスターソースへ合成するときの、エンジンに依存しない部品（Navara と MapLibre が共有する）。
@@ -27,6 +27,14 @@ export const OLD_LAYER_GRACE_MS = 1500
 /** 合成に加える 1 枚（CompositeItem + そのソースが作るタイルの最大ズーム） */
 export interface OverlayItem extends CompositeItem {
   maxZoom: number
+  /** 後始末済み（読み込み中に外されたら、読み終えても mips を持たない） */
+  disposed?: boolean
+}
+
+/** 集合から外すとき、ミップを手放し、読み込み中のものが後から埋めないようにする */
+export function disposeOverlayItem(item: OverlayItem): void {
+  item.disposed = true
+  item.mips.length = 0
 }
 
 let nextOrder = 0
@@ -87,4 +95,47 @@ export async function createOverlayItem(f: FoundOverlay, tag: string, resources?
     visible: true,
     maxZoom: maxZoomFor(corners, img.width, img.height) + OVERSAMPLE_ZOOM,
   }
+}
+
+/**
+ * 画像を読まずに、合成の 1 枚を作る（遅延読み込み）。範囲・mapping・opacity・Region は KML だけで決まるので即作る。
+ * 画像は、最初にそのタイルが要求されたとき ensureLoaded() が読む（同時の呼び出しは同じ Promise。失敗は 1 回だけ警告し、以後は描かない）。
+ * 画像のサイズが分かるまで maxZoom は MAX_ZOOM（読み込み後に正確な値へ更新。ソースの maxzoom は次の作り直しで反映される）
+ */
+export function createLazyOverlayItem(f: FoundOverlay, tag: string, resources?: Record<string, string>, baseUrl?: string): OverlayItem | null {
+  const name = f.overlay.name ?? f.path.join('/')
+  const corners = overlayCorners(f.overlay)
+  const mapping = corners && overlayMapping(corners)
+  const url = resolveIconHref(f.overlay.href, resources, baseUrl)
+  if (!corners || !mapping || !url) {
+    console.warn(`[${tag}] GroundOverlay を描けません（${!url ? `画像 ${f.overlay.href ?? '(href なし)'} を解決できません` : '範囲がありません'}）:`, name)
+    return null
+  }
+  let loading: Promise<boolean> | undefined
+  const item: OverlayItem = {
+    corners,
+    mapping,
+    mips: [],
+    opacity: f.overlay.color?.opacity ?? 1,
+    drawOrder: f.overlay.drawOrder ?? 0,
+    order: nextOrder++,
+    regions: f.regions,
+    visible: true,
+    maxZoom: MAX_ZOOM,
+    ensureLoaded: () =>
+      (loading ??= (async () => {
+        if (item.disposed) return false
+        try {
+          const img = await loadImage(url, tag)
+          if (item.disposed) return false
+          item.mips.push(...buildMips(img.rgba))
+          item.maxZoom = maxZoomFor(corners, img.width, img.height) + OVERSAMPLE_ZOOM
+          return true
+        } catch (err) {
+          console.warn(`[${tag}] GroundOverlay の画像を読み込めません（CORS・404 など）: ${f.overlay.href}`, err)
+          return false
+        }
+      })()),
+  }
+  return item
 }

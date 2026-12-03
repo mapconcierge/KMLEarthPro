@@ -21,6 +21,8 @@ export interface CompositeItem {
   regions: Region[]
   /** 自分と祖先の visibility がすべて 1 か */
   visible: boolean
+  /** 画像を遅延して読む項目の読み込み（mips を埋める）。読めたら true。無ければ mips は作成時に埋まっている */
+  ensureLoaded?: () => Promise<boolean>
 }
 
 /**
@@ -96,5 +98,27 @@ export function compositeTile(
   if (list.length === 0) return null
   const out = new Uint8ClampedArray(size * size * 4)
   for (const it of list) blendOver(out, render(it.mips, it.mapping, it.corners, z, x, y, size), it.opacity)
+  return out
+}
+
+/**
+ * compositeTile の非同期版。タイルに描く項目だけ画像を読み込んで（遅延読み込み）から合成する。
+ * 読めなかった項目は飛ばし、描くものが無ければ null
+ */
+export async function compositeTileAsync(
+  items: Iterable<CompositeItem>,
+  z: number,
+  x: number,
+  y: number,
+  size = TILE_SIZE,
+  render: typeof renderTile = renderTile,
+): Promise<Uint8ClampedArray | null> {
+  const list = itemsForTile(items, z, x, y)
+  if (list.length === 0) return null
+  const ok = await Promise.all(list.map((it) => (it.ensureLoaded ? it.ensureLoaded() : Promise.resolve(true))))
+  const ready = list.filter((it, i) => ok[i] && it.mips.length > 0)
+  if (ready.length === 0) return null
+  const out = new Uint8ClampedArray(size * size * 4)
+  for (const it of ready) blendOver(out, render(it.mips, it.mapping, it.corners, z, x, y, size), it.opacity)
   return out
 }

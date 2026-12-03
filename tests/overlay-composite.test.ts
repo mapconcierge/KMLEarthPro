@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blendOver, compositeTile, itemsForTile, regionActiveAtTile, regionPixelSizeAtZoom, type CompositeItem } from '../src/kml/overlay-composite'
+import { blendOver, compositeTile, compositeTileAsync, itemsForTile, regionActiveAtTile, regionPixelSizeAtZoom, type CompositeItem } from '../src/kml/overlay-composite'
 import type { Corners } from '../src/kml/overlay'
 import { buildMips, overlayMapping, tileBounds, type RGBA } from '../src/kml/overlay-tiles'
 import type { Region } from '../src/kml/types'
@@ -87,5 +87,35 @@ describe('blendOver / compositeTile', () => {
   it('不透明度が掛かる', () => {
     const out = compositeTile([item(FULL, solid(255, 0, 0), { opacity: 0.5 })], Z, X, Y, 8)!
     expect(px(out, 4, 4)[3]).toBe(128)
+  })
+})
+
+describe('compositeTileAsync（遅延読み込み）', () => {
+  const lazy = (corners: Corners, rgba: RGBA | null, calls: { n: number }): CompositeItem => {
+    const it = item(corners, solid(0, 0, 0), { mips: [] })
+    it.ensureLoaded = async () => {
+      calls.n++
+      if (!rgba) return false
+      it.mips.push(...buildMips(rgba))
+      return true
+    }
+    return it
+  }
+  it('タイルに描く項目だけ読み込み、同期版と同じ結果を返す', async () => {
+    const a = { n: 0 }, far = { n: 0 }
+    const hit = lazy(FULL, solid(255, 0, 0), a)
+    const miss = lazy(cornersOf(T.west + 10, T.south + 10, T.east + 11, T.north + 11), solid(0, 255, 0), far)
+    const out = await compositeTileAsync([hit, miss], Z, X, Y, 8)
+    expect(far.n).toBe(0)
+    expect(a.n).toBe(1)
+    expect(px(out!, 4, 4)).toEqual(px(compositeTile([item(FULL, solid(255, 0, 0))], Z, X, Y, 8)!, 4, 4))
+  })
+  it('読めなかった項目は飛ばし、全部読めなければ null', async () => {
+    const calls = { n: 0 }
+    const ok = lazy(LEFT, solid(0, 0, 255), calls)
+    const bad = lazy(FULL, null, calls)
+    const out = await compositeTileAsync([bad, ok], Z, X, Y, 8)
+    expect(px(out!, 0, 4)[2]).toBe(255)
+    expect(await compositeTileAsync([bad], Z, X, Y, 8)).toBeNull()
   })
 })

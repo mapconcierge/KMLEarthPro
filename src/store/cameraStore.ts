@@ -59,4 +59,8 @@ export function startCameraSync(): () => void {
 }
 
 // E2E テスト用の窓口（開発サーバーのときだけ。本番ビルドには出さない）
-if (import.meta.env.DEV) (globalThis as unknown as { __kmlEarthPro?: unknown }).__kmlEarthPro = { camera: useCameraStore }
+if (import.meta.env.DEV) {
+  // 他のモジュールが先に登録した窓口（debug）を消さないよう、合流させる
+  const g = globalThis as unknown as { __kmlEarthPro?: Record<string, unknown> }
+  g.__kmlEarthPro = { ...g.__kmlEarthPro, camera: useCameraStore }
+}

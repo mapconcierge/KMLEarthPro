@@ -3,6 +3,7 @@ import { readKmlFile } from './kmz'
 import { buildLinkUrl, findNetworkLinks, nextRefreshDelayMs, normalizeArchivePath, resolveHref, type FoundLink, type LinkBase } from './networkLink'
 import { FetchQueue } from './fetchQueue'
 import { parseKml } from './parse'
+import { rebaseArchiveHrefs } from './archive-hrefs'
 import { regionActive, type RegionView } from './region'
 import { validateKmlSemantics } from './validate'
 
@@ -96,11 +97,24 @@ function scaledBbox(v: RegionView, scale: number) {
 
 const viewMode = (c: Controller) => c.link.feature.link?.viewRefreshMode ?? 'never'
 
-/** onRegion の NetworkLink が、いま取得してよいか。表示範囲が分からない（2D 以外）ときは有効として扱う */
+/**
+ * Region で取得を制御する NetworkLink か。Region を持つ NetworkLink は、viewRefreshMode によらず、Region が有効なときだけ取得する
+ * （KML の仕様。Google Earth Pro の SuperOverlay の KMZ は、Region を付けて viewRefreshMode を書かない）。
+ * onStop は、停止後の再取得を優先する（従来どおり）
+ */
+function regionGated(c: Controller): boolean {
+  return !!c.link.feature.region && viewMode(c) !== 'onStop'
+}
+
+/**
+ * Region で制御する NetworkLink が、いま取得してよいか。表示範囲がまだ分からないときは、取得せずに待つ
+ * （表示範囲が公開されたとき onViewChange が再評価する。分からないまま開けると、階層タイルの全部を一気にたどってしまう）
+ */
 function regionOpen(c: Controller): boolean {
   const view = useKmlStore.getState().view
   const region = c.link.feature.region
-  return viewMode(c) !== 'onRegion' || !region || !view || regionActive(region, view)
+  if (!regionGated(c) || !region) return true
+  return !!view && regionActive(region, view)
 }
 
 /** 取得の優先度: NetworkLink の Region の中心と、表示範囲の中心の距離（度）。小さいほど先。分からなければ 0 */
@@ -121,7 +135,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
 
   const depth = (parent.depth ?? 0) + 1
   const prev = store.links[key]
-  // viewRefreshMode=onRegion: リージョンの外にいる間は取得せず、すでに取得した内容も外す
+  // Region で制御する NetworkLink: リージョンの外にいる間は取得せず、すでに取得した内容も外す
   if (!regionOpen(c)) {
     if (c.derivedId) removeEntryTree(c.derivedId)
     c.derivedId = undefined
@@ -170,7 +184,19 @@ async function load(c: Controller, first: boolean): Promise<void> {
       base = { url: target.url }
     }
 
-    const { kml, resources, files } = await readKmlFile(file)
+    const read = await readKmlFile(file)
+    const { files } = read
+    let { kml, resources } = read
+    if (target.kind === 'file') {
+      // KMZ・フォルダ内の入れ子の KML: 画像の Blob URL は、アーカイブ全体で 1 つの map（親が持つもの）を共有する。
+      // その KML のある dir を基準にした相対 href は、アーカイブのルートからのパスへ直しておく（Cesium へ渡す File にも反映する）
+      resources = parent.resources ?? {}
+      const rebased = rebaseArchiveHrefs(kml, base.dir ?? '')
+      if (rebased !== null) {
+        kml = rebased
+        file = new File([rebased], file.name)
+      }
+    }
     // 取得した KMZ（同梱ファイルがある）の相対参照は、その KMZ の中から解決する
     const inArchive = target.kind === 'file' || Object.keys(files).length > 0 || /\.kmz$/i.test(file.name)
     const doc = parseKml(kml)
@@ -266,7 +292,7 @@ export function startNetworkLinks(): () => void {
     for (const c of controllers.values()) {
       const mode = viewMode(c)
       const link = c.link.feature.link
-      if (mode === 'onRegion') {
+      if (regionGated(c)) {
         const open = regionOpen(c)
         if (open && !c.derivedId && !c.loading) void load(c, true)
         else if (!open && c.derivedId) void load(c, false) // 外す（load が inactive にする）

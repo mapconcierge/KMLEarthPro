@@ -104,3 +104,66 @@ describe('linkManager の循環参照・深さ上限', () => {
     await vi.waitFor(() => expect(derived()).toHaveLength(0))
   })
 })
+
+describe('linkManager の KMZ・フォルダ内の NetworkLink（SuperOverlay）', () => {
+  let stop: () => void
+  beforeEach(() => {
+    useKmlStore.setState({ entries: [], links: {}, view: null })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stop = startNetworkLinks()
+  })
+  afterEach(() => {
+    stop()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const box = (w: number, s: number, e: number, n: number) => `<Region><LatLonAltBox><north>${n}</north><south>${s}</south><east>${e}</east><west>${w}</west></LatLonAltBox><Lod><minLodPixels>-1</minLodPixels><maxLodPixels>-1</maxLodPixels></Lod></Region>`
+  // viewRefreshMode を書かない（Google Earth Pro の SuperOverlay の KMZ と同じ）。Region だけで制御される
+  const nl = (name: string, href: string, region: string) => `<NetworkLink><name>${name}</name>${region}<Link><href>${href}</href></Link></NetworkLink>`
+  const u8 = (s: string) => new TextEncoder().encode(s)
+  const wrap = (body: string) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>doc</name>${body}</Document></kml>`
+  const overlay = (href: string) => `<GroundOverlay><Icon><href>${href}</href></Icon><LatLonBox><north>1</north><south>0</south><east>1</east><west>0</west></LatLonBox></GroundOverlay>`
+
+  function addArchiveRoot() {
+    const id = crypto.randomUUID()
+    useKmlStore.getState().add({
+      id,
+      name: 'root',
+      status: 'loaded',
+      doc: parseKml(wrap(nl('near', 'sub/near.kml', box(0, 0, 1, 1)) + nl('far', 'sub/far.kml', box(50, 50, 51, 51)))),
+      resources: { 'img/a.png': 'blob:a' },
+      files: { 'sub/near.kml': u8(wrap(overlay('../img/a.png'))), 'sub/far.kml': u8(wrap(overlay('../img/a.png'))) },
+      base: { dir: '' },
+      depth: 0,
+    })
+    return id
+  }
+
+  it('Region 付きで viewRefreshMode の無い NetworkLink は、Region が有効なものだけ取得する', async () => {
+    useKmlStore.setState({ view: { west: 0.2, south: 0.2, east: 0.8, north: 0.8, widthPx: 800, heightPx: 600 } })
+    addArchiveRoot()
+    await vi.waitFor(() => expect(derived().map((e) => e.name)).toEqual(['doc']))
+    expect(derived()).toHaveLength(1)
+    const links = Object.values(useKmlStore.getState().links)
+    expect(links.some((l) => l.status === 'inactive')).toBe(true) // far は取得していない
+  })
+
+  it('視点が far の Region へ動いたら取得し、near の Region から出たら外す', async () => {
+    useKmlStore.setState({ view: { west: 0.2, south: 0.2, east: 0.8, north: 0.8, widthPx: 800, heightPx: 600 } })
+    addArchiveRoot()
+    await vi.waitFor(() => expect(derived()).toHaveLength(1))
+    useKmlStore.setState({ view: { west: 50.2, south: 50.2, east: 50.8, north: 50.8, widthPx: 800, heightPx: 600 } })
+    await vi.waitFor(() => expect(derived().map((e) => e.file?.name)).toEqual(['far.kml']))
+  })
+
+  it('入れ子の KML は、親と同じ同梱リソースを共有し、画像の相対 href（../img/a.png）がルートからのパスに直される', async () => {
+    useKmlStore.setState({ view: { west: 0.2, south: 0.2, east: 0.8, north: 0.8, widthPx: 800, heightPx: 600 } })
+    addArchiveRoot()
+    await vi.waitFor(() => expect(derived()).toHaveLength(1))
+    const d = derived()[0]
+    expect(d.resources).toEqual({ 'img/a.png': 'blob:a' })
+    expect(await d.file!.text()).toContain('<href>img/a.png</href>')
+    expect(d.base).toEqual({ dir: 'sub' })
+  })
+})

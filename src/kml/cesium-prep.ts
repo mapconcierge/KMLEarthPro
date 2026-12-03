@@ -1,4 +1,5 @@
 import { hasElevatedGeometry, resolveKmlAltitudes, type HeightSources } from './altitude'
+import { inlineResourceHrefs } from './archive-hrefs'
 import { readKmlFile, writeKmz } from './kmz'
 import { upgradeInsecureUrl } from './style'
 
@@ -105,10 +106,14 @@ export async function dropUnloadableOverlays(kml: string, probe: ImageProbe = de
  * heights を渡すと、absolute / relativeToGround のジオメトリの高度を楕円体高へ直す
  * （KmlDataSource はそれらをそのまま楕円体高として描くため。resolveKmlAltitudes 参照）
  */
-export async function prepareForCesium(file: File, heights?: HeightSources, probe?: ImageProbe, baseUrl?: string): Promise<File> {
+export async function prepareForCesium(file: File, heights?: HeightSources, probe?: ImageProbe, baseUrl?: string, resources?: Record<string, string>): Promise<File> {
   const { kml, files } = await readKmlFile(file)
   let out = stripNetworkLinks(kml)
   if (baseUrl) out = absolutizeIconHrefs(out ?? kml, baseUrl) ?? out
+  // KMZ・フォルダから取り出した入れ子の KML（単体の KML。画像を同梱していない）は、同梱画像の Blob URL に置き換える。
+  // KMZ そのもの（画像を同梱している）は、Cesium が中から引くので、置き換えない
+  const isArchive = /\.kmz$/i.test(file.name) || Object.keys(files).length > 0
+  if (resources && !isArchive) out = inlineResourceHrefs(out ?? kml, resources) ?? out
   out = (await dropUnloadableOverlays(out ?? kml, probe)) ?? out
   if (heights && hasElevatedGeometry(out ?? kml)) out = (await resolveKmlAltitudes(out ?? kml, heights)) ?? out
   if (out === null) return file

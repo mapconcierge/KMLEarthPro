@@ -14,7 +14,7 @@ import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisi
 import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
 import { centerZoomToPose, poseToCenterZoom, resolveAbsoluteView, VERTICAL_FOV_DEG, viewToCenterZoom } from '../kml/camera'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
-import { ingestKmlFile, KML_PATTERN } from '../kml/ingest'
+import { ingestDrop } from '../kml/ingest'
 import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
 import { useEngineStore } from '../store/engineStore'
 import { useCameraStore } from '../store/cameraStore'
@@ -255,10 +255,12 @@ export default function MapView() {
         setKmlVisibleKeys(map, id, full, keys)
       }
     }
-    // 他のコンポーネント（NetworkLink の更新）が参照する表示範囲。2D を表示しているときだけ公開する
+    // 他のコンポーネント（NetworkLink の更新）が参照する表示範囲。2D を表示しているときだけ公開する。
+    // 非表示のときは何もしない（null で上書きすると、表示中の Cesium・Navara が公開した範囲が消え、Region の判定が不能になる。
+    // 非表示でもカメラの同期で moveend が出る）
     const publishView = () => {
-      const is2d = useEngineStore.getState().engine === '2d-maplibre'
-      useKmlStore.getState().setView(is2d ? currentView() : null)
+      if (useEngineStore.getState().engine !== '2d-maplibre') return
+      useKmlStore.getState().setView(currentView())
     }
     map.on('moveend', () => {
       applyRegions()
@@ -379,11 +381,11 @@ export default function MapView() {
       onDrop={(e) => {
         e.preventDefault()
         setDragging(false)
-        for (const f of Array.from(e.dataTransfer.files)) if (KML_PATTERN.test(f.name)) void ingestKmlFile(f)
+        ingestDrop(e.dataTransfer)
       }}
     >
       <div ref={containerRef} className="map-view-canvas" />
-      {dragging && <div className="map-drophint">KML / KMZ をドロップして読み込み</div>}
+      {dragging && <div className="map-drophint">KML / KMZ / フォルダをドロップして読み込み</div>}
     </div>
   )
 }

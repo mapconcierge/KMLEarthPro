@@ -9,6 +9,18 @@ const ICON_MIME: Record<string, string> = {
   webp: 'image/webp',
 }
 
+/**
+ * 先頭のバイト列（マジックナンバー）から画像の MIME を判定する。拡張子の無い画像（MapTiler の SuperOverlay は
+ * `0/0/0` のような拡張子なしのファイルで、PNG と JPEG が混在する）を、同梱リソースとして扱うため。画像でなければ undefined
+ */
+export function sniffImageMime(b: Uint8Array): string | undefined {
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png'
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'image/gif'
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp'
+  return undefined
+}
+
 export interface KmlSource {
   kml: string
   /** KMZ 内の相対パス → Blob URL（アイコン等）。KML 単体では空 */
@@ -90,7 +102,9 @@ export async function readKmlFile(file: File): Promise<KmlSource> {
   for (const n of names) {
     if (n === main || n.endsWith('/')) continue
     files[n] = entries[n]
-    const mime = ICON_MIME[n.split('.').pop()?.toLowerCase() ?? '']
+    const ext = /\.([^./]+)$/.exec(n)?.[1]?.toLowerCase() ?? ''
+    // 拡張子で分かるものは拡張子で。無い・未知のもの（.kml 以外）は、中身で画像か判定する
+    const mime = ICON_MIME[ext] ?? (ext === 'kml' ? undefined : sniffImageMime(entries[n]))
     if (mime) resources[n] = URL.createObjectURL(new Blob([entries[n] as BlobPart], { type: mime }))
   }
   return { kml: strFromU8(entries[main]), resources, files }

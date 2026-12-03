@@ -8,7 +8,7 @@ import { prepareForCesium } from '../kml/cesium-prep'
 import type { HeightSources } from '../kml/altitude'
 import { geoidHeight } from '../adapters/geoid'
 import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
-import { ingestKmlFile, KML_PATTERN } from '../kml/ingest'
+import { ingestDrop } from '../kml/ingest'
 import { normalizeHeading, useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
@@ -619,7 +619,7 @@ export default function CesiumView({ visible }: Props) {
               const Cesium = await import('cesium')
               // camera / canvas は KML の NetworkLink (viewRefreshMode) が参照する。
               // clampToGround で地表に沿わせないと地形から浮いたり埋まったりする
-              const ds: KmlDataSource = await Cesium.KmlDataSource.load(await prepareForCesium(e.file!, cesiumHeights(Cesium, viewer), undefined, e.base?.url), {
+              const ds: KmlDataSource = await Cesium.KmlDataSource.load(await prepareForCesium(e.file!, cesiumHeights(Cesium, viewer), undefined, e.base?.url, e.resources), {
                 camera: viewer.camera,
                 canvas: viewer.canvas,
                 clampToGround: true,
@@ -711,9 +711,7 @@ export default function CesiumView({ visible }: Props) {
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setDragging(false)
-    for (const file of Array.from(e.dataTransfer.files)) {
-      if (KML_PATTERN.test(file.name)) void ingestKmlFile(file)
-    }
+    ingestDrop(e.dataTransfer)
   }
 
   return (
@@ -739,7 +737,7 @@ export default function CesiumView({ visible }: Props) {
           <code>{errorMsg}</code>
         </div>
       )}
-      {dragging && <div className="cesium-drophint">KML / KMZ をドロップして読み込み</div>}
+      {dragging && <div className="cesium-drophint">KML / KMZ / フォルダをドロップして読み込み</div>}
     </div>
   )
 }

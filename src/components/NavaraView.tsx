@@ -7,7 +7,7 @@ import { geoidHeight } from '../adapters/geoid'
 import { elevatedGeometries, resolveAltitudes } from '../kml/altitude'
 import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
-import { ingestKmlFile, KML_PATTERN } from '../kml/ingest'
+import { ingestDrop } from '../kml/ingest'
 import { VERTICAL_FOV_DEG } from '../kml/camera'
 import { normalizeHeading, useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
@@ -380,10 +380,10 @@ export default function NavaraView({ visible }: Props) {
       onDrop={(e) => {
         e.preventDefault()
         setDragging(false)
-        for (const f of Array.from(e.dataTransfer.files)) if (KML_PATTERN.test(f.name)) void ingestKmlFile(f)
+        ingestDrop(e.dataTransfer)
       }}
     >
-      {dragging && <div className="navara-drophint">KML / KMZ をドロップして読み込み</div>}
+      {dragging && <div className="navara-drophint">KML / KMZ / フォルダをドロップして読み込み</div>}
       {initState === 'loading' && (
         <div className="navara-overlay">
           <span className="navara-spinner" />

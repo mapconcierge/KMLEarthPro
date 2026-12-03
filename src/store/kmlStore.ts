@@ -4,6 +4,7 @@ import type { LinkBase } from '../kml/networkLink'
 import type { RegionView } from '../kml/region'
 import type { KmlDocument } from '../kml/types'
 import type { Engine } from './engineStore'
+import { registerDebug } from '../debug'
 
 export type KmlStatus = 'loading' | 'loaded' | 'error'
 
@@ -100,3 +101,6 @@ export const useKmlStore = create<KmlState>((set) => ({
   registerFlyer: (engine, fn) =>
     set((s) => ({ flyers: { ...s.flyers, [engine]: fn ?? undefined } })),
 }))
+
+// 開発時（DEV）だけ、E2E が読み込んだ文書の数などを確かめる窓口
+registerDebug('kml-store', () => useKmlStore.getState())

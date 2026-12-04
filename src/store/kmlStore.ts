@@ -37,6 +37,8 @@ export interface KmlEntry {
   depth?: number
   /** ユーザーがサイドバーのチェックで隠したか（描かない。KML の visibility とは別で、保存内容は変えない）。派生エントリは祖先の値を引き継ぐ */
   hidden?: boolean
+  /** 編集（replace）で ID が変わっても、一覧の同じ項目として扱うための、最初の ID（ツリーの開閉の引き継ぎに使う） */
+  lineage?: string
 }
 
 /** 隠されているか（自分か、NetworkLink の取得元をたどった祖先のどれかが hidden） */
@@ -89,6 +91,11 @@ interface KmlState {
   add: (entry: KmlEntry) => void
   update: (id: string, patch: Partial<Omit<KmlEntry, 'id'>>) => void
   remove: (id: string) => void
+  /**
+   * エントリを、新しい ID のエントリに置き換える（一覧の同じ位置。NetworkLink で取得した派生エントリは外す。選択は解除）。
+   * 文書の構造・名前を変える編集は、位置（FeaturePath）で参照している各エンジンの描画・リンク管理を作り直すために、これを使う
+   */
+  replace: (oldId: string, entry: KmlEntry) => void
   /** レイヤーの表示/非表示を切り替える。隠すときは、再表示で視点が飛ばないよう autoFly を切り、選択が配下なら解除する */
   setHidden: (id: string, hidden: boolean) => void
   registerFlyer: (engine: Engine, fn: Flyer | null) => void
@@ -117,6 +124,21 @@ export const useKmlStore = create<KmlState>((set) => ({
       entries: s.entries.filter((e) => e.id !== id),
       selection: s.selection?.id === id ? null : s.selection,
     })),
+  replace: (oldId, entry) =>
+    set((s) => {
+      const gone = new Set([oldId])
+      for (let grew = true; grew; ) {
+        grew = false
+        for (const e of s.entries) if (e.parent && gone.has(e.parent.id) && !gone.has(e.id)) gone.add(e.id), (grew = true)
+      }
+      const at = s.entries.findIndex((e) => e.id === oldId)
+      const rest = s.entries.filter((e) => !gone.has(e.id))
+      const index = at < 0 ? rest.length : s.entries.slice(0, at).filter((e) => !gone.has(e.id)).length
+      return {
+        entries: [...rest.slice(0, index), entry, ...rest.slice(index)],
+        selection: s.selection && gone.has(s.selection.id) ? null : s.selection,
+      }
+    }),
   setHidden: (id, hidden) =>
     set((s) => {
       const ids = new Set([id])

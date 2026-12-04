@@ -42,3 +42,45 @@ export function kmlProperties(entry: KmlEntry): KmlProperties | null {
     view: findInitialView(entry.doc),
   }
 }
+
+const KIND_LABEL: Record<Feature['kind'], string> = {
+  Placemark: 'Placemark',
+  Folder: 'フォルダ',
+  Document: 'ドキュメント',
+  NetworkLink: 'ネットワークリンク',
+  GroundOverlay: '地図画像（GroundOverlay）',
+  ScreenOverlay: '画面オーバーレイ（ScreenOverlay）',
+}
+
+const GEOMETRY_LABEL = { Point: '点', LineString: '線', Polygon: '面', MultiGeometry: '複合' } as const
+
+/** ツリーの 1 項目（フォルダ・Placemark・NetworkLink・オーバーレイ）の、プロパティに出す読み取り専用の情報（[見出し, 値] の並び） */
+export function featureInfo(f: Feature): [string, string][] {
+  const rows: [string, string][] = [['種類', KIND_LABEL[f.kind]]]
+  switch (f.kind) {
+    case 'Placemark': {
+      const g = f.geometry
+      if (g) {
+        rows.push(['形状', GEOMETRY_LABEL[g.type]])
+        const first = g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? g.coordinates[0] : g.type === 'Polygon' ? g.outer[0] : undefined
+        if (first) rows.push(['座標', `経度 ${+first[0].toFixed(6)}・緯度 ${+first[1].toFixed(6)}${g.type === 'Point' ? '' : '（最初の点）'}`])
+      }
+      break
+    }
+    case 'Folder':
+    case 'Document': {
+      const c = countFeatures({ root: f, styles: {}, styleMaps: {}, warnings: [] })
+      rows.push(['内容', `Placemark ${c.placemarks}・フォルダ ${c.folders}・地図画像 ${c.groundOverlays}・画面オーバーレイ ${c.screenOverlays}・ネットワークリンク ${c.networkLinks}`])
+      break
+    }
+    case 'NetworkLink':
+      rows.push(['リンク先', f.link?.href ?? '（なし）'])
+      break
+    case 'GroundOverlay':
+    case 'ScreenOverlay':
+      rows.push(['画像', f.href ?? '（なし）'])
+      break
+  }
+  if (f.view) rows.push(['視点', `${f.view.kind} 経度 ${+f.view.longitude.toFixed(5)}・緯度 ${+f.view.latitude.toFixed(5)}`])
+  return rows
+}

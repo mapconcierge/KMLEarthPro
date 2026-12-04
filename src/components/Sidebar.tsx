@@ -57,7 +57,8 @@ export default function Sidebar() {
     const entries = useKmlStore.getState().entries
     let rootId = selectedId
     for (let e = entries.find((x) => x.id === rootId); e?.parent; e = entries.find((x) => x.id === rootId)) rootId = e.parent.id
-    setTreeOpen((t) => (t[rootId] ? t : { ...t, [rootId]: true }))
+    const key = entries.find((x) => x.id === rootId)?.lineage ?? rootId
+    setTreeOpen((t) => (t[key] ? t : { ...t, [key]: true }))
   }, [selectedId])
 
   // 現在のエンジンがカメラ移動関数を登録していなければ飛べない
@@ -163,7 +164,7 @@ export default function Sidebar() {
           ) : (
             <ul className="kml-list">
               {kmlEntries.map((e) => (
-                <li key={e.id} className="kml-entry">
+                <li key={e.lineage ?? e.id} className="kml-entry">
                   <div
                     className={`kml-item kml-${e.status}`}
                     title={e.message ?? e.name}
@@ -176,11 +177,11 @@ export default function Sidebar() {
                     {e.status === 'loaded' && e.doc ? (
                       <button
                         className="kml-tree-caret"
-                        aria-label={treeOpen[e.id] ? 'フォルダ一覧を閉じる' : 'フォルダ一覧を開く'}
-                        aria-expanded={!!treeOpen[e.id]}
-                        onClick={() => setTreeOpen((o) => ({ ...o, [e.id]: !o[e.id] }))}
+                        aria-label={treeOpen[e.lineage ?? e.id] ? 'フォルダ一覧を閉じる' : 'フォルダ一覧を開く'}
+                        aria-expanded={!!treeOpen[e.lineage ?? e.id]}
+                        onClick={() => setTreeOpen((o) => ({ ...o, [e.lineage ?? e.id]: !o[e.lineage ?? e.id] }))}
                       >
-                        {treeOpen[e.id] ? '▾' : '▸'}
+                        {treeOpen[e.lineage ?? e.id] ? '▾' : '▸'}
                       </button>
                     ) : (
                       <span className="kml-tree-caret" />
@@ -203,7 +204,7 @@ export default function Sidebar() {
                     {e.status === 'loading' && <span className="kml-state">読込中</span>}
                     {e.status === 'error' && <span className="kml-state">エラー</span>}
                   </div>
-                  {treeOpen[e.id] && e.doc && (
+                  {treeOpen[e.lineage ?? e.id] && e.doc && (
                     <KmlTree entryId={e.id} doc={e.doc} onFly={flyToKml ? (path) => flyToKml(e.id, path) : null} />
                   )}
                 </li>

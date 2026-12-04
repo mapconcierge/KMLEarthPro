@@ -1,6 +1,8 @@
 import type { KmlEntry } from '../store/kmlStore'
+import { referencedFiles } from './doc-edit'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
+import type { KmlDocument } from './types'
 
 export type SaveFormat = 'kml' | 'kmz'
 
@@ -14,22 +16,36 @@ export function saveBaseName(entry: Pick<KmlEntry, 'name'>): string {
   return (entry.name || 'kml').replace(/\.(kml|kmz)$/i, '').replace(/[\\/:*?"<>|]/g, '_')
 }
 
-/** 文書モデルを .kml / .kmz の Blob にする。KMZ では読み込み時の同梱ファイル（アイコン画像など）も書き戻す。KML 単体では同梱できない */
-export function buildKmlBlob(entry: KmlEntry, format: SaveFormat): Blob | null {
-  if (!entry.doc) return null
-  const kml = serializeKml(entry.doc)
+/**
+ * 文書モデルを .kml / .kmz の Blob にする。KMZ では同梱ファイル（アイコン画像など）も書き戻す。KML 単体では同梱できない。
+ * onlyReferenced を立てると、KMZ には、その KML が参照している同梱ファイルだけを入れる（一部の場所だけを保存するとき）
+ */
+export function buildDocBlob(doc: KmlDocument, files: Record<string, Uint8Array> | undefined, format: SaveFormat, onlyReferenced = false): Blob {
+  const kml = serializeKml(doc)
   return format === 'kml'
     ? new Blob([kml], { type: MIME.kml })
-    : new Blob([writeKmz(kml, entry.files) as BlobPart], { type: MIME.kmz })
+    : new Blob([writeKmz(kml, onlyReferenced && files ? referencedFiles(kml, files) : files) as BlobPart], { type: MIME.kmz })
+}
+
+export function buildKmlBlob(entry: KmlEntry, format: SaveFormat): Blob | null {
+  return entry.doc ? buildDocBlob(entry.doc, entry.files, format) : null
+}
+
+function download(blob: Blob, fileName: string): void {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = fileName
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
 /** 文書モデルを .kml / .kmz としてダウンロードする（保存先はブラウザの既定） */
 export function saveKml(entry: KmlEntry, format: SaveFormat): void {
   const blob = buildKmlBlob(entry, format)
-  if (!blob) return
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = `${saveBaseName(entry)}.${format}`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  if (blob) download(blob, `${saveBaseName(entry)}.${format}`)
+}
+
+/** 文書の一部（フォルダ・Placemark など。extractFeature で取り出したもの）を保存する。KMZ は参照する同梱ファイルだけ */
+export function saveFeature(entry: KmlEntry, doc: KmlDocument, format: SaveFormat): void {
+  download(buildDocBlob(doc, entry.files, format, true), `${saveBaseName({ name: doc.root.name ?? entry.name })}.${format}`)
 }

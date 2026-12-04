@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useEngineStore } from '../store/engineStore'
 import { linkKey, useKmlStore } from '../store/kmlStore'
-import { resolveFlyView, type FeaturePath } from '../kml/target'
+import { descendantCount, extractFeature, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
+import { editEntryDoc } from '../kml/entry-actions'
+import { saveFeature } from '../kml/save'
+import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
+import FeaturePropertiesDialog from './FeaturePropertiesDialog'
+import KmlContextMenu from './KmlContextMenu'
 import './KmlTree.css'
 
 /** 1 フォルダで一度に描画する子の上限（数千件の Placemark でサイドバーが重くなるのを防ぐ） */
@@ -14,10 +19,32 @@ interface Props {
   doc: KmlDocument
   /** null のときは飛べない（エンジン未初期化など） */
   onFly: ((path: FeaturePath) => void) | null
+  /** 項目の右クリック（画面座標）。ツリーの根が受けてメニューを出す */
+  onContext?: (path: FeaturePath, x: number, y: number) => void
 }
 
 /** KML のフォルダ/Placemark の木。Placemark（やフォルダ）を選ぶとその位置へ飛ぶ */
 export default function KmlTree({ entryId, doc, onFly }: Props) {
+  const entry = useKmlStore((s) => s.entries.find((e) => e.id === entryId))
+  // NetworkLink で取得した文書（派生エントリ）の中は、取得し直すと元に戻るので編集できない
+  const readOnly = !!entry?.parent
+  const [menu, setMenu] = useState<{ x: number; y: number; path: FeaturePath } | null>(null)
+  const [propsPath, setPropsPath] = useState<FeaturePath | null>(null)
+  const menuFeature = menu ? featureAtPath(doc, menu.path) : undefined
+  const propsFeature = propsPath ? featureAtPath(doc, propsPath) : undefined
+  const label = (f: Feature) => f.name?.trim() || '(名称なし)'
+  const remove = (path: FeaturePath, f: Feature) => {
+    if (!entry) return
+    const n = descendantCount(f)
+    const msg = n > 0 ? `「${label(f)}」と、中の ${n} 件を削除しますか？` : `「${label(f)}」を削除しますか？`
+    if (!window.confirm(`${msg}\n（読み込んだ内容から外れます。元のファイルは変わりません）`)) return
+    const next = removeFeatureAt(doc, path)
+    if (next) editEntryDoc(entry, next)
+  }
+  const save = (path: FeaturePath, format: 'kml' | 'kmz') => {
+    const part = entry && extractFeature(doc, path)
+    if (entry && part) saveFeature(entry, part, format)
+  }
   const sel = useKmlStore((s) => s.selection)
   const selected = sel?.id === entryId ? sel.path.join('/') : null
   const setSelected = (key: string) =>
@@ -25,7 +52,33 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
   const root = doc.root
   return (
     <ul className="kml-tree">
-      <Children entryId={entryId} doc={doc} parent={root} path={[]} selected={selected} setSelected={setSelected} onFly={onFly} />
+      <Children entryId={entryId} doc={doc} parent={root} path={[]} selected={selected} setSelected={setSelected} onFly={onFly} onContext={(path, x, y) => setMenu({ x, y, path })} />
+      {menu && menuFeature && (
+        <KmlContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: '削除', danger: true, disabled: readOnly, onSelect: () => remove(menu.path, menuFeature) },
+            { label: '場所をKML保存...', onSelect: () => save(menu.path, 'kml') },
+            { label: '場所をKMZ保存...', onSelect: () => save(menu.path, 'kmz') },
+            { label: 'プロパティ/情報を取得', onSelect: () => setPropsPath(menu.path) },
+          ]}
+        />
+      )}
+      {propsPath && propsFeature && (
+        <FeaturePropertiesDialog
+          key={propsPath.join('/')}
+          feature={propsFeature}
+          readOnly={readOnly}
+          onClose={() => setPropsPath(null)}
+          onApply={(props) => {
+            const next = renameFeatureAt(doc, propsPath, props)
+            if (next && entry) editEntryDoc(entry, next)
+            setPropsPath(null)
+          }}
+        />
+      )}
     </ul>
   )
 }
@@ -37,14 +90,14 @@ interface ChildrenProps extends Props {
   setSelected: (key: string) => void
 }
 
-function Children({ entryId, doc, parent, path, selected, setSelected, onFly }: ChildrenProps) {
+function Children({ entryId, doc, parent, path, selected, setSelected, onFly, onContext }: ChildrenProps) {
   const all = childrenOf(parent)
   const shown = all.slice(0, MAX_CHILDREN_RENDERED)
   const rest = all.length - shown.length
   return (
     <>
       {shown.map((f, i) => (
-        <Node key={i} entryId={entryId} doc={doc} feature={f} path={[...path, i]} selected={selected} setSelected={setSelected} onFly={onFly} />
+        <Node key={i} entryId={entryId} doc={doc} feature={f} path={[...path, i]} selected={selected} setSelected={setSelected} onFly={onFly} onContext={onContext} />
       ))}
       {rest > 0 && <li className="kml-tree-more">ほか {rest} 件（省略）</li>}
     </>
@@ -58,7 +111,7 @@ interface NodeProps extends Props {
   setSelected: (key: string) => void
 }
 
-function Node({ entryId, doc, feature, path, selected, setSelected, onFly }: NodeProps) {
+function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onContext }: NodeProps) {
   const [open, setOpen] = useState(feature.kind !== 'Placemark' && feature.kind !== 'NetworkLink' && feature.kind !== 'GroundOverlay' && feature.kind !== 'ScreenOverlay' && feature.open)
   const key = path.join('/')
   const ref = useRef<HTMLLIElement>(null)
@@ -75,14 +128,21 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly }: Nod
     setSelected(key)
     onFly?.(path)
   }
+  const ctx = onContext
+    ? (e: React.MouseEvent) => {
+        e.preventDefault()
+        e.stopPropagation()
+        onContext(path, e.clientX, e.clientY)
+      }
+    : undefined
   const cls = `kml-tree-label ${selected === key ? 'selected' : ''} ${feature.visibility ? '' : 'hidden'}`
 
   if (feature.kind === 'NetworkLink') {
-    return <LinkNode entryId={entryId} path={path} label={label} cls={cls} canFly={canFly && !!onFly} fly={fly} liRef={ref} setParentOpen={setOpen} />
+    return <LinkNode entryId={entryId} path={path} label={label} cls={cls} canFly={canFly && !!onFly} fly={fly} liRef={ref} setParentOpen={setOpen} onContextMenu={ctx} />
   }
   if (feature.kind === 'Placemark' || feature.kind === 'GroundOverlay' || feature.kind === 'ScreenOverlay') {
     return (
-      <li className="kml-tree-item" ref={ref}>
+      <li className="kml-tree-item" ref={ref} onContextMenu={ctx}>
         <button className={cls} disabled={!canFly || !onFly} onClick={fly} title={label}>
           <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : feature.kind === 'ScreenOverlay' ? '▭' : '●'}</span>
           {label}
@@ -92,7 +152,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly }: Nod
   }
   return (
     <li className="kml-tree-item">
-      <div className="kml-tree-folder">
+      <div className="kml-tree-folder" onContextMenu={ctx}>
         <button
           className="kml-tree-caret"
           aria-label={open ? '閉じる' : '開く'}
@@ -108,7 +168,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly }: Nod
       </div>
       {open && (
         <ul className="kml-tree kml-tree-nested">
-          <Children entryId={entryId} doc={doc} parent={feature} path={path} selected={selected} setSelected={setSelected} onFly={onFly} />
+          <Children entryId={entryId} doc={doc} parent={feature} path={path} selected={selected} setSelected={setSelected} onFly={onFly} onContext={onContext} />
         </ul>
       )}
     </li>
@@ -124,10 +184,11 @@ interface LinkNodeProps {
   fly: () => void
   liRef: React.RefObject<HTMLLIElement | null>
   setParentOpen: (open: boolean) => void
+  onContextMenu?: (e: React.MouseEvent) => void
 }
 
 /** NetworkLink の行。取得状態を出し、取得できた文書は子ツリーとして開ける */
-function LinkNode({ entryId, path, label, cls, canFly, fly, liRef }: LinkNodeProps) {
+function LinkNode({ entryId, path, label, cls, canFly, fly, liRef, onContextMenu }: LinkNodeProps) {
   const state = useKmlStore((s) => s.links[linkKey(entryId, path)])
   const derived = useKmlStore((s) => (state?.derivedId ? s.entries.find((e) => e.id === state.derivedId) : undefined))
   const sel = useKmlStore((s) => s.selection)
@@ -142,7 +203,7 @@ function LinkNode({ entryId, path, label, cls, canFly, fly, liRef }: LinkNodePro
     !state ? '' : state.status === 'loading' ? '読み込み中…' : state.status === 'error' ? 'エラー' : state.status === 'inactive' ? 'リージョン外' : ''
   return (
     <li className="kml-tree-item" ref={liRef}>
-      <div className="kml-tree-folder">
+      <div className="kml-tree-folder" onContextMenu={onContextMenu}>
         <button
           className="kml-tree-caret"
           aria-label={open ? '閉じる' : '開く'}

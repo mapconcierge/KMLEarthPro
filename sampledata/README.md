@@ -14,6 +14,8 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
   `habs_cc.kml` only links to external data of the Historical Agro-Environment Browsing System (NARO); the linked data is governed by its own terms, not this license.
 - `TourList/WorldCities_list.csv` の Instagram URL は、各都市の投稿へのリンクです。リンク先の投稿そのもの（動画・画像）は、このライセンスの対象外で、各投稿の条件に従います。
   The Instagram URLs in `TourList/WorldCities_list.csv` are links to posts; the linked posts themselves are not covered by this license.
+- `IconList/google_maps_icons_list.csv` は、**© Google** のサンプルアイコン画像（`maps.google.com/mapfiles/`）の一覧（カテゴリ・名称・ファイル名・URL・HTTP ステータス）です。**画像そのものは Google の著作物で、このライセンス（CC BY-SA 4.0）の対象外**です（この一覧は画像を含まず、URL を並べたものです。画像の利用は、Google の条件に従ってください）。
+  `IconList/google_maps_icons_list.csv` is a list of **© Google** sample icon images (`maps.google.com/mapfiles/`) with category, name, file name, URL and HTTP status. **The images themselves are Google's and are not covered by this license (CC BY-SA 4.0)**; the list contains URLs only, not the images.
 
 ## 内容 / Contents
 
@@ -24,4 +26,5 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 | `ScreenOverlay/habs_cc.kml` | ScreenOverlay と階層 NetworkLink |
 | `SuperOverlay/Kazawa_SuperOverlay_GoogleEarthPro.kmz` | Google Earth Pro で生成した SuperOverlay（43 MB、4896 KML + 4896 PNG） |
 | `TourList/WorldCities_list.csv` | 観光ツアーの都市の一覧（都市名・国・対象エリア・緯度経度〈名所の周辺〉・Instagram URL）。アプリの「お気に入り ▸ 観光ツアー」の元データ |
+| `IconList/google_maps_icons_list.csv` | Google のサンプルアイコンの一覧（© Google。464 個・16 カテゴリ + 取得できなかった 1 個）。アプリの「追加 ▸ 目印 ▸ スタイル ▸ アイコン ▸ Google互換」の元データ（`node scripts/gen-google-icons.mjs` で `src/kml/google-icons.data.ts` を生成） |
 | `SuperOverlay/Kazawa_SuperOverlay_MapTiler/` | MapTiler で生成した、ドローン空撮画像の SuperOverlay（フォルダごとドロップ） |

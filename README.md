@@ -80,12 +80,14 @@ Sample files for trying the app are in [`sampledata/`](sampledata/) — free to 
 | `GroundImageOverlay/` | 地図画像を貼る GroundOverlay（KMZ） |
 | `ScreenOverlay/` | 画面に固定する ScreenOverlay と、歴史的農業環境閲覧システムへの階層 NetworkLink（`habs_cc.kml`） |
 | `TourList/` | 観光ツアーの都市の一覧（`WorldCities_list.csv`。都市名・国・対象エリア・緯度経度・Instagram URL） |
+| `IconList/` | Google のサンプルアイコン（© Google）の一覧（`google_maps_icons_list.csv`。URL の一覧で、画像は含まない） |
 | `SuperOverlay/` | SuperOverlay（階層 NetworkLink + Region）。Google Earth Pro の KMZ（43 MB）と、MapTiler のフォルダ（フォルダごとドロップで読み込めます） |
 
 詳しくは [`sampledata/README.md`](sampledata/README.md) を参照してください。
 
 ## データソース・ライセンス / Data Sources & Licenses
 
+- Google 互換のアイコン（「追加 ▸ 目印」のスタイル）: © Google。`maps.google.com/mapfiles/` の画像を、URL で参照して表示します（画像は同梱・再配布しません）。一覧は `sampledata/IconList/` — 画像は CC BY-SA 4.0 の対象外
 - サンプルデータ（`sampledata/`）: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)（帰属表示: 古橋大地研究室・青山学院大学。OSM 由来の画像は © OpenStreetMap contributors の表示も必要）
 
 - ベースマップ: [OpenFreeMap](https://openfreemap.org/) — ODbL

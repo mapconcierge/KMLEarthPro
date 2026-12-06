@@ -79,6 +79,7 @@ Sample files for trying the app are in [`sampledata/`](sampledata/) — free to 
 | `Placemark/` | ドローン飛行計画の点・線・面（KML / KMZ） |
 | `GroundImageOverlay/` | 地図画像を貼る GroundOverlay（KMZ） |
 | `ScreenOverlay/` | 画面に固定する ScreenOverlay と、歴史的農業環境閲覧システムへの階層 NetworkLink（`habs_cc.kml`） |
+| `TourList/` | 観光ツアーの都市の一覧（`WorldCities_list.csv`。都市名・国・対象エリア・緯度経度・Instagram URL） |
 | `SuperOverlay/` | SuperOverlay（階層 NetworkLink + Region）。Google Earth Pro の KMZ（43 MB）と、MapTiler のフォルダ（フォルダごとドロップで読み込めます） |
 
 詳しくは [`sampledata/README.md`](sampledata/README.md) を参照してください。

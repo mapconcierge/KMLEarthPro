@@ -12,6 +12,8 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
   If a map image contains OpenStreetMap data, also credit © OpenStreetMap contributors (ODbL).
 - `ScreenOverlay/habs_cc.kml` は、外部の「歴史的農業環境閲覧システム」（農研機構）のデータへリンクする KML です。リンク先のデータの利用条件は、同システムの[FAQ](https://habs.rad.naro.go.jp/habs_faq.html)に従います（このライセンスの対象外）。
   `habs_cc.kml` only links to external data of the Historical Agro-Environment Browsing System (NARO); the linked data is governed by its own terms, not this license.
+- `TourList/WorldCities_list.csv` の Instagram URL は、各都市の投稿へのリンクです。リンク先の投稿そのもの（動画・画像）は、このライセンスの対象外で、各投稿の条件に従います。
+  The Instagram URLs in `TourList/WorldCities_list.csv` are links to posts; the linked posts themselves are not covered by this license.
 
 ## 内容 / Contents
 
@@ -21,4 +23,5 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 | `GroundImageOverlay/OSM_GroundImageOverlay.kmz` | GroundOverlay（地図画像、日本語名の同梱画像） |
 | `ScreenOverlay/habs_cc.kml` | ScreenOverlay と階層 NetworkLink |
 | `SuperOverlay/Kazawa_SuperOverlay_GoogleEarthPro.kmz` | Google Earth Pro で生成した SuperOverlay（43 MB、4896 KML + 4896 PNG） |
+| `TourList/WorldCities_list.csv` | 観光ツアーの都市の一覧（都市名・国・対象エリア・緯度経度〈名所の周辺〉・Instagram URL）。アプリの「お気に入り ▸ 観光ツアー」の元データ |
 | `SuperOverlay/Kazawa_SuperOverlay_MapTiler/` | MapTiler で生成した、ドローン空撮画像の SuperOverlay（フォルダごとドロップ） |

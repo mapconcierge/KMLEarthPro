@@ -1,6 +1,7 @@
 import { useEffect, useState, type HTMLAttributes } from 'react'
 import { useEngineStore, type Engine } from '../store/engineStore'
 import { useKmlStore, type KmlEntry } from '../store/kmlStore'
+import { useTreeDrag } from '../store/treeDragStore'
 import { useLayerStore } from '../store/layerStore'
 import {
   FAVORITE_PLACES,
@@ -8,7 +9,7 @@ import {
   usePlaceStore,
   type Place,
 } from '../store/placeStore'
-import { addKmlFolder, deleteEntry } from '../kml/entry-actions'
+import { addKmlFolder, deleteEntry, moveFeatureAction } from '../kml/entry-actions'
 import { saveKml } from '../kml/save'
 import KmlContextMenu from './KmlContextMenu'
 import KmlPropertiesDialog from './KmlPropertiesDialog'
@@ -90,11 +91,31 @@ export default function Sidebar() {
     return () => clearInterval(timer)
   }, [touring])
 
+  // ツリーの地物を、レイヤー名の行へドロップすると、そのレイヤーのルートの末尾へ移る
+  const treeOver = useTreeDrag((s) => s.over)
+  const dropOnLayer = (e: KmlEntry) => ({
+    onDragOver: (ev: React.DragEvent) => {
+      const drag = useTreeDrag.getState().drag
+      if (!drag || e.status !== 'loaded' || !e.doc) return
+      ev.preventDefault()
+      ev.stopPropagation()
+      useTreeDrag.getState().setOver({ entryId: e.id, path: [], pos: 'into' })
+    },
+    onDrop: (ev: React.DragEvent) => {
+      const drag = useTreeDrag.getState().drag
+      useTreeDrag.getState().setDrag(null)
+      if (!drag || e.status !== 'loaded' || !e.doc) return
+      ev.preventDefault()
+      ev.stopPropagation()
+      if (moveFeatureAction(drag, { entryId: e.id, folderPath: [], index: null })) setTreeOpen((o) => ({ ...o, [e.lineage ?? e.id]: true }))
+    },
+  })
   // 「保留」の一覧の、レイヤー 1 行（ドラッグの属性は PendingTree が渡す）
   const renderEntry = (e: KmlEntry, liProps: HTMLAttributes<HTMLLIElement>) => (
     <li key={e.lineage ?? e.id} {...liProps}>
       <div
-        className={`kml-item kml-${e.status}`}
+        className={`kml-item kml-${e.status}${treeOver?.entryId === e.id && treeOver.path.length === 0 ? ' drop-into' : ''}`}
+        {...dropOnLayer(e)}
         title={e.message ?? e.name}
         onContextMenu={(ev) => {
           if (e.status !== 'loaded' || !e.doc) return

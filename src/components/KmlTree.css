@@ -99,3 +99,20 @@
   font-size: 0.68rem;
   overflow-wrap: anywhere;
 }
+
+/* ドラッグでの地物の移動 */
+.dragging {
+  opacity: 0.4;
+}
+.kml-tree-item.drop-before,
+.kml-tree-folder.drop-before {
+  box-shadow: 0 -2px 0 0 #7eb8f7;
+}
+.kml-tree-item.drop-after,
+.kml-tree-folder.drop-after {
+  box-shadow: 0 2px 0 0 #7eb8f7;
+}
+.kml-tree-folder.drop-into {
+  background: rgba(126, 184, 247, 0.18);
+  border-radius: 4px;
+}

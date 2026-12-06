@@ -2,7 +2,8 @@ import { folderOf, folderSubtreeIds, useKmlStore, type KmlEntry } from '../store
 import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
-import { addFolderAt } from './doc-edit'
+import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt } from './doc-edit'
+import { transplantFeature } from './transplant'
 import type { FeaturePath } from './target'
 import type { KmlDocument } from './types'
 
@@ -33,14 +34,17 @@ export function updateEntryProperties(entry: KmlEntry, props: { name: string; de
  * Cesium は元のファイルから描くので、編集後の文書から KML（同梱ファイルがあれば KMZ）を作り直して渡す。視点は飛ばさない。
  * NetworkLink の先（派生エントリ）は、取得し直すと元に戻るので編集できない（null を返す）
  */
-export function editEntryDoc(entry: KmlEntry, doc: KmlDocument): string | null {
+export function editEntryDoc(entry: KmlEntry, doc: KmlDocument, extra?: { files?: Record<string, Uint8Array>; resources?: Record<string, string> }): string | null {
   if (entry.parent || !entry.doc) return null
   const kml = serializeKml(doc)
-  const archive = !!entry.files && Object.keys(entry.files).length > 0
+  // 別のレイヤーから移した同梱ファイル・画像（Blob URL）を足す
+  const files = extra?.files && Object.keys(extra.files).length > 0 ? { ...entry.files, ...extra.files } : entry.files
+  const resources = extra?.resources && Object.keys(extra.resources).length > 0 ? { ...entry.resources, ...extra.resources } : entry.resources
+  const archive = !!files && Object.keys(files).length > 0
   const base = entry.name.replace(/\.(kml|kmz)$/i, '') || 'kml'
-  const file = archive ? new File([writeKmz(kml, entry.files) as BlobPart], `${base}.kmz`) : new File([kml], `${base}.kml`)
+  const file = archive ? new File([writeKmz(kml, files) as BlobPart], `${base}.kmz`) : new File([kml], `${base}.kml`)
   const id = crypto.randomUUID()
-  useKmlStore.getState().replace(entry.id, { ...entry, id, doc, file, autoFly: false, lineage: entry.lineage ?? entry.id })
+  useKmlStore.getState().replace(entry.id, { ...entry, id, doc, file, files, resources, autoFly: false, lineage: entry.lineage ?? entry.id })
   return id
 }
 
@@ -58,4 +62,43 @@ export function addKmlFolder(entry: KmlEntry, path: FeaturePath, name: string): 
   if (!entry.doc) return null
   const next = addFolderAt(entry.doc, path, name)
   return next ? editEntryDoc(entry, next) : null
+}
+
+/** 地物のドラッグ移動の移動元・移動先 */
+export interface FeatureMoveFrom {
+  entryId: string
+  path: FeaturePath
+}
+export interface FeatureMoveTo {
+  entryId: string
+  /** 入れ先のフォルダ（レイヤーのルートは []） */
+  folderPath: FeaturePath
+  /** その位置の手前（null は末尾） */
+  index: number | null
+}
+
+/**
+ * 地物を、同じレイヤーの別の場所、または別のレイヤーへ移す。NetworkLink の先（派生エントリ）は、動かす側にも動かされる側にもできない。
+ * 別のレイヤーへは、地物が参照するスタイル・同梱ファイル・相対 href も一緒に移す（transplant.ts）。移せたら true
+ */
+export function moveFeatureAction(from: FeatureMoveFrom, to: FeatureMoveTo): boolean {
+  const get = (id: string) => useKmlStore.getState().entries.find((e) => e.id === id)
+  const src = get(from.entryId)
+  const dst = get(to.entryId)
+  if (!src?.doc || !dst?.doc || src.parent || dst.parent) return false
+  if (src.id === dst.id) {
+    const next = moveFeature(src.doc, from.path, to.folderPath, to.index)
+    return !!next && !!editEntryDoc(src, next)
+  }
+  if (from.path.length === 0) return false
+  const moved = transplantFeature({ doc: src.doc, files: src.files, base: src.base }, from.path, { doc: dst.doc, files: dst.files })
+  if (!moved) return false
+  const inserted = insertFeatureAt(dst.doc, to.folderPath, to.index, moved.feature)
+  const removed = removeFeatureAt(src.doc, from.path)
+  if (!inserted || !removed) return false
+  const withStyles: KmlDocument = { ...inserted, styles: { ...inserted.styles, ...moved.styles }, styleMaps: { ...inserted.styleMaps, ...moved.styleMaps } }
+  if (!editEntryDoc(dst, withStyles, { files: moved.files, resources: moved.resources })) return false
+  // 移動先の置き換えのあと、移動元をストアから引き直して取り除く（移動元は置き換えの影響を受けないが、念のため）
+  const srcNow = get(src.id)
+  return !!srcNow && !!editEntryDoc(srcNow, removed)
 }

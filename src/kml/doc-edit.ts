@@ -18,6 +18,41 @@ function withChildren(doc: KmlDocument, path: FeaturePath, fn: (children: Featur
   return root && root.kind !== undefined ? { ...doc, root: root as Folder } : null
 }
 
+/** そのフォルダ（ルートは []）の index の位置（null は末尾）に、フィーチャを挿入する。フォルダでなければ null */
+export function insertFeatureAt(doc: KmlDocument, folderPath: FeaturePath, index: number | null, feature: Feature): KmlDocument | null {
+  return withChildren(doc, folderPath, (kids) => {
+    const i = index === null ? kids.length : Math.max(0, Math.min(index, kids.length))
+    return [...kids.slice(0, i), feature, ...kids.slice(i)]
+  })
+}
+
+const samePath = (a: FeaturePath, b: FeaturePath) => a.length === b.length && a.every((v, i) => v === b[i])
+const isPrefix = (prefix: FeaturePath, p: FeaturePath) => p.length >= prefix.length && prefix.every((v, i) => p[i] === v)
+
+/** from のフィーチャを、toFolder のフォルダの中へ移せるか（移動元がルートでない・移動先がフォルダ・自分自身や子孫の中ではない） */
+export function isDropAllowed(doc: KmlDocument, from: FeaturePath, toFolder: FeaturePath): boolean {
+  if (from.length === 0 || !featureAtPath(doc, from)) return false
+  const target = featureAtPath(doc, toFolder)
+  if (!target || (target.kind !== 'Folder' && target.kind !== 'Document')) return false
+  return !isPrefix(from, toFolder)
+}
+
+/**
+ * 同じ文書の中で、from のフィーチャを toFolder のフォルダの index の位置（null は末尾）へ移す。
+ * toFolder・index は、移動前の文書での位置。取り除くことで兄弟のインデックスがずれる分は、ここで補正する。許されない移動は null
+ */
+export function moveFeature(doc: KmlDocument, from: FeaturePath, toFolder: FeaturePath, index: number | null): KmlDocument | null {
+  if (!isDropAllowed(doc, from, toFolder)) return null
+  const feature = featureAtPath(doc, from)!
+  const fromParent = from.slice(0, -1)
+  const fromIndex = from[from.length - 1]
+  const dest = [...toFolder]
+  if (toFolder.length > fromParent.length && isPrefix(fromParent, toFolder) && toFolder[fromParent.length] > fromIndex) dest[fromParent.length]--
+  const at = index !== null && samePath(fromParent, toFolder) && index > fromIndex ? index - 1 : index
+  const without = removeFeatureAt(doc, from)
+  return without && insertFeatureAt(without, dest, at, feature)
+}
+
 /** path のフィーチャを削除する。ルート（path=[]）や、無い path は null */
 export function removeFeatureAt(doc: KmlDocument, path: FeaturePath): KmlDocument | null {
   if (path.length === 0 || !featureAtPath(doc, path)) return null

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useEngineStore } from '../store/engineStore'
 import { linkKey, useKmlStore } from '../store/kmlStore'
-import { descendantCount, extractFeature, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
-import { addKmlFolder, editEntryDoc } from '../kml/entry-actions'
+import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
+import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
+import { addKmlFolder, editEntryDoc, moveFeatureAction } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -21,6 +22,65 @@ interface Props {
   onFly: ((path: FeaturePath) => void) | null
   /** 項目の右クリック（画面座標）。ツリーの根が受けてメニューを出す */
   onContext?: (path: FeaturePath, x: number, y: number) => void
+}
+
+
+/**
+ * ツリーの行のドラッグ・アンド・ドロップ（地物を、同じレイヤーの別の場所、または別のレイヤーへ移す）。
+ * 行の上下の位置で、手前・後ろ・（フォルダなら）中へ。NetworkLink の先（読み取り専用の派生ツリー）は、動かす側にも動かされる側にもならない
+ */
+function useRowDnd(entryId: string, doc: KmlDocument, path: FeaturePath, isFolder: boolean, openFolder: () => void) {
+  const readOnly = useKmlStore((s) => !!s.entries.find((e) => e.id === entryId)?.parent)
+  const key = path.join('/')
+  const over = useTreeDrag((s) => (s.over && s.over.entryId === entryId && s.over.path.join('/') === key ? s.over.pos : null))
+  const dragging = useTreeDrag((s) => !!s.drag && s.drag.entryId === entryId && s.drag.path.join('/') === key)
+  if (readOnly) return { props: {}, cls: '' }
+  /** ドロップ先（入れ先のフォルダと位置）。許されない先は null */
+  const target = (pos: 'before' | 'after' | 'into') => {
+    const drag = useTreeDrag.getState().drag
+    if (!drag || (pos === 'into' && !isFolder)) return null
+    const folderPath = pos === 'into' ? path : path.slice(0, -1)
+    const index = pos === 'into' ? null : path[path.length - 1] + (pos === 'after' ? 1 : 0)
+    // 同じレイヤーの中の移動は、自分自身・子孫の中へは入れない（別のレイヤーへは、移動元が NetworkLink の先でなければ可）
+    if (drag.entryId === entryId && !isDropAllowed(doc, drag.path, folderPath)) return null
+    return { drag, folderPath, index }
+  }
+  const posOf = (e: React.DragEvent): 'before' | 'after' | 'into' => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const y = (e.clientY - r.top) / Math.max(r.height, 1)
+    if (isFolder) return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into'
+    return y < 0.5 ? 'before' : 'after'
+  }
+  const props = {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.stopPropagation()
+      useTreeDrag.getState().setDrag({ entryId, path })
+      e.dataTransfer.setData(TREE_DRAG_MIME, key)
+      e.dataTransfer.effectAllowed = 'move'
+    },
+    onDragEnd: () => useTreeDrag.getState().setDrag(null),
+    onDragOver: (e: React.DragEvent) => {
+      if (!useTreeDrag.getState().drag) return
+      const pos = posOf(e)
+      if (!target(pos)) {
+        useTreeDrag.getState().setOver(null)
+        return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      useTreeDrag.getState().setOver({ entryId, path, pos })
+    },
+    onDrop: (e: React.DragEvent) => {
+      const t = target(posOf(e))
+      useTreeDrag.getState().setDrag(null)
+      if (!t) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (moveFeatureAction(t.drag, { entryId, folderPath: t.folderPath, index: t.index }) && t.folderPath.length > 0 && t.folderPath.join('/') === key) openFolder()
+    },
+  }
+  return { props, cls: `${dragging ? ' dragging' : ''}${over ? ` drop-${over}` : ''}` }
 }
 
 /** KML のフォルダ/Placemark の木。Placemark（やフォルダ）を選ぶとその位置へ飛ぶ */
@@ -152,14 +212,16 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
         onContext(path, e.clientX, e.clientY)
       }
     : undefined
+  const isFolder = feature.kind === 'Folder' || feature.kind === 'Document'
+  const dnd = useRowDnd(entryId, doc, path, isFolder, () => setOpen(true))
   const cls = `kml-tree-label ${selected === key ? 'selected' : ''} ${feature.visibility ? '' : 'hidden'}`
 
   if (feature.kind === 'NetworkLink') {
-    return <LinkNode entryId={entryId} path={path} label={label} cls={cls} canFly={canFly && !!onFly} fly={fly} liRef={ref} setParentOpen={setOpen} onContextMenu={ctx} />
+    return <LinkNode entryId={entryId} path={path} label={label} cls={cls} canFly={canFly && !!onFly} fly={fly} liRef={ref} setParentOpen={setOpen} onContextMenu={ctx} dnd={dnd} />
   }
   if (feature.kind === 'Placemark' || feature.kind === 'GroundOverlay' || feature.kind === 'ScreenOverlay') {
     return (
-      <li className="kml-tree-item" ref={ref} onContextMenu={ctx}>
+      <li className={`kml-tree-item${dnd.cls}`} ref={ref} onContextMenu={ctx} {...dnd.props}>
         <button className={cls} aria-disabled={!canFly || !onFly} onClick={canFly && onFly ? fly : undefined} title={label}>
           <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : feature.kind === 'ScreenOverlay' ? '▭' : '●'}</span>
           {label}
@@ -169,7 +231,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
   }
   return (
     <li className="kml-tree-item">
-      <div className="kml-tree-folder" onContextMenu={ctx}>
+      <div className={`kml-tree-folder${dnd.cls}`} onContextMenu={ctx} {...dnd.props}>
         <button
           className="kml-tree-caret"
           aria-label={open ? '閉じる' : '開く'}
@@ -202,10 +264,11 @@ interface LinkNodeProps {
   liRef: React.RefObject<HTMLLIElement | null>
   setParentOpen: (open: boolean) => void
   onContextMenu?: (e: React.MouseEvent) => void
+  dnd?: { props: React.HTMLAttributes<HTMLElement>; cls: string }
 }
 
 /** NetworkLink の行。取得状態を出し、取得できた文書は子ツリーとして開ける */
-function LinkNode({ entryId, path, label, cls, canFly, fly, liRef, onContextMenu }: LinkNodeProps) {
+function LinkNode({ entryId, path, label, cls, canFly, fly, liRef, onContextMenu, dnd }: LinkNodeProps) {
   const state = useKmlStore((s) => s.links[linkKey(entryId, path)])
   const derived = useKmlStore((s) => (state?.derivedId ? s.entries.find((e) => e.id === state.derivedId) : undefined))
   const sel = useKmlStore((s) => s.selection)
@@ -220,7 +283,7 @@ function LinkNode({ entryId, path, label, cls, canFly, fly, liRef, onContextMenu
     !state ? '' : state.status === 'loading' ? '読み込み中…' : state.status === 'error' ? 'エラー' : state.status === 'inactive' ? 'リージョン外' : ''
   return (
     <li className="kml-tree-item" ref={liRef}>
-      <div className="kml-tree-folder" onContextMenu={onContextMenu}>
+      <div className={`kml-tree-folder${dnd?.cls ?? ''}`} onContextMenu={onContextMenu} {...dnd?.props}>
         <button
           className="kml-tree-caret"
           aria-label={open ? '閉じる' : '開く'}

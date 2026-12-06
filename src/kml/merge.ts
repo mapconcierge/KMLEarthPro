@@ -24,7 +24,7 @@ const mapStyle = (st: Style, fn: (href: string) => string): Style =>
   st.icon?.href ? { ...st, icon: { ...st.icon, href: fn(st.icon.href) } } : st
 
 /** 文書内のフィーチャを、再帰的に fn で作り直す（fn は、子を処理したあとのフィーチャを受ける） */
-function mapFeature(f: Feature, fn: (f: Feature) => Feature): Feature {
+export function mapFeature(f: Feature, fn: (f: Feature) => Feature): Feature {
   const mapped = f.kind === 'Folder' || f.kind === 'Document' ? { ...f, children: f.children.map((c) => mapFeature(c, fn)) } : f
   return fn(mapped)
 }
@@ -48,24 +48,29 @@ export function prefixStyleIds(doc: KmlDocument, prefix: string): KmlDocument {
   return { ...doc, root, styles, styleMaps }
 }
 
-/** 文書内の相対 href（アイコン・GroundOverlay・ScreenOverlay・NetworkLink の先）に、ディレクトリの接頭辞（`l0/` など）を付ける */
-export function prefixRelativeHrefs(doc: KmlDocument, dir: string): KmlDocument {
-  const fix = (h: string) => (relativeHref(h) ? dir + h.replace(/^\.\//, '') : h)
+/** 文書内の href（スタイルのアイコン・GroundOverlay・ScreenOverlay・NetworkLink の先）のうち、相対のものを fix で書き換える。絶対 URL・data:・/ 始まり・# 始まりは触らない */
+export function mapRelativeHrefs(doc: KmlDocument, fix: (href: string) => string): KmlDocument {
+  const only = (h: string) => (relativeHref(h) ? fix(h) : h)
   const styles: Record<string, Style> = {}
-  for (const [id, st] of Object.entries(doc.styles)) styles[id] = mapStyle(st, fix)
+  for (const [id, st] of Object.entries(doc.styles)) styles[id] = mapStyle(st, only)
   const styleMaps: Record<string, StyleMap> = {}
   for (const [id, m] of Object.entries(doc.styleMaps)) {
     const pairs: StyleMap['pairs'] = {}
-    for (const [k, v] of Object.entries(m.pairs)) pairs[k] = typeof v === 'string' ? v : mapStyle(v, fix)
+    for (const [k, v] of Object.entries(m.pairs)) pairs[k] = typeof v === 'string' ? v : mapStyle(v, only)
     styleMaps[id] = { ...m, pairs }
   }
   const root = mapFeature(doc.root, (f) => {
-    const g = f.style ? { ...f, style: mapStyle(f.style, fix) } : f
-    if ((g.kind === 'GroundOverlay' || g.kind === 'ScreenOverlay') && g.href) return { ...g, href: fix(g.href) }
-    if (g.kind === 'NetworkLink' && g.link?.href) return { ...g, link: { ...g.link, href: fix(g.link.href) } }
+    const g = f.style ? { ...f, style: mapStyle(f.style, only) } : f
+    if ((g.kind === 'GroundOverlay' || g.kind === 'ScreenOverlay') && g.href) return { ...g, href: only(g.href) }
+    if (g.kind === 'NetworkLink' && g.link?.href) return { ...g, link: { ...g.link, href: only(g.link.href) } }
     return g
   }) as Folder
   return { ...doc, root, styles, styleMaps }
+}
+
+/** 文書内の相対 href に、ディレクトリの接頭辞（`l0/` など）を付ける */
+export function prefixRelativeHrefs(doc: KmlDocument, dir: string): KmlDocument {
+  return mapRelativeHrefs(doc, (h) => dir + h.replace(/^\.\//, ''))
 }
 
 /** フォルダの木を、1 つの文書と、同梱ファイル（パスに `l0/` などを付けたもの）にまとめる。ルートの名前はフォルダ名 */

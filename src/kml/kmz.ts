@@ -79,6 +79,12 @@ export function zipNameFixes(buf: Uint8Array): Map<string, string> {
   return fixes
 }
 
+/** 同梱ファイルの MIME（画像のみ。拡張子で分かればそれ、無い・未知なら中身で判定。.kml や画像でないものは undefined） */
+export function mimeForResource(name: string, bytes: Uint8Array): string | undefined {
+  const ext = /\.([^./]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
+  return ICON_MIME[ext] ?? (ext === 'kml' ? undefined : sniffImageMime(bytes))
+}
+
 /** .kml / .kmz を読み、KML 文字列と同梱リソースを返す */
 export async function readKmlFile(file: File): Promise<KmlSource> {
   const buf = new Uint8Array(await file.arrayBuffer())
@@ -102,9 +108,8 @@ export async function readKmlFile(file: File): Promise<KmlSource> {
   for (const n of names) {
     if (n === main || n.endsWith('/')) continue
     files[n] = entries[n]
-    const ext = /\.([^./]+)$/.exec(n)?.[1]?.toLowerCase() ?? ''
     // 拡張子で分かるものは拡張子で。無い・未知のもの（.kml 以外）は、中身で画像か判定する
-    const mime = ICON_MIME[ext] ?? (ext === 'kml' ? undefined : sniffImageMime(entries[n]))
+    const mime = mimeForResource(n, entries[n])
     if (mime) resources[n] = URL.createObjectURL(new Blob([entries[n] as BlobPart], { type: mime }))
   }
   return { kml: strFromU8(entries[main]), resources, files }

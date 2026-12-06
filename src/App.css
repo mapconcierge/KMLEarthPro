@@ -37,3 +37,31 @@
   max-width: none;
   max-height: none;
 }
+
+/* 目印の下書きのピン（地図の上に重ねる層。ピンだけが入力を受ける） */
+.draft-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+}
+.draft-pin {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.draft-pin:active {
+  cursor: grabbing;
+}
+.draft-label {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-weight: 600;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000;
+  pointer-events: none;
+}

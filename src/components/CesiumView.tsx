@@ -433,6 +433,14 @@ export default function CesiumView({ visible }: Props) {
           const p = viewer.scene.cartesianToCanvasCoordinates(Cesium.Cartesian3.fromDegrees(lng, lat, height))
           return p ? [p.x, p.y] : null
         },
+        // 画面の点から、描かれている地形への視線の交点（地形込み）
+        unproject: async (x, y) => {
+          const ray = viewer.camera.getPickRay(new Cesium.Cartesian2(x, y))
+          const p = ray && viewer.scene.globe.pick(ray, viewer.scene)
+          if (!p) return null
+          const c = Cesium.Cartographic.fromCartesian(p)
+          return { lng: Cesium.Math.toDegrees(c.longitude), lat: Cesium.Math.toDegrees(c.latitude), height: c.height }
+        },
       })
 
       // 地形を有効にすると地表の裏側の地物が透けて見えるため、深度テストを有効にする

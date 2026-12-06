@@ -18,6 +18,11 @@ export interface CameraAccess {
    * MapLibre は高さを使わず、地形があればその標高を含めた位置を返す
    */
   project?: (lng: number, lat: number, height: number) => [number, number] | null
+  /**
+   * 画面の点（キャンバス左上からの CSS px）が指す地表の点（経度・緯度・地表の楕円体高）。空を指す等で求まらないときは null。
+   * 目印のドラッグ・画面中心への仮置きに使う。guess は、求め方の初期値（ドラッグ中は直前の位置）。project と必ず一致する
+   */
+  unproject?: (x: number, y: number, guess?: [number, number]) => Promise<{ lng: number; lat: number; height: number } | null>
 }
 
 interface CameraState {

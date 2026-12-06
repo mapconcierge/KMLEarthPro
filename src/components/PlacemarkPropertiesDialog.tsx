@@ -1,0 +1,48 @@
+import { useState } from 'react'
+import { applyPlacemarkEdit } from '../kml/entry-actions'
+import { DEFAULT_STYLE_SPEC, specFromStyle, styleFromSpec, type PlacemarkStyleSpec } from '../kml/placemark-style'
+import type { FeaturePath } from '../kml/target'
+import type { Placemark } from '../kml/types'
+import PlacemarkDialog, { type PlacemarkValue } from './PlacemarkDialog'
+
+interface Props {
+  entryId: string
+  path: FeaturePath
+  feature: Placemark
+  /** NetworkLink の先は、取得し直すと元に戻るので編集できない */
+  readOnly: boolean
+  onClose: () => void
+}
+
+/**
+ * 既存の Placemark の「プロパティ/情報を取得」。Point なら、「追加 ▸ 目印」と同じダイアログ（名前・緯度経度・説明・スタイル）で、OK で反映する
+ */
+export default function PlacemarkPropertiesDialog({ entryId, path, feature, readOnly, onClose }: Props) {
+  const point = feature.geometry?.type === 'Point' ? feature.geometry : null
+  const initialStyle = specFromStyle(feature.style)
+  const [value, setValue] = useState<PlacemarkValue>({
+    name: feature.name ?? '',
+    description: feature.description ?? '',
+    lng: point?.coordinates[0] ?? 0,
+    lat: point?.coordinates[1] ?? 0,
+    style: initialStyle ?? DEFAULT_STYLE_SPEC(),
+  })
+  // スタイルを触ったときだけ、Placemark のスタイルを書き換える（スタイルを持たない Placemark を、開いて OK しただけで変えない）
+  const [styleDirty, setStyleDirty] = useState(false)
+  const onChange = (p: Partial<PlacemarkValue>) => {
+    if (p.style) setStyleDirty(true)
+    setValue((v) => ({ ...v, ...p }))
+  }
+  const ok = () => {
+    const moved = point && (value.lng !== point.coordinates[0] || value.lat !== point.coordinates[1])
+    const spec: PlacemarkStyleSpec = value.style
+    applyPlacemarkEdit(entryId, path, {
+      name: value.name,
+      description: value.description,
+      ...(moved ? { position: { lng: value.lng, lat: value.lat } } : {}),
+      ...(styleDirty ? { style: styleFromSpec(spec) } : {}),
+    })
+    onClose()
+  }
+  return <PlacemarkDialog title="プレイスマークの編集" value={value} onChange={onChange} onOk={ok} onCancel={onClose} readOnly={readOnly} hasPosition={!!point} />
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { clipFromPanelFolder } from '../kml/clipboard'
-import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder, pasteIntoPanelFolder } from '../kml/entry-actions'
+import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder, pasteIntoPanelFolder, startPlacemarkDraft } from '../kml/entry-actions'
 import { buildMergeTree, countLayers, mergeLayers, PENDING_NAME } from '../kml/merge'
 import { fileStamp, saveMerged } from '../kml/save'
 import { folderOf, PENDING_ID, useKmlStore, type KmlEntry } from '../store/kmlStore'
@@ -188,7 +188,13 @@ export default function PendingTree({ renderEntry }: Props) {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            { label: '追加', submenu: [{ label: 'フォルダを作成', onSelect: () => createFolder(menu.id) }] },
+            {
+              label: '追加',
+              submenu: [
+                { label: 'フォルダを作成', onSelect: () => createFolder(menu.id) },
+                { label: '目印', onSelect: () => void startPlacemarkDraft({ kind: 'panel', folderId: menu.id }) },
+              ],
+            },
             { label: 'コピー', disabled: countLayers(menu.id, entries, folders) === 0, onSelect: () => copyToClipboard(clipFromPanelFolder(menu.id, nameOf(menu.id), entries, folders)) },
             {
               label: '貼り付け',

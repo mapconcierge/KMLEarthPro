@@ -2,7 +2,11 @@ import { folderOf, folderSubtreeIds, useKmlStore, type KmlEntry } from '../store
 import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
-import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt } from './doc-edit'
+import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updatePlacemarkAt, type PlacemarkPatch } from './doc-edit'
+import { newPlacemark } from './placemark-style'
+import { useCameraStore } from '../store/cameraStore'
+import { useEngineStore } from '../store/engineStore'
+import { usePlacemarkDraft, type DraftTarget, type PlacemarkDraft } from '../store/placemarkDraftStore'
 import { parseKml } from './parse'
 import { mapFeature } from './merge'
 import { useClipboard } from '../store/clipboardStore'
@@ -213,4 +217,47 @@ export function pasteIntoPanelFolder(folderId: string): string | null {
   const emptyDoc: KmlDocument = { root: { kind: 'Document', visibility: true, open: true, children: [] }, styles: {}, styleMaps: {}, warnings: [] }
   const moved = transplantClip({ doc: emptyDoc })
   return moved ? createLayerFromMoved(moved, folderId) : null
+}
+
+/**
+ * 「追加 ▸ 目印」: 地図画面の中心に、目印の下書きを仮置きする（Google Earth Pro の「プレイスマーク」の追加と同じく、ビューの中心にピンが出る）。
+ * 中心の地表の点は、いまのエンジンの unproject で求める。求まらないときは、カメラの真下
+ */
+export async function startPlacemarkDraft(target: DraftTarget): Promise<void> {
+  const access = useCameraStore.getState().access[useEngineStore.getState().engine]
+  const area = document.querySelector('.map-area')?.getBoundingClientRect()
+  let at: { lng: number; lat: number; height: number } | null = null
+  if (access?.unproject && area) at = await access.unproject(area.width / 2, area.height / 2)
+  if (!at) {
+    const pose = access?.get()
+    at = { lng: pose?.lng ?? 139.7671, lat: pose?.lat ?? 35.6812, height: 0 }
+  }
+  usePlacemarkDraft.getState().start(target, at)
+}
+
+/**
+ * 目印の下書きを確定する（OK）。KML レイヤー／フォルダの末尾に Point の Placemark を入れる。パネルのフォルダなら、新しい KML レイヤーとして置く。
+ * 確定できたら true（下書きを閉じる）。NetworkLink の先など、入れられないときは false
+ */
+export function commitPlacemarkDraft(draft: PlacemarkDraft): boolean {
+  const pm = newPlacemark(draft.name.trim() || '無題 - 目印', draft.description, draft.lng, draft.lat, draft.style)
+  const t = draft.target
+  let ok = false
+  if (t.kind === 'doc') {
+    const entry = useKmlStore.getState().entries.find((e) => e.id === t.entryId)
+    const next = entry?.doc && !entry.parent ? insertFeatureAt(entry.doc, t.folderPath, null, pm) : null
+    ok = !!entry && !!next && !!editEntryDoc(entry, next)
+  } else {
+    createLayerFromMoved({ feature: pm, styles: {}, styleMaps: {}, files: {}, resources: {} }, t.folderId)
+    ok = true
+  }
+  if (ok) usePlacemarkDraft.getState().cancel()
+  return ok
+}
+
+/** 既存の Placemark のプロパティの編集を確定する（名前・説明・Point の位置・スタイル）。反映できたら true */
+export function applyPlacemarkEdit(entryId: string, path: FeaturePath, patch: PlacemarkPatch): boolean {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  const next = entry?.doc ? updatePlacemarkAt(entry.doc, path, patch) : null
+  return !!entry && !!next && !!editEntryDoc(entry, next)
 }

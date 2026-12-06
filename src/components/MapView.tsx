@@ -167,6 +167,11 @@ export default function MapView() {
         const p = map.project([lng, lat])
         return [p.x, p.y]
       },
+      // MapLibre は、地形込みで画面の点から経緯度を引ける。標高は MapLibre の標高（地形）をそのまま使い、高さは 0 とする
+      unproject: async (x, y) => {
+        const l = map.unproject([x, y])
+        return Number.isFinite(l.lng) && Number.isFinite(l.lat) ? { lng: l.lng, lat: l.lat, height: 0 } : null
+      },
     })
     map.on('moveend', prefetchGeoid)
 

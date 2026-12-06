@@ -14,6 +14,7 @@ import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
+import { unprojectByNewton } from '../kml/unproject'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import './NavaraView.css'
@@ -122,6 +123,30 @@ export default function NavaraView({ visible }: Props) {
           const ndc = geodeticToVector3({ lng, lat, height }).project(view.camera.raw)
           if (ndc.z < -1 || ndc.z > 1) return null
           return [((ndc.x + 1) / 2) * r.width, ((1 - ndc.y) / 2) * r.height]
+        },
+        // project の逆引き（ニュートン法）。地形の標高（DEM）は、反復の中で地点ごとに引き直す。
+        // 初期値は guess（ドラッグ中は直前の位置）、無ければカメラの真下
+        unproject: async (x, y, guess) => {
+          const project = (lng: number, lat: number, height: number): [number, number] | null => {
+            const r = view.canvas.getBoundingClientRect()
+            const ndc = geodeticToVector3({ lng, lat, height }).project(view.camera.raw)
+            if (ndc.z < -1 || ndc.z > 1) return null
+            return [((ndc.x + 1) / 2) * r.width, ((1 - ndc.y) / 2) * r.height]
+          }
+          const g = guess ?? (() => { try { const p = view.camera.positionGeographic; return [p.lng, p.lat] as [number, number] } catch { return null } })()
+          if (!g) return null
+          const heights = new Map<string, number>()
+          // 反復の中で await するので、標高は先に引いて同期の関数にする（地点ごとに、近いものはキャッシュ）
+          const ground = async (lng: number, lat: number) => {
+            const k = `${lng.toFixed(5)},${lat.toFixed(5)}`
+            let h = heights.get(k)
+            if (h === undefined) {
+              h = (await view.sampleTerrainMostDetailed(dem, [{ lat, lng }]))[0]?.height ?? 0
+              heights.set(k, h)
+            }
+            return h
+          }
+          return unprojectByNewton(project, [x, y], g, ground)
         },
       })
 

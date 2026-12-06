@@ -4,6 +4,8 @@ import NavaraView from './components/NavaraView'
 import CesiumView from './components/CesiumView'
 import Balloon from './components/Balloon'
 import ScreenOverlays from './components/ScreenOverlays'
+import PlacemarkDraftDialog from './components/PlacemarkDraftDialog'
+import PlacemarkDraftLayer from './components/PlacemarkDraftLayer'
 import Sidebar from './components/Sidebar'
 import Statusbar from './components/Statusbar'
 import { useEngineStore } from './store/engineStore'
@@ -31,9 +33,11 @@ export default function App() {
         {/* Cesium も選択時のみ初期化 */}
         <CesiumView visible={engine === '3d-cesium'} />
         <ScreenOverlays />
+        <PlacemarkDraftLayer />
         <Balloon />
       </main>
       <Statusbar />
+      <PlacemarkDraftDialog />
     </div>
   )
 }

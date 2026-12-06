@@ -1,6 +1,6 @@
 import { normalizeArchivePath } from './networkLink'
 import { featureAtPath, type FeaturePath } from './target'
-import { childrenOf, type Feature, type Folder, type KmlDocument } from './types'
+import { childrenOf, type Feature, type Folder, type KmlDocument, type Style } from './types'
 
 // 文書モデル（KmlDocument）の編集と一部の取り出し。どれも元の文書は変えず、経路上のフィーチャだけ作り直した新しい文書を返す（純関数）。
 
@@ -58,6 +58,35 @@ export function removeFeatureAt(doc: KmlDocument, path: FeaturePath): KmlDocumen
   if (path.length === 0 || !featureAtPath(doc, path)) return null
   const index = path[path.length - 1]
   return withChildren(doc, path.slice(0, -1), (kids) => kids.filter((_, i) => i !== index))
+}
+
+/** Placemark の編集内容（名前・説明・Point の位置・インライン Style） */
+export interface PlacemarkPatch {
+  name: string
+  description: string
+  /** Point の位置。指定すると、Point の座標を置き換える（高度・モードは保つ） */
+  position?: { lng: number; lat: number }
+  /** インライン Style。undefined なら変えない、null なら取り除く */
+  style?: Style | null
+}
+
+/** path の Placemark を編集する（空の名前は変えない・空の説明は取り除く）。Placemark でなければ null */
+export function updatePlacemarkAt(doc: KmlDocument, path: FeaturePath, patch: PlacemarkPatch): KmlDocument | null {
+  const f = featureAtPath(doc, path)
+  if (!f || f.kind !== 'Placemark' || path.length === 0) return null
+  let geometry = f.geometry
+  if (patch.position && geometry?.type === 'Point') {
+    geometry = { ...geometry, coordinates: [patch.position.lng, patch.position.lat, geometry.coordinates[2] ?? 0] }
+  }
+  const next: Feature = {
+    ...f,
+    name: patch.name.trim() || f.name,
+    description: patch.description.trim() ? patch.description : undefined,
+    geometry,
+    ...(patch.style === undefined ? {} : { style: patch.style ?? undefined }),
+  }
+  const index = path[path.length - 1]
+  return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))
 }
 
 /** path のフォルダ（ルートは []）の末尾に、新しい空のフォルダ（KML の Folder 要素）を加える。path がフォルダでなければ null */

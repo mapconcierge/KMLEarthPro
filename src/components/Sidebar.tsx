@@ -11,7 +11,7 @@ import {
   type Place,
 } from '../store/placeStore'
 import { clipFromLayer } from '../kml/clipboard'
-import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc } from '../kml/entry-actions'
+import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc, startPlacemarkDraft } from '../kml/entry-actions'
 import { saveKml } from '../kml/save'
 import KmlContextMenu from './KmlContextMenu'
 import KmlPropertiesDialog from './KmlPropertiesDialog'
@@ -263,6 +263,7 @@ export default function Sidebar() {
                       if (name !== null) addKmlFolder(menuEntry, [], name)
                     },
                   },
+                  { label: '目印', onSelect: () => void startPlacemarkDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
                 ],
               },
               { label: 'コピー', onSelect: () => copyToClipboard(clipFromLayer(menuEntry)) },

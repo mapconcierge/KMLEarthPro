@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { formatCoordinate, ICON_PRESETS, parseCoordinate, presetHref, presetIdOf, type PlacemarkStyleSpec } from '../kml/placemark-style'
+import TintedIcon from './TintedIcon'
+
+/** ダイアログが編集する値（下書きでは、ストアの値。ピンのドラッグで経緯度が変わる） */
+export interface PlacemarkValue {
+  name: string
+  description: string
+  lng: number
+  lat: number
+  style: PlacemarkStyleSpec
+}
+
+interface Props {
+  /** ダイアログの見出し（Google Earth Pro: 新しいプレイスマーク／プレイスマークの編集） */
+  title: string
+  value: PlacemarkValue
+  /** 値の変更（名前・説明・位置・スタイル）。下書きではストアへ、既存の Placemark では、ダイアログの内部の状態へ */
+  onChange: (patch: Partial<PlacemarkValue>) => void
+  onOk: () => void
+  onCancel: () => void
+  /** NetworkLink の先など、編集できないとき（OK を出さない） */
+  readOnly?: boolean
+  /** 経緯度の入力欄を出すか（Point のとき） */
+  hasPosition?: boolean
+}
+
+type Tab = 'general' | 'style'
+
+const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
+
+/**
+ * 目印（Point の Placemark）のダイアログ。Google Earth Pro の「プレイスマーク」ダイアログに合わせ、モードレス（地図を操作できる。暗幕なし）。
+ * タブ「全般」: 名前・緯度・経度・説明。タブ「スタイル」: アイコン（形・URL・色・不透明度・拡大縮小）とラベル（色・不透明度・拡大縮小）。
+ * 「追加 ▸ 目印」の下書きと、既存の Placemark の「プロパティ/情報を取得」で、同じダイアログを使う
+ */
+export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel, readOnly = false, hasPosition = true }: Props) {
+  const [tab, setTab] = useState<Tab>('general')
+  const nameRef = useRef<HTMLInputElement>(null)
+  // 経緯度は、入力の途中（"139." など）を許すため、文字列で持つ。外（ピンのドラッグ）で値が変わったら、入力欄も追従する
+  const [lngText, setLngText] = useState(formatCoordinate(value.lng))
+  const [latText, setLatText] = useState(formatCoordinate(value.lat))
+  useEffect(() => {
+    setLngText((t) => (parseCoordinate(t, 'lng') === value.lng ? t : formatCoordinate(value.lng)))
+  }, [value.lng])
+  useEffect(() => {
+    setLatText((t) => (parseCoordinate(t, 'lat') === value.lat ? t : formatCoordinate(value.lat)))
+  }, [value.lat])
+  // 開いたとき、名前を選択状態にする（Google Earth Pro 同様、そのまま入力して置き換えられる）
+  useEffect(() => {
+    nameRef.current?.focus()
+    nameRef.current?.select()
+  }, [])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
+  const lngOk = parseCoordinate(lngText, 'lng') !== null
+  const latOk = parseCoordinate(latText, 'lat') !== null
+  const st = value.style
+  const setStyle = (p: Partial<PlacemarkStyleSpec>) => onChange({ style: { ...st, ...p } })
+  const canOk = !readOnly && (!hasPosition || (lngOk && latOk))
+  const selectedPreset = presetIdOf(st.iconHref)
+
+  return createPortal(
+    <form
+      className="placemark-dialog"
+      role="dialog"
+      aria-label="プロパティ"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (canOk) onOk()
+      }}
+    >
+      <h3>{title}</h3>
+      <div className="pm-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'general'} className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
+          全般
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>
+          スタイル
+        </button>
+      </div>
+      {tab === 'general' ? (
+        <div className="pm-body">
+          <label>
+            名前
+            <input ref={nameRef} value={value.name} onChange={(e) => onChange({ name: e.target.value })} readOnly={readOnly} />
+          </label>
+          {hasPosition && (
+            <div className="pm-coords">
+              <label>
+                緯度
+                <input
+                  aria-label="緯度"
+                  inputMode="decimal"
+                  className={latOk ? '' : 'invalid'}
+                  value={latText}
+                  readOnly={readOnly}
+                  onChange={(e) => {
+                    setLatText(e.target.value)
+                    const n = parseCoordinate(e.target.value, 'lat')
+                    if (n !== null) onChange({ lat: n })
+                  }}
+                />
+              </label>
+              <label>
+                経度
+                <input
+                  aria-label="経度"
+                  inputMode="decimal"
+                  className={lngOk ? '' : 'invalid'}
+                  value={lngText}
+                  readOnly={readOnly}
+                  onChange={(e) => {
+                    setLngText(e.target.value)
+                    const n = parseCoordinate(e.target.value, 'lng')
+                    if (n !== null) onChange({ lng: n })
+                  }}
+                />
+              </label>
+            </div>
+          )}
+          <label>
+            説明
+            <textarea value={value.description} onChange={(e) => onChange({ description: e.target.value })} rows={5} readOnly={readOnly} />
+          </label>
+        </div>
+      ) : (
+        <div className="pm-body">
+          <fieldset>
+            <legend>アイコン</legend>
+            <div className="pm-preview">
+              <TintedIcon href={st.iconHref} hex={st.iconColor} opacity={st.iconOpacity} width={Math.round(32 * st.iconScale * 1.5)} />
+            </div>
+            <div className="pm-icons" role="listbox" aria-label="アイコンの形">
+              {ICON_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selectedPreset === p.id}
+                  aria-label={p.label}
+                  title={p.label}
+                  className={selectedPreset === p.id ? 'active' : ''}
+                  disabled={readOnly}
+                  onClick={() => setStyle({ iconHref: presetHref(p.id) })}
+                >
+                  <TintedIcon href={presetHref(p.id)} hex="#9aa0aa" opacity={1} width={26} />
+                </button>
+              ))}
+            </div>
+            <label>
+              画像の URL
+              <input
+                aria-label="アイコンの画像の URL"
+                value={selectedPreset ? '' : st.iconHref}
+                placeholder="（形を選ぶか、http(s) の画像の URL）"
+                readOnly={readOnly}
+                onChange={(e) => e.target.value.trim() && setStyle({ iconHref: e.target.value.trim() })}
+              />
+            </label>
+            <div className="pm-row">
+              <label>
+                色
+                <input type="color" aria-label="アイコンの色" value={hexOk(st.iconColor) ? st.iconColor : '#ffffff'} disabled={readOnly} onChange={(e) => setStyle({ iconColor: e.target.value })} />
+              </label>
+              <label>
+                不透明度
+                <input type="range" aria-label="アイコンの不透明度" min={0} max={1} step={0.05} value={st.iconOpacity} disabled={readOnly} onChange={(e) => setStyle({ iconOpacity: Number(e.target.value) })} />
+              </label>
+              <label>
+                拡大縮小
+                <input type="number" aria-label="アイコンの拡大縮小" min={0.1} max={10} step={0.1} value={st.iconScale} disabled={readOnly} onChange={(e) => Number(e.target.value) > 0 && setStyle({ iconScale: Number(e.target.value) })} />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>ラベル</legend>
+            <div className="pm-row">
+              <label>
+                色
+                <input type="color" aria-label="ラベルの色" value={hexOk(st.labelColor) ? st.labelColor : '#ffffff'} disabled={readOnly} onChange={(e) => setStyle({ labelColor: e.target.value })} />
+              </label>
+              <label>
+                不透明度
+                <input type="range" aria-label="ラベルの不透明度" min={0} max={1} step={0.05} value={st.labelOpacity} disabled={readOnly} onChange={(e) => setStyle({ labelOpacity: Number(e.target.value) })} />
+              </label>
+              <label>
+                拡大縮小
+                <input type="number" aria-label="ラベルの拡大縮小" min={0} max={10} step={0.1} value={st.labelScale} disabled={readOnly} onChange={(e) => Number(e.target.value) >= 0 && setStyle({ labelScale: Number(e.target.value) })} />
+              </label>
+            </div>
+          </fieldset>
+        </div>
+      )}
+      <div className="pm-buttons">
+        <button type="button" onClick={onCancel}>
+          {readOnly ? '閉じる' : 'キャンセル'}
+        </button>
+        {!readOnly && (
+          <button type="submit" className="primary" disabled={!canOk}>
+            OK
+          </button>
+        )}
+      </div>
+    </form>,
+    document.body,
+  )
+}

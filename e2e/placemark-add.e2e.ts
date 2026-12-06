@@ -1,0 +1,179 @@
+import { expect, test, type Page } from '@playwright/test'
+import { dropText, switchEngine } from './helpers'
+
+/** 「追加 ▸ 目印」: 画面中心に仮置きのピン（ドラッグ可）・ダイアログ（名前・緯度経度・スタイル）・OK/キャンセル */
+
+const A = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>A</name>
+<LookAt><longitude>139.7</longitude><latitude>35.7</latitude><range>3000</range></LookAt>
+<Folder><name>F</name><open>1</open><Placemark><name>a</name><Point><coordinates>139.70,35.70</coordinates></Point></Placemark></Folder></Document></kml>`
+
+const ENGINES = [
+  { id: '2d-maplibre', label: 'MapLibre GL JS', hook: 'rendered-maplibre' },
+  { id: '3d-navara', label: 'Navara 3D', hook: 'rendered-navara' },
+  { id: '3d-cesium', label: 'CesiumJS', hook: 'rendered-cesium' },
+] as const
+
+const rendered = (page: Page, hook: string) => page.evaluate((h) => (window as any).__kmlEarthPro.debug[h]() as string[], hook)
+const shape = (page: Page) =>
+  page.evaluate(() => {
+    const e = (window as any).__kmlEarthPro.debug['kml-store']().entries.find((x: any) => !x.parent && x.name === 'A')
+    const rec = (f: any): any => (f.children ? { [f.name ?? '']: f.children.map(rec) } : f.name)
+    return e.doc.root.children.map(rec)
+  })
+/** ピンのホットスポット（座標に合わせる点）の画面位置（ページの CSS px）。ピンの画像の、左から x 割・下から y 割 */
+const tip = (page: Page, hot = { x: 20 / 64, y: 2 / 64 }) =>
+  page.getByTestId('draft-pin').evaluate((el, h) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left + h.x * r.width, y: r.bottom - h.y * r.height }
+  }, hot)
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'プロパティ' })
+const addMarker = async (page: Page) => {
+  await page.locator('.kml-name').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.getByRole('menuitem', { name: '目印', exact: true }).click()
+}
+
+for (const eng of ENGINES) {
+  test(`${eng.label}: 追加 ▸ 目印（中心に仮置き・ドラッグ・緯度経度の連動・OK/キャンセル）`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.goto('/')
+    await page.waitForTimeout(3000)
+    if (eng.id !== '2d-maplibre') await switchEngine(page, eng.id, eng.label, 2000)
+    await dropText(page, 'A.kml', A)
+    await expect.poll(() => rendered(page, eng.hook).then((r) => r.length), { timeout: 60_000 }).toBeGreaterThan(0)
+    await page.waitForTimeout(4000) // 視点が落ち着くまで
+
+    // ① ダイアログは「無題 - 目印」で、名前が選択状態。ピンは、地図画面の中心に置かれる（先端が中心）
+    await addMarker(page)
+    const dlg = dialog(page)
+    await expect(dlg).toContainText('新しいプレイスマーク')
+    const name = dlg.getByLabel('名前')
+    await expect(name).toHaveValue('無題 - 目印')
+    expect(await name.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, '無題 - 目印'.length])
+    await expect(page.getByTestId('draft-pin')).toBeVisible()
+    const area = await page.locator('.map-area').boundingBox()
+    const t0 = await tip(page)
+    expect(Math.abs(t0.x - (area!.x + area!.width / 2))).toBeLessThan(4)
+    expect(Math.abs(t0.y - (area!.y + area!.height / 2))).toBeLessThan(4)
+    const lat0 = Number(await dlg.getByLabel('緯度').inputValue())
+    const lng0 = Number(await dlg.getByLabel('経度').inputValue())
+    expect(Math.abs(lng0 - 139.7)).toBeLessThan(0.05) // 視点は A の中心付近
+
+    // ② ピンをドラッグすると、緯度経度が連動し、ピンの先端は、離した画面位置に一致する（project の往復）
+    const pin = page.getByTestId('draft-pin')
+    const box = (await pin.boundingBox())!
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 3 }
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + 60, from.y + 30, { steps: 6 })
+    await page.mouse.move(from.x + 120, from.y + 60, { steps: 6 })
+    await page.mouse.up()
+    await expect.poll(async () => Number(await dlg.getByLabel('経度').inputValue()), { timeout: 10_000 }).not.toBe(lng0)
+    await page.waitForTimeout(500)
+    const t1 = await tip(page)
+    expect(Math.abs(t1.x - (t0.x + 120))).toBeLessThan(3)
+    expect(Math.abs(t1.y - (t0.y + 60))).toBeLessThan(3)
+    const lng1 = Number(await dlg.getByLabel('経度').inputValue())
+    const lat1 = Number(await dlg.getByLabel('緯度').inputValue())
+    expect(lng1).toBeGreaterThan(lng0) // 右へ
+    expect(lat1).toBeLessThan(lat0) // 下（南）へ
+
+    // ③ 緯度経度を入力すると、ピンが動く。範囲外は赤字（反映しない）
+    await dlg.getByLabel('緯度').fill('95')
+    await expect(dlg.getByLabel('緯度')).toHaveClass(/invalid/)
+    await expect(dlg.getByRole('button', { name: 'OK' })).toBeDisabled()
+    await dlg.getByLabel('緯度').fill(String(lat0))
+    await dlg.getByLabel('経度').fill(String(lng0))
+    await expect.poll(async () => Math.abs((await tip(page)).x - t0.x), { timeout: 10_000 }).toBeLessThan(3)
+
+    // ④ キャンセルで、何も増えない（ピンも消える）
+    await dlg.getByRole('button', { name: 'キャンセル' }).click()
+    await expect(page.getByTestId('draft-pin')).toHaveCount(0)
+    await expect(dlg).toBeHidden()
+    expect(await shape(page)).toEqual([{ F: ['a'] }])
+
+    // ⑤ もう一度。名前・スタイルを変えて OK → A の末尾に Point の Placemark が入り、描かれる（保存の中身は Style・座標つき）
+    await addMarker(page)
+    await dlg.getByLabel('名前').fill('私の目印')
+    await dlg.getByRole('tab', { name: 'スタイル' }).click()
+    await dlg.getByRole('option', { name: '星' }).click()
+    await dlg.getByLabel('アイコンの拡大縮小').fill('2')
+    await dlg.getByRole('button', { name: 'OK' }).click()
+    await expect(page.getByTestId('draft-pin')).toHaveCount(0)
+    await expect.poll(() => shape(page)).toEqual([{ F: ['a'] }, '私の目印'])
+    const saved = await page.evaluate(() => {
+      const e = (window as any).__kmlEarthPro.debug['kml-store']().entries.find((x: any) => !x.parent && x.name === 'A')
+      const f = e.doc.root.children[1]
+      return { coords: f.geometry.coordinates, mode: f.geometry.altitudeMode, scale: f.style.icon.scale, href: f.style.icon.href.slice(0, 22), color: f.style.icon.color.hex, hasHot: !!f.style.icon.hotSpot, label: f.style.label.scale }
+    })
+    expect(saved.href).toBe('data:image/png;base64,')
+    expect(saved).toMatchObject({ mode: 'clampToGround', scale: 2, color: '#ffff00', hasHot: true, label: 1 })
+    expect(saved.coords[0]).toBeCloseTo(lng0, 4)
+    expect(saved.coords[1]).toBeCloseTo(lat0, 4)
+    await expect.poll(() => rendered(page, eng.hook).then((r) => r.length), { timeout: 60_000 }).toBeGreaterThan(0)
+    // ツリーに増える（レイヤーのツリーを開く）
+    const caret = page.locator('.kml-entry > .kml-item .kml-tree-caret').first()
+    if ((await caret.getAttribute('aria-expanded')) !== 'true') await caret.click()
+    await expect(page.locator('.kml-tree-label[title="私の目印"]')).toBeVisible()
+  })
+}
+
+test('既定は黄色のピン・スタイルの変更・パネルのフォルダの「目印」は新しい KML レイヤー・既存の Placemark の編集', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await dropText(page, 'A.kml', A)
+  await page.waitForTimeout(3000)
+  const dlg = dialog(page)
+
+  // 既定: 黄色のピン（色 #ffff00・拡大 1.1・ラベル白）
+  await addMarker(page)
+  await dlg.getByRole('tab', { name: 'スタイル' }).click()
+  await expect(dlg.getByLabel('アイコンの色')).toHaveValue('#ffff00')
+  await expect(dlg.getByLabel('アイコンの拡大縮小')).toHaveValue('1.1')
+  await expect(dlg.getByLabel('ラベルの色')).toHaveValue('#ffffff')
+  await expect(dlg.getByRole('option', { name: 'ピン' })).toHaveAttribute('aria-selected', 'true')
+  // 形・色を変えると、ピンの画像が変わる
+  const src0 = await page.getByTestId('draft-pin').locator('img').getAttribute('src')
+  await dlg.getByRole('option', { name: '丸' }).click()
+  await expect.poll(() => page.getByTestId('draft-pin').locator('img').getAttribute('src')).not.toBe(src0)
+  const src1 = await page.getByTestId('draft-pin').locator('img').getAttribute('src')
+  await dlg.getByLabel('アイコンの色').fill('#ff0000')
+  await expect.poll(() => page.getByTestId('draft-pin').locator('img').getAttribute('src')).not.toBe(src1)
+  await dlg.getByRole('button', { name: 'キャンセル' }).click()
+
+  // パネルのフォルダ（保留）の「追加 ▸ 目印」: OK で、新しい KML レイヤー（名前＝目印の名前）
+  await page.locator('.folder', { has: page.locator('.folder-header', { hasText: '保留' }) }).first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.getByRole('menuitem', { name: '目印', exact: true }).click()
+  await dlg.getByLabel('名前').fill('パネルの目印')
+  await dlg.getByRole('button', { name: 'OK' }).click()
+  await expect(page.locator('.kml-list .kml-name', { hasText: /^パネルの目印$/ })).toHaveCount(1)
+
+  // 既存の Placemark の「プロパティ」: 同じダイアログで、名前・位置・スタイルを編集して OK で反映（スタイルを触らなければ、スタイルは付かない）
+  await page.locator('.kml-entry').first().locator('.kml-tree-caret').click()
+  await page.locator('.kml-tree-label[title="a"]').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'プロパティ/情報を取得' }).click()
+  await expect(dlg).toContainText('プレイスマークの編集')
+  await expect(dlg.getByLabel('緯度')).toHaveValue('35.7')
+  await dlg.getByLabel('名前').fill('a2')
+  await dlg.getByLabel('経度').fill('139.71')
+  await dlg.getByRole('button', { name: 'OK' }).click()
+  const edited = await page.evaluate(() => {
+    const e = (window as any).__kmlEarthPro.debug['kml-store']().entries.find((x: any) => !x.parent && x.name === 'A')
+    const f = e.doc.root.children[0].children[0]
+    return { name: f.name, coords: f.geometry.coordinates, style: f.style ?? null }
+  })
+  expect(edited).toEqual({ name: 'a2', coords: [139.71, 35.7, 0], style: null })
+  // スタイルを変えて OK → Style が付く
+  await page.locator('.kml-tree-label[title="a2"]').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'プロパティ/情報を取得' }).click()
+  await dlg.getByRole('tab', { name: 'スタイル' }).click()
+  await dlg.getByRole('option', { name: '四角' }).click()
+  await dlg.getByRole('button', { name: 'OK' }).click()
+  const styled = await page.evaluate(() => {
+    const e = (window as any).__kmlEarthPro.debug['kml-store']().entries.find((x: any) => !x.parent && x.name === 'A')
+    return e.doc.root.children[0].children[0].style?.icon?.href?.slice(0, 22)
+  })
+  expect(styled).toBe('data:image/png;base64,')
+})

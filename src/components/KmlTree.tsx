@@ -5,11 +5,12 @@ import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
 import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
 import { clipFromFeature } from '../kml/clipboard'
-import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature } from '../kml/entry-actions'
+import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startPlacemarkDraft } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
 import FeaturePropertiesDialog from './FeaturePropertiesDialog'
+import PlacemarkPropertiesDialog from './PlacemarkPropertiesDialog'
 import KmlContextMenu from './KmlContextMenu'
 import './KmlTree.css'
 
@@ -135,6 +136,7 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                           if (name !== null && entry) addKmlFolder(entry, menu.path, name)
                         },
                       },
+                      { label: '目印', onSelect: () => entry && void startPlacemarkDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                     ],
                   },
                 ]
@@ -148,7 +150,10 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
           ]}
         />
       )}
-      {propsPath && propsFeature && (
+      {propsPath && propsFeature && propsFeature.kind === 'Placemark' && propsFeature.geometry?.type === 'Point' && entry && (
+        <PlacemarkPropertiesDialog key={propsPath.join('/')} entryId={entry.id} path={propsPath} feature={propsFeature} readOnly={readOnly} onClose={() => setPropsPath(null)} />
+      )}
+      {propsPath && propsFeature && !(propsFeature.kind === 'Placemark' && propsFeature.geometry?.type === 'Point') && (
         <FeaturePropertiesDialog
           key={propsPath.join('/')}
           feature={propsFeature}

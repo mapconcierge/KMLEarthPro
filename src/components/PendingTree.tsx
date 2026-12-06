@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder } from '../kml/entry-actions'
+import { clipFromPanelFolder } from '../kml/clipboard'
+import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder, pasteIntoPanelFolder } from '../kml/entry-actions'
 import { buildMergeTree, countLayers, mergeLayers, PENDING_NAME } from '../kml/merge'
 import { fileStamp, saveMerged } from '../kml/save'
 import { folderOf, PENDING_ID, useKmlStore, type KmlEntry } from '../store/kmlStore'
+import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { useTreeDrag } from '../store/treeDragStore'
 import FolderPropertiesDialog from './FolderPropertiesDialog'
 import KmlContextMenu from './KmlContextMenu'
@@ -32,6 +34,7 @@ export default function PendingTree({ renderEntry }: Props) {
   const [propsId, setPropsId] = useState<string | null>(null)
   const [over, setOver] = useState<Over>(null)
   const dragId = useRef<string | null>(null)
+  const clip = useClipboard((s) => s.clip)
   // KML の中の地物のドラッグが終わったら、フォルダの強調を消す
   const featureDrag = useTreeDrag((s) => s.drag)
   useEffect(() => {
@@ -186,6 +189,14 @@ export default function PendingTree({ renderEntry }: Props) {
           onClose={() => setMenu(null)}
           items={[
             { label: '追加', submenu: [{ label: 'フォルダを作成', onSelect: () => createFolder(menu.id) }] },
+            { label: 'コピー', disabled: countLayers(menu.id, entries, folders) === 0, onSelect: () => copyToClipboard(clipFromPanelFolder(menu.id, nameOf(menu.id), entries, folders)) },
+            {
+              label: '貼り付け',
+              disabled: !clip,
+              onSelect: () => {
+                if (pasteIntoPanelFolder(menu.id)) setClosed((c) => ({ ...c, [menu.id]: false }))
+              },
+            },
             ...(menu.id === PENDING_ID ? [] : [{ label: '削除', danger: true, onSelect: () => removeFolder(menu.id) }]),
             { label: '場所をKML保存...', onSelect: () => saveFolder(menu.id, 'kml') },
             { label: '場所をKMZ保存...', onSelect: () => saveFolder(menu.id, 'kmz') },

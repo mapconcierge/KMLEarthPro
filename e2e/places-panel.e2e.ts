@@ -40,7 +40,7 @@ for (const eng of ENGINES) {
     // 右クリックメニューの 3 項目
     await row.locator('.kml-name').click({ button: 'right' })
     const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem')).toHaveText(['追加▸', 'レイヤを削除', '場所をKML保存...', '場所をKMZ保存...', 'プロパティ/情報を取得'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['追加▸', 'コピー', '貼り付け', 'レイヤを削除', '場所をKML保存...', '場所をKMZ保存...', 'プロパティ/情報を取得'])
 
     // プロパティ: 名前と説明を変える。内容の情報が出る
     await menu.getByRole('menuitem', { name: 'プロパティ/情報を取得' }).click()

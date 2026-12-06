@@ -73,6 +73,15 @@ export function prefixRelativeHrefs(doc: KmlDocument, dir: string): KmlDocument 
   return mapRelativeHrefs(doc, (h) => dir + h.replace(/^\.\//, ''))
 }
 
+/**
+ * 文書のルート（Document）を、名前つきの Folder にする。ルートが持つ Style は、id 付きなら doc.styles と同じもの
+ * （Document の保存では出ない）。Folder にすると二重に出て ID が重なるので外す
+ */
+export function documentAsFolder(root: Folder, name: string): Folder {
+  const { style, ...rest } = root
+  return { ...rest, ...(style && !style.id ? { style } : {}), kind: 'Folder', name }
+}
+
 /** フォルダの木を、1 つの文書と、同梱ファイル（パスに `l0/` などを付けたもの）にまとめる。ルートの名前はフォルダ名 */
 export function mergeLayers(root: MergeFolder): { doc: KmlDocument; files: Record<string, Uint8Array> } {
   const styles: Record<string, Style> = {}
@@ -94,9 +103,7 @@ export function mergeLayers(root: MergeFolder): { doc: KmlDocument; files: Recor
     Object.assign(styles, doc.styles)
     Object.assign(styleMaps, doc.styleMaps)
     warnings.push(...doc.warnings)
-    // ルートが持つ Style は、id 付きなら doc.styles と同じもの（Document の保存では出ない）。Folder にすると二重に出て ID が重なるので外す
-    const { style, ...rest } = doc.root
-    return { ...rest, ...(style && !style.id ? { style } : {}), kind: 'Folder', name: node.name }
+    return documentAsFolder(doc.root, node.name)
   }
   const top = visit(root) as Folder
   return { doc: { root: { ...top, kind: 'Document' }, styles, styleMaps, warnings }, files }

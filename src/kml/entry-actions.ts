@@ -3,7 +3,11 @@ import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
 import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt } from './doc-edit'
-import { transplantFeature } from './transplant'
+import { parseKml } from './parse'
+import { mapFeature } from './merge'
+import { useClipboard } from '../store/clipboardStore'
+import { featureAtPath } from './target'
+import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
 import type { FeaturePath } from './target'
 import type { KmlDocument } from './types'
@@ -78,6 +82,13 @@ export interface FeatureMoveTo {
   index: number | null
 }
 
+/** 移した地物の Style・StyleMap を、文書に足す */
+const withTransplantedStyles = (doc: KmlDocument, moved: { styles: KmlDocument['styles']; styleMaps: KmlDocument['styleMaps'] }): KmlDocument => ({
+  ...doc,
+  styles: { ...doc.styles, ...moved.styles },
+  styleMaps: { ...doc.styleMaps, ...moved.styleMaps },
+})
+
 /**
  * 地物を、同じレイヤーの別の場所、または別のレイヤーへ移す。NetworkLink の先（派生エントリ）は、動かす側にも動かされる側にもできない。
  * 別のレイヤーへは、地物が参照するスタイル・同梱ファイル・相対 href も一緒に移す（transplant.ts）。移せたら true
@@ -97,11 +108,27 @@ export function moveFeatureAction(from: FeatureMoveFrom, to: FeatureMoveTo): boo
   const inserted = insertFeatureAt(dst.doc, to.folderPath, to.index, moved.feature)
   const removed = removeFeatureAt(src.doc, from.path)
   if (!inserted || !removed) return false
-  const withStyles: KmlDocument = { ...inserted, styles: { ...inserted.styles, ...moved.styles }, styleMaps: { ...inserted.styleMaps, ...moved.styleMaps } }
-  if (!editEntryDoc(dst, withStyles, { files: moved.files, resources: moved.resources })) return false
+  if (!editEntryDoc(dst, withTransplantedStyles(inserted, moved), { files: moved.files, resources: moved.resources })) return false
   // 移動先の置き換えのあと、移動元をストアから引き直して取り除く（移動元は置き換えの影響を受けないが、念のため）
   const srcNow = get(src.id)
   return !!srcNow && !!editEntryDoc(srcNow, removed)
+}
+
+
+/** transplantFeature の結果から、新しい KML レイヤーを作り、パネルのフォルダの末尾に置く（フォルダは、その中身を持つレイヤーに。それ以外は、その 1 つを含むレイヤーに） */
+function createLayerFromMoved(moved: Transplanted, folderId: string): string {
+  const { add, moveEntry } = useKmlStore.getState()
+  const f = moved.feature
+  const name = f.name?.trim() || '(名称なし)'
+  const root: Folder = f.kind === 'Folder' || f.kind === 'Document' ? { ...f, kind: 'Document', name } : { kind: 'Document', name, visibility: true, open: true, children: [f] }
+  const doc: KmlDocument = { root, styles: moved.styles, styleMaps: moved.styleMaps, warnings: [] }
+  const archive = Object.keys(moved.files).length > 0
+  const kml = serializeKml(doc)
+  const file = archive ? new File([writeKmz(kml, moved.files) as BlobPart], `${name}.kmz`) : new File([kml], `${name}.kml`)
+  const id = crypto.randomUUID()
+  add({ id, name, status: 'loaded', doc, file, files: moved.files, resources: moved.resources, base: archive ? { dir: '' } : {}, depth: 0, autoFly: false, folderId })
+  moveEntry(id, folderId, null)
+  return id
 }
 
 /**
@@ -111,24 +138,14 @@ export function moveFeatureAction(from: FeatureMoveFrom, to: FeatureMoveTo): boo
  * 地物が参照するスタイル・同梱ファイル・相対 href は、一緒に移す（transplant.ts）。NetworkLink の先（派生エントリ）の地物は動かせない。移せたら新しいレイヤーの ID
  */
 export function moveFeatureToPanelFolder(from: FeatureMoveFrom, folderId: string): string | null {
-  const { entries, add, moveEntry } = useKmlStore.getState()
+  const { entries } = useKmlStore.getState()
   const src = entries.find((e) => e.id === from.entryId)
   if (!src?.doc || src.parent || from.path.length === 0) return null
   const emptyDoc: KmlDocument = { root: { kind: 'Document', visibility: true, open: true, children: [] }, styles: {}, styleMaps: {}, warnings: [] }
   const moved = transplantFeature({ doc: src.doc, files: src.files, base: src.base }, from.path, { doc: emptyDoc })
   const removed = removeFeatureAt(src.doc, from.path)
   if (!moved || !removed) return null
-  const f = moved.feature
-  const name = f.name?.trim() || '(名称なし)'
-  // フォルダは、その中身を持つレイヤーに。それ以外は、その 1 つを含むレイヤーに
-  const root: Folder = f.kind === 'Folder' || f.kind === 'Document' ? { ...f, kind: 'Document', name } : { kind: 'Document', name, visibility: true, open: true, children: [f] }
-  const doc: KmlDocument = { root, styles: moved.styles, styleMaps: moved.styleMaps, warnings: [] }
-  const archive = Object.keys(moved.files).length > 0
-  const kml = serializeKml(doc)
-  const file = archive ? new File([writeKmz(kml, moved.files) as BlobPart], `${name}.kmz`) : new File([kml], `${name}.kml`)
-  const id = crypto.randomUUID()
-  add({ id, name, status: 'loaded', doc, file, files: moved.files, resources: moved.resources, base: archive ? { dir: '' } : {}, depth: 0, autoFly: false, folderId })
-  moveEntry(id, folderId, null)
+  const id = createLayerFromMoved(moved, folderId)
   const srcNow = useKmlStore.getState().entries.find((e) => e.id === src.id)
   if (srcNow) editEntryDoc(srcNow, removed)
   return id
@@ -144,4 +161,56 @@ export function clearFolderLayers(id: string): number {
   const roots = entries.filter((e) => !e.parent && ids.has(folderOf(e)))
   for (const e of roots) deleteEntry(e.id)
   return roots.length
+}
+
+/**
+ * クリップボードの KML ソースを読み直し、貼り付け先の文書に入れられる形にする（スタイル・同梱ファイル・相対 href を持ち込む。
+ * KML の `id` 属性は、貼り付けのたびに重複しないよう外す）。クリップボードが空・壊れているときは null
+ */
+function transplantClip(target: { doc: KmlDocument; files?: Record<string, Uint8Array> }): Transplanted | null {
+  const clip = useClipboard.getState().clip
+  if (!clip) return null
+  let doc: KmlDocument
+  try {
+    doc = parseKml(clip.kml)
+  } catch {
+    return null
+  }
+  const moved = transplantFeature({ doc, files: clip.files }, [0], target)
+  if (!moved) return null
+  return { ...moved, feature: mapFeature(moved.feature, (f) => (f.id ? { ...f, id: undefined } : f)) }
+}
+
+/**
+ * 貼り付け（KML の中）: クリップボードの内容を、KML レイヤーの folderPath のフォルダの index の位置（null は末尾）に入れる。
+ * コピーしたのがレイヤー・パネルのフォルダなら、名前つきの Folder として入る。NetworkLink の先（派生エントリ）には貼れない。貼れたら true
+ */
+export function pasteIntoDoc(entryId: string, folderPath: FeaturePath, index: number | null): boolean {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  if (!entry?.doc || entry.parent) return false
+  const moved = transplantClip({ doc: entry.doc, files: entry.files })
+  if (!moved) return false
+  const inserted = insertFeatureAt(entry.doc, folderPath, index, moved.feature)
+  return !!inserted && !!editEntryDoc(entry, withTransplantedStyles(inserted, moved), { files: moved.files, resources: moved.resources })
+}
+
+/**
+ * 貼り付け（ツリーの地物の上で）: フォルダなら、その中の末尾に。Placemark など子を持てないものなら、その直後（同じ親の中）に
+ */
+export function pasteAtFeature(entryId: string, path: FeaturePath): boolean {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  const f = entry?.doc && featureAtPath(entry.doc, path)
+  if (!f) return false
+  if (f.kind === 'Folder' || f.kind === 'Document') return pasteIntoDoc(entryId, path, null)
+  return pasteIntoDoc(entryId, path.slice(0, -1), path[path.length - 1] + 1)
+}
+
+/**
+ * 貼り付け（パネルのフォルダの上で）: そのフォルダの末尾に、新しい KML レイヤーとして置く
+ * （名前はコピーした要素の名前。フォルダ・レイヤーのコピーは、その中身を持つレイヤーになる）。置けたら新しいレイヤーの ID
+ */
+export function pasteIntoPanelFolder(folderId: string): string | null {
+  const emptyDoc: KmlDocument = { root: { kind: 'Document', visibility: true, open: true, children: [] }, styles: {}, styleMaps: {}, warnings: [] }
+  const moved = transplantClip({ doc: emptyDoc })
+  return moved ? createLayerFromMoved(moved, folderId) : null
 }

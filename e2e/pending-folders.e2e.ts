@@ -32,7 +32,7 @@ test('保留の右クリック・フォルダ作成・ドラッグでの配置�
   // 保留のメニュー: 削除は無い。追加 ▸ フォルダを作成
   await folderHeader(page, '保留').click({ button: 'right' })
   const menu = page.getByRole('menu').first()
-  await expect(menu.getByRole('menuitem')).toHaveText(['追加▸', '場所をKML保存...', '場所をKMZ保存...', '保留フォルダ内をクリア', 'プロパティ/情報を取得'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['追加▸', 'コピー', '貼り付け', '場所をKML保存...', '場所をKMZ保存...', '保留フォルダ内をクリア', 'プロパティ/情報を取得'])
   await menu.getByRole('menuitem', { name: /追加/ }).hover()
   page.once('dialog', (d) => void d.accept('旅行'))
   await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()

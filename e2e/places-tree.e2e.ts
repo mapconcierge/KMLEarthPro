@@ -52,7 +52,7 @@ for (const eng of ENGINES) {
 
     // メニューの項目
     const menu = await menuOn(page, 'c')
-    await expect(menu.getByRole('menuitem')).toHaveText(['削除', '場所をKML保存...', '場所をKMZ保存...', 'プロパティ/情報を取得'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['コピー', '貼り付け', '削除', '場所をKML保存...', '場所をKMZ保存...', 'プロパティ/情報を取得'])
     await page.keyboard.press('Escape')
 
     // 名前の変更: フォルダ F → F2。中身はそのまま、描画は作り直される（ID が変わる）

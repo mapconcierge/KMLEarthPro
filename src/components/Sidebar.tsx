@@ -1,6 +1,7 @@
 import { useEffect, useState, type HTMLAttributes } from 'react'
 import { useEngineStore, type Engine } from '../store/engineStore'
 import { useKmlStore, type KmlEntry } from '../store/kmlStore'
+import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { useTreeDrag } from '../store/treeDragStore'
 import { useLayerStore } from '../store/layerStore'
 import {
@@ -9,7 +10,8 @@ import {
   usePlaceStore,
   type Place,
 } from '../store/placeStore'
-import { addKmlFolder, deleteEntry, moveFeatureAction } from '../kml/entry-actions'
+import { clipFromLayer } from '../kml/clipboard'
+import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc } from '../kml/entry-actions'
 import { saveKml } from '../kml/save'
 import KmlContextMenu from './KmlContextMenu'
 import KmlPropertiesDialog from './KmlPropertiesDialog'
@@ -91,6 +93,7 @@ export default function Sidebar() {
     return () => clearInterval(timer)
   }, [touring])
 
+  const clip = useClipboard((s) => s.clip)
   // ツリーの地物を、レイヤー名の行へドロップすると、そのレイヤーのルートの末尾へ移る
   const treeOver = useTreeDrag((s) => s.over)
   const dropOnLayer = (e: KmlEntry) => ({
@@ -262,6 +265,8 @@ export default function Sidebar() {
                   },
                 ],
               },
+              { label: 'コピー', onSelect: () => copyToClipboard(clipFromLayer(menuEntry)) },
+              { label: '貼り付け', disabled: !clip, onSelect: () => pasteIntoDoc(menuEntry.id, [], null) },
               { label: 'レイヤを削除', danger: true, onSelect: () => removeLayer(menuEntry) },
               { label: '場所をKML保存...', onSelect: () => saveKml(menuEntry, 'kml') },
               { label: '場所をKMZ保存...', onSelect: () => saveKml(menuEntry, 'kmz') },

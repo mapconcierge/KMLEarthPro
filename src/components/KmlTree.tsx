@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useEngineStore } from '../store/engineStore'
 import { linkKey, useKmlStore } from '../store/kmlStore'
+import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
 import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
-import { addKmlFolder, editEntryDoc, moveFeatureAction } from '../kml/entry-actions'
+import { clipFromFeature } from '../kml/clipboard'
+import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -88,6 +90,7 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
   const entry = useKmlStore((s) => s.entries.find((e) => e.id === entryId))
   // NetworkLink で取得した文書（派生エントリ）の中は、取得し直すと元に戻るので編集できない
   const readOnly = !!entry?.parent
+  const clip = useClipboard((s) => s.clip)
   const [menu, setMenu] = useState<{ x: number; y: number; path: FeaturePath } | null>(null)
   const [propsPath, setPropsPath] = useState<FeaturePath | null>(null)
   const menuFeature = menu ? featureAtPath(doc, menu.path) : undefined
@@ -136,6 +139,8 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                   },
                 ]
               : []),
+            { label: 'コピー', onSelect: () => entry && copyToClipboard(clipFromFeature(entry, menu.path)) },
+            { label: '貼り付け', disabled: readOnly || !clip, onSelect: () => entry && pasteAtFeature(entry.id, menu.path) },
             { label: '削除', danger: true, disabled: readOnly, onSelect: () => remove(menu.path, menuFeature) },
             { label: '場所をKML保存...', onSelect: () => save(menu.path, 'kml') },
             { label: '場所をKMZ保存...', onSelect: () => save(menu.path, 'kmz') },

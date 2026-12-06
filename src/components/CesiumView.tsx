@@ -15,7 +15,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
-import { FLY_DURATION_MS, PLACE_PITCH_DEG, usePlaceStore } from '../store/placeStore'
+import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import { sseForTilt } from './cesiumTuning'
 import { MvtImageryProvider } from './MvtImageryProvider'
 import './CesiumView.css'
@@ -459,11 +459,12 @@ export default function CesiumView({ visible }: Props) {
       watchBuildings(viewer)
 
       usePlaceStore.getState().registerFlier('3d-cesium', (place) => {
+        const pose = placeToPose(place)
         viewer.camera.flyTo({
-          destination: Cesium.Cartesian3.fromDegrees(place.lng, place.lat, place.height),
+          destination: Cesium.Cartesian3.fromDegrees(pose.lng, pose.lat, pose.height),
           orientation: {
             heading: 0,
-            pitch: Cesium.Math.toRadians(PLACE_PITCH_DEG),
+            pitch: Cesium.Math.toRadians(pose.pitch),
             roll: 0,
           },
           duration: FLY_DURATION_MS / 1000,

@@ -40,7 +40,13 @@ export default function Sidebar() {
   const setTouring = usePlaceStore((s) => s.setTouring)
   const [favoritesOpen, setFavoritesOpen] = useState(true)
   // お気に入りの中の「観光ツアー」フォルダの開閉
-  const [toursOpen, setToursOpen] = useState(true)
+  const [toursOpen, setToursOpen] = useState(false)
+  // 「保留」フォルダ（ドロップで読み込んだ KML/KMZ の置き場）の開閉。読み込みが増えたら開く
+  const [pendingOpen, setPendingOpen] = useState(true)
+  const kmlCount = kmlEntries.length
+  useEffect(() => {
+    if (kmlCount > 0) setPendingOpen(true)
+  }, [kmlCount])
   // レイヤー名の右クリックメニューと、プロパティのダイアログ
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
   const [propsId, setPropsId] = useState<string | null>(null)
@@ -173,59 +179,74 @@ export default function Sidebar() {
               )}
             </div>
           )}
-          {kmlEntries.length === 0 ? (
-            <p className="placeholder-text">
-              KML/KMZ ファイルを地図へドロップして開く
-            </p>
-          ) : (
-            <ul className="kml-list">
-              {kmlEntries.map((e) => (
-                <li key={e.lineage ?? e.id} className="kml-entry">
-                  <div
-                    className={`kml-item kml-${e.status}`}
-                    title={e.message ?? e.name}
-                    onContextMenu={(ev) => {
-                      if (e.status !== 'loaded' || !e.doc) return
-                      ev.preventDefault()
-                      setMenu({ x: ev.clientX, y: ev.clientY, id: e.id })
-                    }}
-                  >
-                    {e.status === 'loaded' && e.doc ? (
-                      <button
-                        className="kml-tree-caret"
-                        aria-label={treeOpen[e.lineage ?? e.id] ? 'フォルダ一覧を閉じる' : 'フォルダ一覧を開く'}
-                        aria-expanded={!!treeOpen[e.lineage ?? e.id]}
-                        onClick={() => setTreeOpen((o) => ({ ...o, [e.lineage ?? e.id]: !o[e.lineage ?? e.id] }))}
+          <div className="folder">
+            <button
+              className="folder-header"
+              onClick={() => setPendingOpen((open) => !open)}
+              aria-expanded={pendingOpen}
+            >
+              <span className="folder-caret">{pendingOpen ? '▾' : '▸'}</span>
+              保留
+              {kmlCount > 0 && <span className="folder-count">{kmlCount}</span>}
+            </button>
+          </div>
+          {pendingOpen && (
+            <div className="subfolder">
+              {kmlEntries.length === 0 ? (
+                <p className="placeholder-text">
+                  KML/KMZ ファイルを地図へドロップして開く
+                </p>
+              ) : (
+                <ul className="kml-list">
+                  {kmlEntries.map((e) => (
+                    <li key={e.lineage ?? e.id} className="kml-entry">
+                      <div
+                        className={`kml-item kml-${e.status}`}
+                        title={e.message ?? e.name}
+                        onContextMenu={(ev) => {
+                          if (e.status !== 'loaded' || !e.doc) return
+                          ev.preventDefault()
+                          setMenu({ x: ev.clientX, y: ev.clientY, id: e.id })
+                        }}
                       >
-                        {treeOpen[e.lineage ?? e.id] ? '▾' : '▸'}
-                      </button>
-                    ) : (
-                      <span className="kml-tree-caret" />
-                    )}
-                    <input
-                      type="checkbox"
-                      className="kml-visible"
-                      aria-label={`${e.name} を表示`}
-                      checked={!e.hidden}
-                      disabled={e.status !== 'loaded'}
-                      onChange={(ev) => useKmlStore.getState().setHidden(e.id, !ev.target.checked)}
-                    />
-                    <button
-                      className={`kml-name${e.hidden ? ' kml-hidden' : ''}`}
-                      disabled={e.status !== 'loaded' || !flyToKml || !!e.hidden}
-                      onClick={() => flyToKml?.(e.id)}
-                    >
-                      {e.name}
-                    </button>
-                    {e.status === 'loading' && <span className="kml-state">読込中</span>}
-                    {e.status === 'error' && <span className="kml-state">エラー</span>}
-                  </div>
-                  {treeOpen[e.lineage ?? e.id] && e.doc && (
-                    <KmlTree entryId={e.id} doc={e.doc} onFly={flyToKml ? (path) => flyToKml(e.id, path) : null} />
-                  )}
-                </li>
-              ))}
-            </ul>
+                        {e.status === 'loaded' && e.doc ? (
+                          <button
+                            className="kml-tree-caret"
+                            aria-label={treeOpen[e.lineage ?? e.id] ? 'フォルダ一覧を閉じる' : 'フォルダ一覧を開く'}
+                            aria-expanded={!!treeOpen[e.lineage ?? e.id]}
+                            onClick={() => setTreeOpen((o) => ({ ...o, [e.lineage ?? e.id]: !o[e.lineage ?? e.id] }))}
+                          >
+                            {treeOpen[e.lineage ?? e.id] ? '▾' : '▸'}
+                          </button>
+                        ) : (
+                          <span className="kml-tree-caret" />
+                        )}
+                        <input
+                          type="checkbox"
+                          className="kml-visible"
+                          aria-label={`${e.name} を表示`}
+                          checked={!e.hidden}
+                          disabled={e.status !== 'loaded'}
+                          onChange={(ev) => useKmlStore.getState().setHidden(e.id, !ev.target.checked)}
+                        />
+                        <button
+                          className={`kml-name${e.hidden ? ' kml-hidden' : ''}`}
+                          disabled={e.status !== 'loaded' || !flyToKml || !!e.hidden}
+                          onClick={() => flyToKml?.(e.id)}
+                        >
+                          {e.name}
+                        </button>
+                        {e.status === 'loading' && <span className="kml-state">読込中</span>}
+                        {e.status === 'error' && <span className="kml-state">エラー</span>}
+                      </div>
+                      {treeOpen[e.lineage ?? e.id] && e.doc && (
+                        <KmlTree entryId={e.id} doc={e.doc} onFly={flyToKml ? (path) => flyToKml(e.id, path) : null} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </section>
         {menu && menuEntry && (

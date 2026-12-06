@@ -4,6 +4,7 @@ import { geocode, toHit } from '../src/search/geocode'
 import { MAX_LOCAL_HITS, searchDocument } from '../src/search/localSearch'
 import { parseCoords } from '../src/search/parseCoords'
 import { MAX_RANGE_M, placeFromBounds } from '../src/search/view'
+import { placeToPose } from '../src/store/placeStore'
 import { parseKml } from '../src/kml/parse'
 
 describe('parseCoords', () => {
@@ -74,13 +75,13 @@ describe('geocode', () => {
     return f
   }
 
-  it('boundingbox（south, north, west, east）を範囲に直し、対象が画面中央に収まるカメラ位置にする', () => {
+  it('boundingbox（south, north, west, east）を範囲に直し、経緯度は範囲の中心（注視点）、高さは対象が画面中央に収まるカメラの高さにする', () => {
     const wide = toHit({ lat: '35.68', lon: '139.76', display_name: '東京', boundingbox: ['35.5', '35.9', '139.5', '140.0'] })!
     const small = toHit({ lat: '35.68', lon: '139.76', display_name: '駅', boundingbox: ['35.6825', '35.6826', '139.7660', '139.7663'] })!
     expect(wide.name).toBe('東京')
-    // 範囲の中心は (139.75, 35.7)。カメラはその手前（南）で、広いほど高く・遠い
+    // 範囲の中心は (139.75, 35.7)（注視点。カメラは placeToPose でその南に置かれる）。広いほどカメラは高い
     expect(wide.place.lng).toBeCloseTo(139.75, 3)
-    expect(wide.place.lat).toBeLessThan(35.7)
+    expect(wide.place.lat).toBeCloseTo(35.7, 3)
     expect(wide.place.height).toBeGreaterThan(30_000)
     expect(small.place.height).toBeCloseTo(300 * Math.cos((55 * Math.PI) / 180), 0) // 下限 300 m の range
   })
@@ -123,6 +124,14 @@ describe('placeFromBounds', () => {
     const p = placeFromBounds('南極', [-180, -90, 180, -80])
     expect(p.lat).toBeGreaterThanOrEqual(-89)
     expect(placeFromBounds('北極', [-10, 89.9, 10, 90]).lat).toBeLessThanOrEqual(89)
+  })
+  it('経緯度は範囲の中心（注視点）で、placeToPose のカメラはその南に置かれる', () => {
+    const p = placeFromBounds('x', [139.6, 35.6, 139.8, 35.8])
+    expect(p).toMatchObject({ lng: expect.closeTo(139.7, 6), lat: expect.closeTo(35.7, 6) })
+    const pose = placeToPose(p)
+    expect(pose.lng).toBeCloseTo(139.7, 6)
+    expect(pose.lat).toBeLessThan(35.7)
+    expect(pose.height).toBeCloseTo(p.height, 3)
   })
   it('地名ではなく検索由来の id を持つ', () => {
     expect(placeFromBounds('x', [0, 0, 0, 0]).id).toBe('search')

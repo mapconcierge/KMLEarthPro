@@ -15,7 +15,7 @@ import { useEngineStore } from '../store/engineStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
-import { FLY_DURATION_MS, PLACE_PITCH_DEG, usePlaceStore } from '../store/placeStore'
+import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import './NavaraView.css'
 
 type InitState = 'idle' | 'loading' | 'ready' | 'error' | 'needs-reload'
@@ -217,8 +217,9 @@ export default function NavaraView({ visible }: Props) {
 
       usePlaceStore.getState().registerFlier('3d-navara', (place) => {
         // 割り込まれると false で解決する。巡回では想定内なので結果は見ない
+        const pose = placeToPose(place)
         void view.flyTo(
-          { lng: place.lng, lat: place.lat, height: place.height, pitch: PLACE_PITCH_DEG, heading: 0 },
+          { lng: pose.lng, lat: pose.lat, height: pose.height, pitch: pose.pitch, heading: 0 },
           { duration: FLY_DURATION_MS },
         )
       })

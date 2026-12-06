@@ -251,6 +251,15 @@
   color: #7eb8f7;
 }
 
+.folder-count {
+  margin-left: 4px;
+  padding: 0 6px;
+  font-size: 0.68rem;
+  color: #888;
+  background: #1e1e2e;
+  border-radius: 8px;
+}
+
 .folder-caret {
   flex: none;
   width: 10px;

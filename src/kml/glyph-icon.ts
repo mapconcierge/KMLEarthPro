@@ -19,8 +19,22 @@ export function parseGlyphHref(href: string | undefined): { set: GlyphSet; name:
   return m ? { set: m[1] as GlyphSet, name: m[2] } : null
 }
 
-/** グリフを、画像（PNG の data: URI）にする。paths は SVG の path の d、viewBox は SVG の一辺。Canvas が使えない環境では、1×1 の PNG */
-export function glyphHref(set: GlyphSet, name: string, paths: string[], viewBox: number): string {
+/** アイコンの viewBox（幅, 高さ。原点は 0）。正方形なら、一辺の数値でもよい */
+export type GlyphViewBox = number | [number, number]
+
+/**
+ * グリフを、円の中央に、長い辺が size × ratio になるよう収める変換（拡大率と、左上のずれ）。
+ * viewBox はアイコンごとに違う（Temaki は 15×15 が 485 個、50×50 が 65 個、22×48 など縦長のものもある）ので、必ずアイコンの viewBox で求める。
+ * 正方形でないものも、縦横比を保って、中央に置く
+ */
+export function glyphTransform(viewBox: GlyphViewBox, size = SIZE, ratio = GLYPH_RATIO): { scale: number; dx: number; dy: number } {
+  const [w, h] = typeof viewBox === 'number' ? [viewBox, viewBox] : viewBox
+  const scale = (size * ratio) / Math.max(w, h)
+  return { scale, dx: (size - w * scale) / 2, dy: (size - h * scale) / 2 }
+}
+
+/** グリフを、画像（PNG の data: URI）にする。paths は SVG の path の d、viewBox はそのアイコンの viewBox。Canvas が使えない環境では、1×1 の PNG */
+export function glyphHref(set: GlyphSet, name: string, paths: string[], viewBox: GlyphViewBox): string {
   if (!NAME.test(name)) throw new Error(`アイコン名が不正です: ${name}`)
   const prefix = `data:image/png;${glyphTag(set, name)};base64,`
   const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null
@@ -34,11 +48,10 @@ export function glyphHref(set: GlyphSet, name: string, paths: string[], viewBox:
   g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 4, 0, Math.PI * 2)
   g.fill()
   g.stroke()
-  const s = (SIZE * GLYPH_RATIO) / viewBox
-  const offset = (SIZE - viewBox * s) / 2
+  const { scale, dx, dy } = glyphTransform(viewBox)
   g.save()
-  g.translate(offset, offset)
-  g.scale(s, s)
+  g.translate(dx, dy)
+  g.scale(scale, scale)
   g.fillStyle = '#262626'
   for (const d of paths) g.fill(new Path2D(d))
   g.restore()

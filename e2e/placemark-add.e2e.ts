@@ -332,3 +332,70 @@ test('アイコンの種類に maki・temaki: 全アイコンを選べて、画�
   await expect(dlg.getByRole('listbox', { name: 'temaki のアイコン' }).getByRole('option', { selected: true })).toHaveAttribute('aria-label', 'abseiling')
   await dlg.getByRole('button', { name: 'キャンセル' }).click()
 })
+
+// Issue #13: Temaki の大部分（485 個）が、viewBox 15×15 なのに 50 で描かれ、アイコンが左上に小さく出ていた。
+// 全アイコン（maki 215・temaki 557）を、実際の Canvas で描き、グリフが円の中央に、決まった大きさで描かれていることを画素で確かめる
+test('maki・temaki の全アイコンで、グリフが円の中央に収まる（左上に小さく出ない。Issue #13）', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    // 開発サーバーのモジュールを、そのまま読む（ページの base に合わせて URL を作る）
+    const mod = (path: string) => import(/* @vite-ignore */ new URL(path, location.href).href)
+    const { glyphHref } = await mod('src/kml/glyph-icon.ts')
+    const sets = [
+      { set: 'maki' as const, mod: await mod('src/kml/glyph-icons/maki.data.ts') },
+      { set: 'temaki' as const, mod: await mod('src/kml/glyph-icons/temaki.data.ts') },
+    ]
+    const bad: string[] = []
+    let n = 0
+    const sizes: Record<string, number> = {}
+    for (const { set, mod } of sets) {
+      for (const ic of mod.ICONS as unknown as [string, string[], ...unknown[]][]) {
+        const [name, paths] = ic
+        // viewBox は、アイコンごと（Maki は 3 番目、Temaki は 4 番目。無ければ、そのセットの既定）
+        const own = (set === 'maki' ? ic[2] : ic[3]) as [number, number] | undefined
+        const vb = own ?? [mod.VIEW_BOX, mod.VIEW_BOX]
+        const href = glyphHref(set, name, paths, vb)
+        const img = new Image()
+        img.src = href
+        await img.decode()
+        const c = document.createElement('canvas')
+        c.width = c.height = 128
+        const g = c.getContext('2d')!
+        g.drawImage(img, 0, 0)
+        const px = g.getImageData(0, 0, 128, 128).data
+        // グリフ（濃い灰色 #262626）の画素。縁（半径 ≒ 60）は除く
+        let x0 = 999, y0 = 999, x1 = -1, y1 = -1, count = 0
+        for (let y = 0; y < 128; y++)
+          for (let x = 0; x < 128; x++) {
+            const i = (y * 128 + x) * 4
+            if (Math.hypot(x - 64, y - 64) > 52) continue
+            if (px[i + 3] > 128 && px[i] < 110 && px[i + 1] < 110 && px[i + 2] < 110) {
+              count++
+              if (x < x0) x0 = x
+              if (x > x1) x1 = x
+              if (y < y0) y0 = y
+              if (y > y1) y1 = y
+            }
+          }
+        n++
+        const w = x1 - x0 + 1
+        const h = y1 - y0 + 1
+        const longSide = Math.max(w, h)
+        const cx = (x0 + x1) / 2
+        const cy = (y0 + y1) / 2
+        sizes[name] = longSide
+        // 長い辺は 128 × 0.56 ≒ 72 px（細い図形・傾いた図形でも 40〜80 に収まる）。中心は、円の中央から大きくずれない
+        // vertex（頂点を表す小さな点）だけは、図形そのものが viewBox に対して小さい（設計どおり）ので、下限の対象外
+        if (set === 'temaki' && name === 'vertex') {
+          if (count === 0 || Math.abs(cx - 64) > 14 || Math.abs(cy - 64) > 14) bad.push(`${set}/${name}: 中心(${cx},${cy}) 画素${count}`)
+          continue
+        }
+        if (count === 0 || longSide < 40 || longSide > 82 || Math.abs(cx - 64) > 14 || Math.abs(cy - 64) > 14) bad.push(`${set}/${name}: ${longSide}px 中心(${cx},${cy}) 画素${count}`)
+      }
+    }
+    return { n, bad: bad.slice(0, 20), badCount: bad.length }
+  })
+  expect(result.n).toBe(215 + 557)
+  expect(result.bad, `範囲外のアイコン ${result.badCount} 個`).toEqual([])
+})

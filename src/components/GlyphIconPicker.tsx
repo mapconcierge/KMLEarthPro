@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { glyphHref, parseGlyphHref, type GlyphSet } from '../kml/glyph-icon'
+import { glyphHref, parseGlyphHref, type GlyphSet, type GlyphViewBox } from '../kml/glyph-icon'
 
 interface Props {
   set: GlyphSet
@@ -10,9 +10,8 @@ interface Props {
 }
 
 interface Loaded {
-  viewBox: number
-  /** [名前, パスデータ, グループ] */
-  icons: [string, string[], string[]][]
+  /** [名前, パスデータ, グループ, viewBox（アイコンごとに違う。幅, 高さ）] */
+  icons: [string, string[], string[], [number, number]][]
 }
 
 const ALL = ''
@@ -21,10 +20,10 @@ const ALL = ''
 async function load(set: GlyphSet): Promise<Loaded> {
   if (set === 'maki') {
     const m = await import('../kml/glyph-icons/maki.data')
-    return { viewBox: m.VIEW_BOX, icons: m.ICONS.map(([n, d]) => [n, d, []]) }
+    return { icons: m.ICONS.map(([n, d, vb]) => [n, d, [], vb ?? [m.VIEW_BOX, m.VIEW_BOX]]) }
   }
   const t = await import('../kml/glyph-icons/temaki.data')
-  return { viewBox: t.VIEW_BOX, icons: t.ICONS.map(([n, d, g]) => [n, d, g]) }
+  return { icons: t.ICONS.map(([n, d, g, vb]) => [n, d, g, vb ?? [t.VIEW_BOX, t.VIEW_BOX]]) }
 }
 
 /**
@@ -85,7 +84,7 @@ export default function GlyphIconPicker({ set, href, disabled, onPick }: Props) 
         <input aria-label="アイコンを名前で絞り込む" placeholder="名前で絞り込み" value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
       <div className="pm-icons pm-google-grid" role="listbox" aria-label={`${set === 'maki' ? 'maki' : 'temaki'} のアイコン`}>
-        {shown.map(([name, paths]) => (
+        {shown.map(([name, paths, , vb]) => (
           <button
             key={name}
             type="button"
@@ -95,9 +94,9 @@ export default function GlyphIconPicker({ set, href, disabled, onPick }: Props) 
             title={name}
             className={selected === name ? 'active' : ''}
             disabled={disabled}
-            onClick={() => onPick(glyphHref(set, name, paths, data.viewBox))}
+            onClick={() => onPick(glyphHref(set, name, paths, vb satisfies GlyphViewBox))}
           >
-            <svg viewBox={`0 0 ${data.viewBox} ${data.viewBox}`} width={22} height={22} fill="currentColor" aria-hidden="true">
+            <svg viewBox={`0 0 ${vb[0]} ${vb[1]}`} width={22} height={22} fill="currentColor" aria-hidden="true">
               {paths.map((d, i) => (
                 <path key={i} d={d} />
               ))}

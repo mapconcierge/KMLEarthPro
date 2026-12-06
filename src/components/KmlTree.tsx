@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useEngineStore } from '../store/engineStore'
 import { linkKey, useKmlStore } from '../store/kmlStore'
 import { descendantCount, extractFeature, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
-import { editEntryDoc } from '../kml/entry-actions'
+import { addKmlFolder, editEntryDoc } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -59,6 +59,23 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
+            ...(menuFeature.kind === 'Folder' || menuFeature.kind === 'Document'
+              ? [
+                  {
+                    label: '追加',
+                    disabled: readOnly,
+                    submenu: [
+                      {
+                        label: 'フォルダを作成',
+                        onSelect: () => {
+                          const name = window.prompt('フォルダ名', '新しいフォルダ')
+                          if (name !== null && entry) addKmlFolder(entry, menu.path, name)
+                        },
+                      },
+                    ],
+                  },
+                ]
+              : []),
             { label: '削除', danger: true, disabled: readOnly, onSelect: () => remove(menu.path, menuFeature) },
             { label: '場所をKML保存...', onSelect: () => save(menu.path, 'kml') },
             { label: '場所をKMZ保存...', onSelect: () => save(menu.path, 'kmz') },
@@ -143,7 +160,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
   if (feature.kind === 'Placemark' || feature.kind === 'GroundOverlay' || feature.kind === 'ScreenOverlay') {
     return (
       <li className="kml-tree-item" ref={ref} onContextMenu={ctx}>
-        <button className={cls} disabled={!canFly || !onFly} onClick={fly} title={label}>
+        <button className={cls} aria-disabled={!canFly || !onFly} onClick={canFly && onFly ? fly : undefined} title={label}>
           <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : feature.kind === 'ScreenOverlay' ? '▭' : '●'}</span>
           {label}
         </button>
@@ -161,7 +178,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
         >
           {open ? '▾' : '▸'}
         </button>
-        <button className={cls} disabled={!canFly || !onFly} onClick={fly} title={label}>
+        <button className={cls} aria-disabled={!canFly || !onFly} onClick={canFly && onFly ? fly : undefined} title={label}>
           {label}
           <span className="kml-tree-count">{childrenOf(feature).length}</span>
         </button>
@@ -213,7 +230,7 @@ function LinkNode({ entryId, path, label, cls, canFly, fly, liRef, onContextMenu
         >
           {derived?.doc ? (open ? '▾' : '▸') : ''}
         </button>
-        <button className={cls} disabled={!canFly} onClick={fly} title={state?.message ?? label}>
+        <button className={cls} aria-disabled={!canFly} onClick={canFly ? fly : undefined} title={state?.message ?? label}>
           <span className="kml-tree-icon">⛓</span>
           {label}
           {status && <span className={`kml-tree-linkstate ${state?.status}`}>{status}</span>}

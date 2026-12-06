@@ -435,6 +435,24 @@
   font-size: 0.82rem;
   cursor: pointer;
 }
+.context-menu li {
+  position: relative;
+}
+.context-menu .submenu-arrow {
+  float: right;
+  margin-left: 12px;
+  color: #888;
+}
+.context-menu.context-submenu {
+  position: absolute;
+  top: -5px;
+  left: 100%;
+  z-index: 1;
+}
+.context-menu.context-submenu.left {
+  left: auto;
+  right: 100%;
+}
 .context-menu button:hover:not(:disabled) {
   background: #34344f;
 }
@@ -516,4 +534,19 @@
   background: #2f5fa8;
   border-color: #2f5fa8;
   color: #fff;
+}
+
+/* ドラッグでのレイヤーの配置変更 */
+.kml-entry.dragging {
+  opacity: 0.4;
+}
+.kml-entry.drop-before {
+  box-shadow: 0 -2px 0 0 #7eb8f7;
+}
+.kml-entry.drop-after {
+  box-shadow: 0 2px 0 0 #7eb8f7;
+}
+.folder.drop-into {
+  background: rgba(126, 184, 247, 0.18);
+  border-radius: 4px;
 }

@@ -39,6 +39,50 @@ export interface KmlEntry {
   hidden?: boolean
   /** 編集（replace）で ID が変わっても、一覧の同じ項目として扱うための、最初の ID（ツリーの開閉の引き継ぎに使う） */
   lineage?: string
+  /** 「場所」パネルで入っているフォルダ（PanelFolder の ID。省略は「保留」）。同じフォルダ内の順序は entries の順 */
+  folderId?: string
+}
+
+/** 「場所」パネルのフォルダ（整理用。KML の中身には影響しない）。「保留」は仮想のルート（PENDING_ID）で、配列には持たない */
+export interface PanelFolder {
+  id: string
+  name: string
+  /** 親フォルダの ID（PENDING_ID なら「保留」の直下） */
+  parentId: string
+}
+/** 「保留」フォルダの ID（ドロップで読み込んだ KML/KMZ の既定の置き場） */
+export const PENDING_ID = 'pending'
+
+export const folderOf = (e: Pick<KmlEntry, 'folderId'>): string => e.folderId ?? PENDING_ID
+
+/** フォルダとその子孫フォルダの ID（id 自身を含む） */
+export function folderSubtreeIds(folders: PanelFolder[], id: string): Set<string> {
+  const ids = new Set([id])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const f of folders) if (ids.has(f.parentId) && !ids.has(f.id)) ids.add(f.id), (grew = true)
+  }
+  return ids
+}
+
+/**
+ * レイヤーを folderId のフォルダへ動かす。beforeId があればそのレイヤーの手前、無ければそのフォルダの末尾（同じフォルダ内の並びの最後）。
+ * 派生エントリは動かさない。beforeId が自分自身・無いときは末尾。entries の配列順が、フォルダ内の順序
+ */
+export function moveEntryIn(entries: KmlEntry[], id: string, folderId: string, beforeId: string | null): KmlEntry[] {
+  const moving = entries.find((e) => e.id === id)
+  if (!moving || moving.parent) return entries
+  const rest = entries.filter((e) => e.id !== id)
+  const moved: KmlEntry = { ...moving, folderId }
+  const at = beforeId && beforeId !== id ? rest.findIndex((e) => e.id === beforeId) : -1
+  if (at >= 0) return [...rest.slice(0, at), moved, ...rest.slice(at)]
+  // 末尾: そのフォルダの最後のレイヤーの直後（無ければ配列の末尾）
+  let last = -1
+  rest.forEach((e, i) => {
+    if (!e.parent && folderOf(e) === folderId) last = i
+  })
+  const index = last >= 0 ? last + 1 : rest.length
+  return [...rest.slice(0, index), moved, ...rest.slice(index)]
 }
 
 /** 隠されているか（自分か、NetworkLink の取得元をたどった祖先のどれかが hidden） */
@@ -79,6 +123,15 @@ export interface KmlSelection {
 
 interface KmlState {
   entries: KmlEntry[]
+  /** 「場所」パネルのフォルダ（「保留」の下） */
+  folders: PanelFolder[]
+  /** フォルダを作る（作ったフォルダの ID を返す） */
+  addFolder: (parentId: string, name: string) => string
+  renameFolder: (id: string, name: string) => void
+  /** フォルダと、子孫フォルダ・その中のレイヤー（と NetworkLink の派生）を外す */
+  removeFolder: (id: string) => void
+  /** レイヤーを別のフォルダ・位置へ動かす（beforeId の手前。null ならフォルダの末尾）。描画には影響しない */
+  moveEntry: (id: string, folderId: string, beforeId: string | null) => void
   selection: KmlSelection | null
   links: Record<string, LinkState>
   /** 2D（MapLibre）が表示中のとき、その表示範囲。Region と NetworkLink の viewRefresh が参照する。他のエンジンでは null */
@@ -103,6 +156,29 @@ interface KmlState {
 
 export const useKmlStore = create<KmlState>((set) => ({
   entries: [],
+  folders: [],
+  addFolder: (parentId, name) => {
+    const id = crypto.randomUUID()
+    set((s) => ({ folders: [...s.folders, { id, name, parentId }] }))
+    return id
+  },
+  renameFolder: (id, name) => set((s) => ({ folders: s.folders.map((f) => (f.id === id ? { ...f, name } : f)) })),
+  removeFolder: (id) =>
+    set((s) => {
+      const ids = folderSubtreeIds(s.folders, id)
+      const roots = new Set(s.entries.filter((e) => !e.parent && ids.has(folderOf(e))).map((e) => e.id))
+      const gone = new Set(roots)
+      for (let grew = true; grew; ) {
+        grew = false
+        for (const e of s.entries) if (e.parent && gone.has(e.parent.id) && !gone.has(e.id)) gone.add(e.id), (grew = true)
+      }
+      return {
+        folders: s.folders.filter((f) => !ids.has(f.id)),
+        entries: s.entries.filter((e) => !gone.has(e.id)),
+        selection: s.selection && gone.has(s.selection.id) ? null : s.selection,
+      }
+    }),
+  moveEntry: (id, folderId, beforeId) => set((s) => ({ entries: moveEntryIn(s.entries, id, folderId, beforeId) })),
   selection: null,
   links: {},
   view: null,

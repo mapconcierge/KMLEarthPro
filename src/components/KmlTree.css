@@ -52,7 +52,7 @@
   font: inherit;
   cursor: pointer;
 }
-.kml-tree-label:hover:not(:disabled) {
+.kml-tree-label:hover:not([aria-disabled='true']) {
   background: rgba(126, 184, 247, 0.12);
   color: #7eb8f7;
 }
@@ -60,7 +60,7 @@
   background: rgba(126, 184, 247, 0.22);
   color: #7eb8f7;
 }
-.kml-tree-label:disabled {
+.kml-tree-label[aria-disabled='true'] {
   color: #666;
   cursor: default;
 }

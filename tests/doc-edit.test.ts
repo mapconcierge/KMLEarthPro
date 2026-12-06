@@ -65,6 +65,18 @@ describe('referencedFiles / descendantCount', () => {
     expect(Object.keys(referencedFiles('<href>files/a%20b.png</href><href>%E6%97%A5%E6%9C%AC%E8%AA%9E.png</href>', files)).sort()).toEqual(['files/a b.png', '日本語.png'].sort())
     expect(referencedFiles('<kml/>', files)).toEqual({})
   })
+  it('入れ子の KML の中の href（相対・.. を含む）まで、たどって集める', () => {
+    const enc = (t: string) => new TextEncoder().encode(t)
+    const tree = {
+      'l0/a/1.kml': enc('<kml><href>2/x.kml</href><href>../img/p.png</href><href>https://e.com/z.png</href></kml>'),
+      'l0/a/2/x.kml': enc('<kml><Icon><href>../../img/q%20r.png</href></Icon></kml>'),
+      'l0/img/p.png': new Uint8Array(1),
+      'l0/img/q r.png': new Uint8Array(1),
+      'l0/unref.png': new Uint8Array(1),
+    }
+    const out = referencedFiles('<kml><href>l0/a/1.kml</href></kml>', tree)
+    expect(Object.keys(out).sort()).toEqual(['l0/a/1.kml', 'l0/a/2/x.kml', 'l0/img/p.png', 'l0/img/q r.png'].sort())
+  })
   it('子孫の件数', () => {
     expect(descendantCount(featureAtPath(doc(), [0])!)).toBe(3)
     expect(descendantCount(featureAtPath(doc(), [1])!)).toBe(0)

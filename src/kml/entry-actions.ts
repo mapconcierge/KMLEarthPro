@@ -1,7 +1,9 @@
-import { useKmlStore, type KmlEntry } from '../store/kmlStore'
+import { folderOf, folderSubtreeIds, useKmlStore, type KmlEntry } from '../store/kmlStore'
 import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
+import { addFolderAt } from './doc-edit'
+import type { FeaturePath } from './target'
 import type { KmlDocument } from './types'
 
 /**
@@ -40,4 +42,20 @@ export function editEntryDoc(entry: KmlEntry, doc: KmlDocument): string | null {
   const id = crypto.randomUUID()
   useKmlStore.getState().replace(entry.id, { ...entry, id, doc, file, autoFly: false, lineage: entry.lineage ?? entry.id })
   return id
+}
+
+/** パネルのフォルダを、中のレイヤー（と NetworkLink の派生）ごと削除する。KMZ の同梱画像の Blob URL は、描画の後始末のあとで解放する */
+export function deleteFolder(id: string): void {
+  const { entries, folders, removeFolder } = useKmlStore.getState()
+  const ids = folderSubtreeIds(folders, id)
+  const urls = entries.filter((e) => !e.parent && ids.has(folderOf(e))).flatMap((e) => Object.values(e.resources ?? {}))
+  removeFolder(id)
+  if (urls.length > 0) setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 3000)
+}
+
+/** KML の中に、新しい空のフォルダ（Folder 要素）を作る。path はそのフォルダを入れる場所（ルートは []）。作れたら新しいエントリの ID */
+export function addKmlFolder(entry: KmlEntry, path: FeaturePath, name: string): string | null {
+  if (!entry.doc) return null
+  const next = addFolderAt(entry.doc, path, name)
+  return next ? editEntryDoc(entry, next) : null
 }

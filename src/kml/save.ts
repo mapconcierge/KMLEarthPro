@@ -49,3 +49,8 @@ export function saveKml(entry: KmlEntry, format: SaveFormat): void {
 export function saveFeature(entry: KmlEntry, doc: KmlDocument, format: SaveFormat): void {
   download(buildDocBlob(doc, entry.files, format, true), `${saveBaseName({ name: doc.root.name ?? entry.name })}.${format}`)
 }
+
+/** フォルダ以下をまとめた文書（mergeLayers の結果）を保存する。KMZ は参照する同梱ファイルだけ。ファイル名はフォルダ名 */
+export function saveMerged(name: string, merged: { doc: KmlDocument; files: Record<string, Uint8Array> }, format: SaveFormat): void {
+  download(buildDocBlob(merged.doc, merged.files, format, true), `${saveBaseName({ name })}.${format}`)
+}

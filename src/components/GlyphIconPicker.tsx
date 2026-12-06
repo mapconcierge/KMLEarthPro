@@ -1,0 +1,110 @@
+import { useEffect, useMemo, useState } from 'react'
+import { glyphHref, parseGlyphHref, type GlyphSet } from '../kml/glyph-icon'
+
+interface Props {
+  set: GlyphSet
+  /** いまのアイコンの画像（そのセットのアイコンなら、選択状態にし、カテゴリも合わせる） */
+  href: string
+  disabled: boolean
+  onPick: (href: string) => void
+}
+
+interface Loaded {
+  viewBox: number
+  /** [名前, パスデータ, グループ] */
+  icons: [string, string[], string[]][]
+}
+
+const ALL = ''
+
+/** セットのデータを、開いたときに読み込む（動的 import。メインのバンドルを太らせない） */
+async function load(set: GlyphSet): Promise<Loaded> {
+  if (set === 'maki') {
+    const m = await import('../kml/glyph-icons/maki.data')
+    return { viewBox: m.VIEW_BOX, icons: m.ICONS.map(([n, d]) => [n, d, []]) }
+  }
+  const t = await import('../kml/glyph-icons/temaki.data')
+  return { viewBox: t.VIEW_BOX, icons: t.ICONS.map(([n, d, g]) => [n, d, g]) }
+}
+
+/**
+ * 記号アイコンセット（Maki・Temaki。どちらも CC0-1.0）の一覧。カテゴリ（Temaki はグループ）・名前での絞り込み・一覧。
+ * 選ぶと、白い円＋グリフの画像（Canvas で描く data: URI）が、アイコンになる
+ */
+export default function GlyphIconPicker({ set, href, disabled, onPick }: Props) {
+  const [data, setData] = useState<Loaded | null>(null)
+  const [error, setError] = useState(false)
+  const [category, setCategory] = useState(ALL)
+  const [filter, setFilter] = useState('')
+  const current = parseGlyphHref(href)
+  const selected = current?.set === set ? current.name : undefined
+
+  useEffect(() => {
+    let alive = true
+    setData(null)
+    setError(false)
+    setFilter('')
+    load(set).then(
+      (d) => alive && setData(d),
+      () => alive && setError(true),
+    )
+    return () => {
+      alive = false
+    }
+  }, [set])
+
+  // 選択中のアイコンのカテゴリへ合わせる（プロパティを開き直したとき）
+  useEffect(() => {
+    if (!data || !selected) return
+    const g = data.icons.find(([n]) => n === selected)?.[2][0]
+    if (g) setCategory(g)
+  }, [data, selected])
+
+  const groups = useMemo(() => {
+    const count = new Map<string, number>()
+    for (const [, , gs] of data?.icons ?? []) for (const g of gs) count.set(g, (count.get(g) ?? 0) + 1)
+    return [...count].sort(([a], [b]) => a.localeCompare(b))
+  }, [data])
+
+  if (error) return <p className="pm-note">アイコンの一覧を読み込めませんでした</p>
+  if (!data) return <p className="pm-note">読み込み中…</p>
+
+  const q = filter.trim().toLowerCase()
+  const shown = data.icons.filter(([n, , gs]) => (category === ALL || gs.includes(category)) && (!q || n.toLowerCase().includes(q)))
+  return (
+    <div className="pm-google">
+      <div className="pm-google-head">
+        <select aria-label="アイコンのカテゴリ" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value={ALL}>すべて（{data.icons.length}）</option>
+          {groups.map(([g, n]) => (
+            <option key={g} value={g}>
+              {g}（{n}）
+            </option>
+          ))}
+        </select>
+        <input aria-label="アイコンを名前で絞り込む" placeholder="名前で絞り込み" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      </div>
+      <div className="pm-icons pm-google-grid" role="listbox" aria-label={`${set === 'maki' ? 'maki' : 'temaki'} のアイコン`}>
+        {shown.map(([name, paths]) => (
+          <button
+            key={name}
+            type="button"
+            role="option"
+            aria-selected={selected === name}
+            aria-label={name}
+            title={name}
+            className={selected === name ? 'active' : ''}
+            disabled={disabled}
+            onClick={() => onPick(glyphHref(set, name, paths, data.viewBox))}
+          >
+            <svg viewBox={`0 0 ${data.viewBox} ${data.viewBox}`} width={22} height={22} fill="currentColor" aria-hidden="true">
+              {paths.map((d, i) => (
+                <path key={i} d={d} />
+              ))}
+            </svg>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,46 @@
+// 記号アイコンセット（Maki・Temaki。どちらも CC0-1.0）のアイコンを、目印の IconStyle の画像（PNG の data: URI）にする。
+// IconStyle の画像はラスターが前提（3 エンジンとも SVG は安定して描けない）なので、標準プリセットと同じく Canvas で描く。
+// 白い円（濃い灰色の縁）の中央に濃い灰色のグリフ。IconStyle.color の乗算で、円の色を変えられる（グリフは濃い色のまま読める）。
+
+export type GlyphSet = 'maki' | 'temaki'
+
+const SIZE = 128
+const GLYPH_RATIO = 0.56
+const PLACEHOLDER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+/** data: URI のメディアタイプに埋め込む、どのアイコンかの印（`;glyph=maki.restaurant`）。プロパティを開き直したときに、選択状態を戻せる */
+export const glyphTag = (set: GlyphSet, name: string): string => `glyph=${set}.${name}`
+
+const NAME = /^[A-Za-z0-9_-]+$/
+
+/** アイコンの画像（data: URI）から、どのアイコンか。Maki・Temaki のものでなければ null */
+export function parseGlyphHref(href: string | undefined): { set: GlyphSet; name: string } | null {
+  const m = href ? /^data:image\/png;glyph=(maki|temaki)\.([A-Za-z0-9_-]+);base64,/.exec(href) : null
+  return m ? { set: m[1] as GlyphSet, name: m[2] } : null
+}
+
+/** グリフを、画像（PNG の data: URI）にする。paths は SVG の path の d、viewBox は SVG の一辺。Canvas が使えない環境では、1×1 の PNG */
+export function glyphHref(set: GlyphSet, name: string, paths: string[], viewBox: number): string {
+  if (!NAME.test(name)) throw new Error(`アイコン名が不正です: ${name}`)
+  const prefix = `data:image/png;${glyphTag(set, name)};base64,`
+  const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null
+  const g = canvas?.getContext('2d') ?? null
+  if (!canvas || !g || typeof Path2D === 'undefined') return prefix + PLACEHOLDER_PNG
+  canvas.width = canvas.height = SIZE
+  g.fillStyle = '#ffffff'
+  g.strokeStyle = '#3a3a3a'
+  g.lineWidth = 5
+  g.beginPath()
+  g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 4, 0, Math.PI * 2)
+  g.fill()
+  g.stroke()
+  const s = (SIZE * GLYPH_RATIO) / viewBox
+  const offset = (SIZE - viewBox * s) / 2
+  g.save()
+  g.translate(offset, offset)
+  g.scale(s, s)
+  g.fillStyle = '#262626'
+  for (const d of paths) g.fill(new Path2D(d))
+  g.restore()
+  return canvas.toDataURL('image/png').replace('data:image/png;base64,', prefix)
+}

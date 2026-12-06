@@ -33,7 +33,9 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@mapbox/maki": "^8.2.0",
     "@playwright/test": "^1.63.0",
+    "@rapideditor/temaki": "^5.13.0",
     "@types/geojson": "^7946.0.16",
     "@types/pbf": "^3.0.5",
     "@types/react": "^19.3.0",

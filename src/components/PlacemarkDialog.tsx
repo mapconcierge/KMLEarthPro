@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { GOOGLE_ICON_CATEGORIES, googleCategoryOf, googleIconUrl, isGoogleIcon } from '../kml/google-icons'
 import { formatCoordinate, ICON_PRESETS, parseCoordinate, presetHref, presetIdOf, type PlacemarkStyleSpec } from '../kml/placemark-style'
+import { parseGlyphHref } from '../kml/glyph-icon'
+import GlyphIconPicker from './GlyphIconPicker'
 import TintedIcon from './TintedIcon'
 
 /** ダイアログが編集する値（下書きでは、ストアの値。ピンのドラッグで経緯度が変わる） */
@@ -39,7 +41,7 @@ const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
 export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel, readOnly = false, hasPosition = true }: Props) {
   const [tab, setTab] = useState<Tab>('general')
   // アイコンの種類: 標準（内蔵の形）／Google互換（Google Earth・マップのサンプルアイコンすべて）。いまのアイコンから初期化する
-  const [iconSet, setIconSet] = useState<'standard' | 'google'>(() => (isGoogleIcon(value.style.iconHref) ? 'google' : 'standard'))
+  const [iconSet, setIconSet] = useState<'standard' | 'google' | 'maki' | 'temaki'>(() => parseGlyphHref(value.style.iconHref)?.set ?? (isGoogleIcon(value.style.iconHref) ? 'google' : 'standard'))
   const [category, setCategory] = useState(() => googleCategoryOf(value.style.iconHref) ?? GOOGLE_ICON_CATEGORIES[0].name)
   const [filter, setFilter] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
@@ -148,8 +150,16 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
               <button type="button" aria-pressed={iconSet === 'google'} className={iconSet === 'google' ? 'active' : ''} onClick={() => setIconSet('google')}>
                 Google互換
               </button>
+              <button type="button" aria-pressed={iconSet === 'maki'} className={iconSet === 'maki' ? 'active' : ''} onClick={() => setIconSet('maki')}>
+                maki
+              </button>
+              <button type="button" aria-pressed={iconSet === 'temaki'} className={iconSet === 'temaki' ? 'active' : ''} onClick={() => setIconSet('temaki')}>
+                temaki
+              </button>
             </div>
-            {iconSet === 'standard' ? (
+            {iconSet === 'maki' || iconSet === 'temaki' ? (
+              <GlyphIconPicker set={iconSet} href={st.iconHref} disabled={readOnly} onPick={(href) => setStyle({ iconHref: href })} />
+            ) : iconSet === 'standard' ? (
               <div className="pm-icons" role="listbox" aria-label="アイコンの形">
                 {ICON_PRESETS.map((p) => (
                   <button
@@ -208,7 +218,7 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
               画像の URL
               <input
                 aria-label="アイコンの画像の URL"
-                value={selectedPreset ? '' : st.iconHref}
+                value={selectedPreset || parseGlyphHref(st.iconHref) ? '' : st.iconHref}
                 placeholder="（形を選ぶか、http(s) の画像の URL）"
                 readOnly={readOnly}
                 onChange={(e) => e.target.value.trim() && setStyle({ iconHref: e.target.value.trim() })}

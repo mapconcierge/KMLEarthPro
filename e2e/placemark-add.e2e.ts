@@ -256,3 +256,79 @@ test('アイコンの種類（標準／Google互換）: 一覧のすべてのア
   await expect(dlg.getByLabel('アイコンの色')).toHaveValue('#ffff00')
   await dlg.getByRole('button', { name: 'キャンセル' }).click()
 })
+
+test('アイコンの種類に maki・temaki: 全アイコンを選べて、画像（グリフ）がピンに反映され、プロパティを開き直すと選択が戻る', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await dropText(page, 'A.kml', A)
+  await page.waitForTimeout(3000)
+  const dlg = dialog(page)
+  await addMarker(page)
+  await dlg.getByRole('tab', { name: 'スタイル' }).click()
+  const fit = async () => {
+    const f = await dlg.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }))
+    expect(f.sw).toBeLessThanOrEqual(f.cw)
+  }
+
+  // アイコンの種類のボタン（標準・Google互換・maki・temaki）は、折り返さず 1 行（高さが揃う）
+  const heights = await dlg.locator('.pm-iconset button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))
+  expect(heights).toHaveLength(4)
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1)
+
+  // maki: 215 個。絞り込み → 選択 → ピンの画像が、その maki のグリフ（data: URI のパラメーターに名前）
+  await dlg.getByRole('button', { name: 'maki', exact: true }).click()
+  const makiGrid = dlg.getByRole('listbox', { name: 'maki のアイコン' })
+  await expect(makiGrid.getByRole('option')).toHaveCount(215)
+  await fit()
+  await dlg.getByLabel('アイコンを名前で絞り込む').fill('restaurant')
+  await expect.poll(() => makiGrid.getByRole('option').count()).toBeLessThan(20) // restaurant・restaurant-pizza など、名前に含むものだけ
+  // ピンに表示される画像は、色（乗算）をかけた着色済みの画像なので、元の data: URI の印は見えない。画像が変わることと、選択状態で確かめる（印は、確定した Style の href で確かめる）
+  const pinSrc = () => page.getByTestId('draft-pin').locator('img').getAttribute('src')
+  const before = await pinSrc()
+  await makiGrid.getByRole('option', { name: 'restaurant', exact: true }).click()
+  await expect(makiGrid.getByRole('option', { name: 'restaurant', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect.poll(pinSrc).not.toBe(before)
+  await expect(dlg.getByLabel('アイコンの画像の URL')).toHaveValue('') // data: URI は URL 欄に出さない
+
+  // temaki: カテゴリ（グループ）と全アイコン（複数グループのものは、グループごとに出るので、名前の重複を除いて数える）
+  await dlg.getByRole('button', { name: 'temaki', exact: true }).click()
+  const temGrid = dlg.getByRole('listbox', { name: 'temaki のアイコン' })
+  await expect(temGrid.getByRole('option').first()).toBeVisible({ timeout: 20_000 })
+  const cat = dlg.getByLabel('アイコンのカテゴリ')
+  await expect(cat.locator('option')).toHaveCount(1 + 38)
+  const options = await cat.locator('option').allTextContents()
+  expect(options[0]).toBe('すべて（557）')
+  expect(options.length).toBe(1 + 38)
+  expect(await temGrid.getByRole('option').count()).toBe(557)
+  const names = new Set<string>()
+  for (const o of options.slice(1)) {
+    await cat.selectOption({ label: o })
+    for (const n of await temGrid.getByRole('option').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!))) names.add(n)
+  }
+  expect(names.size).toBe(557)
+  await cat.selectOption({ label: 'すべて（557）' })
+  await dlg.getByLabel('アイコンを名前で絞り込む').fill('abseiling')
+  const before2 = await pinSrc()
+  await temGrid.getByRole('option', { name: 'abseiling', exact: true }).click()
+  await expect(temGrid.getByRole('option', { name: 'abseiling', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect.poll(pinSrc).not.toBe(before2)
+
+  // OK で確定 → Style の href に、グリフの印。プロパティを開き直すと、temaki と、そのアイコンが選ばれている
+  await dlg.getByRole('tab', { name: '全般' }).click()
+  await dlg.getByLabel('名前', { exact: true }).fill('グリフの目印')
+  await dlg.getByRole('button', { name: 'OK' }).click()
+  const href = await page.evaluate(() => {
+    const e = (window as any).__kmlEarthPro.debug['kml-store']().entries.find((x: any) => !x.parent && x.name === 'A')
+    return e.doc.root.children.at(-1).style.icon.href as string
+  })
+  expect(href).toMatch(/^data:image\/png;glyph=temaki\.abseiling;base64,/)
+  const caret = page.locator('.kml-entry > .kml-item .kml-tree-caret').first()
+  if ((await caret.getAttribute('aria-expanded')) !== 'true') await caret.click()
+  await page.locator('.kml-tree-label[title="グリフの目印"]').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'プロパティ/情報を取得' }).click()
+  await dlg.getByRole('tab', { name: 'スタイル' }).click()
+  await expect(dlg.getByRole('button', { name: 'temaki', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dlg.getByRole('listbox', { name: 'temaki のアイコン' }).getByRole('option', { selected: true })).toHaveAttribute('aria-label', 'abseiling')
+  await dlg.getByRole('button', { name: 'キャンセル' }).click()
+})

@@ -39,6 +39,8 @@ export default function Sidebar() {
   const currentPlaceId = usePlaceStore((s) => s.currentId)
   const setTouring = usePlaceStore((s) => s.setTouring)
   const [favoritesOpen, setFavoritesOpen] = useState(true)
+  // お気に入りの中の「観光ツアー」フォルダの開閉
+  const [toursOpen, setToursOpen] = useState(true)
   // レイヤー名の右クリックメニューと、プロパティのダイアログ
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
   const [propsId, setPropsId] = useState<string | null>(null)
@@ -129,33 +131,47 @@ export default function Sidebar() {
               <span className="folder-caret">{favoritesOpen ? '▾' : '▸'}</span>
               お気に入り
             </button>
-            <button
-              className={`tour-btn ${touring ? 'active' : ''}`}
-              onClick={() => setTouring(!touring)}
-              disabled={!canFly && !touring}
-              title={
-                canFly
-                  ? `${TOUR_INTERVAL_MS / 1000} 秒ごとに次の場所へ移動します`
-                  : 'このエンジンはまだ初期化されていません'
-              }
-            >
-              {touring ? '■ 停止' : '▶ 巡回'}
-            </button>
           </div>
           {favoritesOpen && (
-            <ul className="place-list">
-              {FAVORITE_PLACES.map((place) => (
-                <li key={place.id}>
-                  <button
-                    className={`place-name ${currentPlaceId === place.id ? 'active' : ''}`}
-                    onClick={() => flyToPlace(place)}
-                    disabled={!canFly}
-                  >
-                    {place.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="subfolder">
+              <div className="folder">
+                <button
+                  className="folder-header"
+                  onClick={() => setToursOpen((open) => !open)}
+                  aria-expanded={toursOpen}
+                >
+                  <span className="folder-caret">{toursOpen ? '▾' : '▸'}</span>
+                  観光ツアー
+                </button>
+                <button
+                  className={`tour-btn ${touring ? 'active' : ''}`}
+                  onClick={() => setTouring(!touring)}
+                  disabled={!canFly && !touring}
+                  title={
+                    canFly
+                      ? `${TOUR_INTERVAL_MS / 1000} 秒ごとに次の場所へ移動します`
+                      : 'このエンジンはまだ初期化されていません'
+                  }
+                >
+                  {touring ? '■ 停止' : '▶ 巡回'}
+                </button>
+              </div>
+              {toursOpen && (
+                <ul className="place-list">
+                  {FAVORITE_PLACES.map((place) => (
+                    <li key={place.id}>
+                      <button
+                        className={`place-name ${currentPlaceId === place.id ? 'active' : ''}`}
+                        onClick={() => flyToPlace(place)}
+                        disabled={!canFly}
+                      >
+                        {place.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
           {kmlEntries.length === 0 ? (
             <p className="placeholder-text">

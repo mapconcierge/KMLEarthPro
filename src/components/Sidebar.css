@@ -285,6 +285,10 @@
   cursor: default;
 }
 
+.subfolder {
+  padding-left: 16px;
+}
+
 .place-list {
   list-style: none;
   margin: 4px 0 10px;

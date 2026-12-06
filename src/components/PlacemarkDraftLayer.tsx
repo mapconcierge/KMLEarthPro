@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { iconPlacement } from '../kml/icon'
-import { ICON_PRESETS, presetHref } from '../kml/placemark-style'
+import { iconHotSpot, ICON_PRESETS, presetHref } from '../kml/placemark-style'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { usePlacemarkDraft } from '../store/placemarkDraftStore'
@@ -43,8 +43,7 @@ export default function PlacemarkDraftLayer() {
   const natural = useIconSize(href)
   if (!draft || !pos) return <div ref={layerRef} className="draft-layer" />
 
-  const preset = ICON_PRESETS.find((p) => presetHref(p.id) === href)
-  const hotSpot = preset ? { x: preset.hotSpot.x, y: preset.hotSpot.y, xunits: 'fraction' as const, yunits: 'fraction' as const } : undefined
+  const hotSpot = iconHotSpot(href)
   const place = iconPlacement(natural ?? { width: 64, height: 64 }, draft.style.iconScale, hotSpot)
   // 画像の左上（ホットスポットを座標に合わせる）。fx/fy は、左端・下端からの割合
   const fx = hotSpot ? hotSpot.x : 0.5

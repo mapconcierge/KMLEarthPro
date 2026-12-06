@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { GOOGLE_ICON_CATEGORIES, googleCategoryOf, googleIconUrl, isGoogleIcon } from '../kml/google-icons'
 import { formatCoordinate, ICON_PRESETS, parseCoordinate, presetHref, presetIdOf, type PlacemarkStyleSpec } from '../kml/placemark-style'
 import TintedIcon from './TintedIcon'
 
@@ -37,6 +38,10 @@ const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
  */
 export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel, readOnly = false, hasPosition = true }: Props) {
   const [tab, setTab] = useState<Tab>('general')
+  // アイコンの種類: 標準（内蔵の形）／Google互換（Google Earth・マップのサンプルアイコンすべて）。いまのアイコンから初期化する
+  const [iconSet, setIconSet] = useState<'standard' | 'google'>(() => (isGoogleIcon(value.style.iconHref) ? 'google' : 'standard'))
+  const [category, setCategory] = useState(() => googleCategoryOf(value.style.iconHref) ?? GOOGLE_ICON_CATEGORIES[0].name)
+  const [filter, setFilter] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
   // 経緯度は、入力の途中（"139." など）を許すため、文字列で持つ。外（ピンのドラッグ）で値が変わったら、入力欄も追従する
   const [lngText, setLngText] = useState(formatCoordinate(value.lng))
@@ -136,23 +141,69 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
             <div className="pm-preview">
               <TintedIcon href={st.iconHref} hex={st.iconColor} opacity={st.iconOpacity} width={Math.round(32 * st.iconScale * 1.5)} />
             </div>
-            <div className="pm-icons" role="listbox" aria-label="アイコンの形">
-              {ICON_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="option"
-                  aria-selected={selectedPreset === p.id}
-                  aria-label={p.label}
-                  title={p.label}
-                  className={selectedPreset === p.id ? 'active' : ''}
-                  disabled={readOnly}
-                  onClick={() => setStyle({ iconHref: presetHref(p.id) })}
-                >
-                  <TintedIcon href={presetHref(p.id)} hex="#9aa0aa" opacity={1} width={26} />
-                </button>
-              ))}
+            <div className="pm-iconset" role="group" aria-label="アイコンの種類">
+              <button type="button" aria-pressed={iconSet === 'standard'} className={iconSet === 'standard' ? 'active' : ''} onClick={() => setIconSet('standard')}>
+                標準
+              </button>
+              <button type="button" aria-pressed={iconSet === 'google'} className={iconSet === 'google' ? 'active' : ''} onClick={() => setIconSet('google')}>
+                Google互換
+              </button>
             </div>
+            {iconSet === 'standard' ? (
+              <div className="pm-icons" role="listbox" aria-label="アイコンの形">
+                {ICON_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="option"
+                    aria-selected={selectedPreset === p.id}
+                    aria-label={p.label}
+                    title={p.label}
+                    className={selectedPreset === p.id ? 'active' : ''}
+                    disabled={readOnly}
+                    onClick={() => setStyle({ iconHref: presetHref(p.id), ...(st.iconColor.toLowerCase() === '#ffffff' ? { iconColor: '#ffff00' } : {}) })}
+                  >
+                    <TintedIcon href={presetHref(p.id)} hex="#9aa0aa" opacity={1} width={26} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="pm-google">
+                <div className="pm-google-head">
+                  <select aria-label="アイコンのカテゴリ" value={category} onChange={(e) => setCategory(e.target.value)}>
+                    {GOOGLE_ICON_CATEGORIES.map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.name}（{c.icons.length}）
+                      </option>
+                    ))}
+                  </select>
+                  <input aria-label="アイコンを名前で絞り込む" placeholder="名前で絞り込み" value={filter} onChange={(e) => setFilter(e.target.value)} />
+                </div>
+                <div className="pm-icons pm-google-grid" role="listbox" aria-label="Google互換のアイコン">
+                  {(GOOGLE_ICON_CATEGORIES.find((c) => c.name === category)?.icons ?? [])
+                    .filter(([label, path]) => !filter.trim() || `${label} ${path}`.toLowerCase().includes(filter.trim().toLowerCase()))
+                    .map(([label, path]) => {
+                      const url = googleIconUrl(path)
+                      return (
+                        <button
+                          key={path}
+                          type="button"
+                          role="option"
+                          aria-selected={st.iconHref === url}
+                          aria-label={`${label}（${path.split('/').pop()}）`}
+                          title={`${label}（${path.split('/').pop()}）`}
+                          className={st.iconHref === url ? 'active' : ''}
+                          disabled={readOnly}
+                          // Google のアイコンは、すでに色がついているので、乗算の色は白（変えない）にする
+                          onClick={() => setStyle({ iconHref: url, iconColor: '#ffffff' })}
+                        >
+                          <img src={url} alt="" width={26} height={26} loading="lazy" draggable={false} />
+                        </button>
+                      )
+                    })}
+                </div>
+              </div>
+            )}
             <label>
               画像の URL
               <input

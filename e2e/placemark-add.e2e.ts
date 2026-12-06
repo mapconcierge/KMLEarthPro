@@ -177,3 +177,82 @@ test('既定は黄色のピン・スタイルの変更・パネルのフォル�
   })
   expect(styled).toBe('data:image/png;base64,')
 })
+
+// Google 互換のアイコンの画像（外部）は、テストでは通信せず、ローカルの PNG で応じる（CORS・CORP つき。本番の COEP と同じ条件）
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+async function stubGoogleIcons(page: Page) {
+  await page.route('https://maps.google.com/mapfiles/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: PNG, headers: { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' } }),
+  )
+}
+
+test('アイコンの種類（標準／Google互換）: 一覧のすべてのアイコンを選べて、Style にその URL とホットスポットが入る', async ({ page }) => {
+  test.setTimeout(180_000)
+  await stubGoogleIcons(page)
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await dropText(page, 'A.kml', A)
+  await page.waitForTimeout(3000)
+  const dlg = dialog(page)
+  await addMarker(page)
+  await dlg.getByRole('tab', { name: 'スタイル' }).click()
+
+  // 既定は「標準」（内蔵の 8 種類）。「Google互換」へ切り替えると、15 カテゴリ・合計 386 個のアイコン
+  await expect(dlg.getByRole('button', { name: '標準', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dlg.getByRole('listbox', { name: 'アイコンの形' }).getByRole('option')).toHaveCount(8)
+  await dlg.getByRole('button', { name: 'Google互換' }).click()
+  // ダイアログの中身が、横にはみ出さない（色・不透明度・拡大縮小の行など）
+  const fit = await dlg.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }))
+  expect(fit.sw).toBeLessThanOrEqual(fit.cw)
+  const cat = dlg.getByLabel('アイコンのカテゴリ')
+  const options = await cat.locator('option').allTextContents()
+  expect(options).toHaveLength(15)
+  let total = 0
+  for (const o of options) {
+    await cat.selectOption({ label: o })
+    total += await dlg.getByRole('listbox', { name: 'Google互換のアイコン' }).getByRole('option').count()
+  }
+  expect(total).toBe(386)
+
+  // 絞り込み・選択: KML パドル → red-circle
+  await cat.selectOption({ label: options.find((o) => o.startsWith('KML パドル（色別・記号）'))! })
+  await dlg.getByLabel('アイコンを名前で絞り込む').fill('red-circle')
+  const grid = dlg.getByRole('listbox', { name: 'Google互換のアイコン' })
+  await expect(grid.getByRole('option')).toHaveCount(1)
+  await grid.getByRole('option').click()
+  await expect(grid.getByRole('option').first()).toHaveAttribute('aria-selected', 'true')
+  await expect(dlg.getByLabel('アイコンの色')).toHaveValue('#ffffff') // Google のアイコンは、色（乗算）を白に
+  // 仮置きのピンの画像も、その URL（白＝着色なしなので、元の URL のまま）
+  await expect(page.getByTestId('draft-pin').locator('img')).toHaveAttribute('src', 'https://maps.google.com/mapfiles/kml/paddle/red-circle.png')
+  // ピンの先端（ホットスポット）が、パドルの下端中央に合う（画面の中心）
+  const area = await page.locator('.map-area').boundingBox()
+  const t = await tip(page, { x: 0.5, y: 1 / 64 })
+  expect(Math.abs(t.x - (area!.x + area!.width / 2))).toBeLessThan(4)
+  expect(Math.abs(t.y - (area!.y + area!.height / 2))).toBeLessThan(4)
+
+  // OK → Style に、その URL とパドルのホットスポット
+  await dlg.getByRole('button', { name: 'OK' }).click()
+  const saved = await page.evaluate(() => {
+    const e = (window as any).__kmlEarthPro.debug['kml-store']().entries.find((x: any) => !x.parent && x.name === 'A')
+    const f = e.doc.root.children.at(-1)
+    return { name: f.name, icon: f.style.icon }
+  })
+  expect(saved.name).toBe('無題 - 目印')
+  expect(saved.icon.href).toBe('https://maps.google.com/mapfiles/kml/paddle/red-circle.png')
+  expect(saved.icon.hotSpot).toEqual({ x: 0.5, y: 1 / 64, xunits: 'fraction', yunits: 'fraction' })
+  expect(saved.icon.color).toEqual({ hex: '#ffffff', opacity: 1 })
+
+  // もう一度プロパティを開くと、「Google互換」で、そのアイコンが選ばれている。標準に戻すと、色が既定の黄色に戻る
+  const caret = page.locator('.kml-entry > .kml-item .kml-tree-caret').first()
+  if ((await caret.getAttribute('aria-expanded')) !== 'true') await caret.click()
+  await page.locator('.kml-tree-label[title="無題 - 目印"]').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'プロパティ/情報を取得' }).click()
+  await dlg.getByRole('tab', { name: 'スタイル' }).click()
+  await expect(dlg.getByRole('button', { name: 'Google互換' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dlg.getByLabel('アイコンのカテゴリ')).toHaveValue('KML パドル（色別・記号）')
+  await expect(dlg.getByRole('listbox', { name: 'Google互換のアイコン' }).getByRole('option', { selected: true })).toHaveCount(1)
+  await dlg.getByRole('button', { name: '標準', exact: true }).click()
+  await dlg.getByRole('option', { name: '星' }).click()
+  await expect(dlg.getByLabel('アイコンの色')).toHaveValue('#ffff00')
+  await dlg.getByRole('button', { name: 'キャンセル' }).click()
+})

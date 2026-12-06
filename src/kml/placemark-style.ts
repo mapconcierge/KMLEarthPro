@@ -1,3 +1,4 @@
+import { googleIconHotSpot, isGoogleIcon } from './google-icons'
 import type { HotSpot, KmlColor, Placemark, Style } from './types'
 
 // 目印（Placemark）のスタイル。Google Earth Pro の「プレイスマーク」ダイアログ（スタイル・色タブ）に合わせる:
@@ -158,8 +159,9 @@ export const DEFAULT_STYLE_SPEC = (): PlacemarkStyleSpec => ({
   labelScale: 1,
 })
 
-/** アイコンのホットスポット: プリセットなら、その形の先端。それ以外（任意の画像）は、画像の中心（KML の既定）＝ undefined */
-function hotSpotFor(href: string): HotSpot | undefined {
+/** アイコンのホットスポット: プリセットなら、その形の先端。Google 互換なら、Google Earth の設定。それ以外（任意の画像）は、画像の中心（KML の既定）＝ undefined */
+export function iconHotSpot(href: string): HotSpot | undefined {
+  if (isGoogleIcon(href)) return googleIconHotSpot(href)
   const preset = ICON_PRESETS.find((p) => presetHref(p.id) === href)
   return preset ? { x: preset.hotSpot.x, y: preset.hotSpot.y, xunits: 'fraction', yunits: 'fraction' } : undefined
 }
@@ -168,7 +170,7 @@ const color = (hex: string, opacity: number): KmlColor => ({ hex: hex.toLowerCas
 
 /** スタイルの設定値から、Placemark のインライン Style を作る */
 export function styleFromSpec(spec: PlacemarkStyleSpec): Style {
-  const hotSpot = hotSpotFor(spec.iconHref)
+  const hotSpot = iconHotSpot(spec.iconHref)
   return {
     icon: { href: spec.iconHref, scale: spec.iconScale, color: color(spec.iconColor, spec.iconOpacity), ...(hotSpot ? { hotSpot } : {}) },
     label: { scale: spec.labelScale, color: color(spec.labelColor, spec.labelOpacity) },

@@ -4,6 +4,7 @@ import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
 import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt } from './doc-edit'
 import { transplantFeature } from './transplant'
+import type { Folder } from './types'
 import type { FeaturePath } from './target'
 import type { KmlDocument } from './types'
 
@@ -101,4 +102,34 @@ export function moveFeatureAction(from: FeatureMoveFrom, to: FeatureMoveTo): boo
   // 移動先の置き換えのあと、移動元をストアから引き直して取り除く（移動元は置き換えの影響を受けないが、念のため）
   const srcNow = get(src.id)
   return !!srcNow && !!editEntryDoc(srcNow, removed)
+}
+
+/**
+ * 地物（Placemark・フォルダなど）を、「場所」パネルのフォルダ（保留・作ったフォルダ）へ移す。パネルのフォルダはレイヤーを入れる入れ物なので、
+ * 地物はそのフォルダの末尾に、新しい KML レイヤー（名前は地物の名前。フォルダなら、その中身を持つレイヤー）として置かれ、移動元から取り除かれる
+ * （Google Earth Pro で、KML の中の地物を、マイプレイスの別のフォルダへドラッグするのに近い）。
+ * 地物が参照するスタイル・同梱ファイル・相対 href は、一緒に移す（transplant.ts）。NetworkLink の先（派生エントリ）の地物は動かせない。移せたら新しいレイヤーの ID
+ */
+export function moveFeatureToPanelFolder(from: FeatureMoveFrom, folderId: string): string | null {
+  const { entries, add, moveEntry } = useKmlStore.getState()
+  const src = entries.find((e) => e.id === from.entryId)
+  if (!src?.doc || src.parent || from.path.length === 0) return null
+  const emptyDoc: KmlDocument = { root: { kind: 'Document', visibility: true, open: true, children: [] }, styles: {}, styleMaps: {}, warnings: [] }
+  const moved = transplantFeature({ doc: src.doc, files: src.files, base: src.base }, from.path, { doc: emptyDoc })
+  const removed = removeFeatureAt(src.doc, from.path)
+  if (!moved || !removed) return null
+  const f = moved.feature
+  const name = f.name?.trim() || '(名称なし)'
+  // フォルダは、その中身を持つレイヤーに。それ以外は、その 1 つを含むレイヤーに
+  const root: Folder = f.kind === 'Folder' || f.kind === 'Document' ? { ...f, kind: 'Document', name } : { kind: 'Document', name, visibility: true, open: true, children: [f] }
+  const doc: KmlDocument = { root, styles: moved.styles, styleMaps: moved.styleMaps, warnings: [] }
+  const archive = Object.keys(moved.files).length > 0
+  const kml = serializeKml(doc)
+  const file = archive ? new File([writeKmz(kml, moved.files) as BlobPart], `${name}.kmz`) : new File([kml], `${name}.kml`)
+  const id = crypto.randomUUID()
+  add({ id, name, status: 'loaded', doc, file, files: moved.files, resources: moved.resources, base: archive ? { dir: '' } : {}, depth: 0, autoFly: false, folderId })
+  moveEntry(id, folderId, null)
+  const srcNow = useKmlStore.getState().entries.find((e) => e.id === src.id)
+  if (srcNow) editEntryDoc(srcNow, removed)
+  return id
 }

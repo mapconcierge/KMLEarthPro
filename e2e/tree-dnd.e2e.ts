@@ -74,3 +74,37 @@ test('ツリーの地物をドラッグして、フォルダ・順序・別の�
   await expect.poll(() => rendered(page).then((r) => r.length), { timeout: 60_000 }).toBe(2)
   await expect(page.locator('.kml-entry')).toHaveCount(2)
 })
+
+test('ツリーの地物を、パネルのフォルダ（保留・作ったフォルダ）へドラッグすると、新しいレイヤーとして置かれる', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await dropText(page, 'A.kml', A)
+  await expect.poll(() => rendered(page).then((r) => r.length), { timeout: 60_000 }).toBe(1)
+  // パネルにフォルダ「旅行」を作る
+  await page.locator('.folder', { has: page.locator('.folder-header', { hasText: '保留' }) }).first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  page.once('dialog', (d) => void d.accept('旅行'))
+  await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
+  const header = page.locator('.folder', { has: page.locator('.folder-header', { hasText: '旅行' }) }).first()
+  await expect(header).toBeVisible()
+  await page.locator('.kml-entry > .kml-item .kml-tree-caret').first().click()
+
+  // Placemark c（スタイル #s を使う）を、フォルダ「旅行」のヘッダーへ
+  await label(page, 'c').dragTo(header)
+  await expect(page.locator('.subfolder', { has: header }).locator('.kml-name', { hasText: /^c$/ })).toHaveCount(1)
+  expect(await shape(page, 0)).toEqual([{ F: ['a', 'b'] }, { G: ['g'] }])
+  // 新しいレイヤーは、使っていたスタイルを持ち、描かれている（A と新しいレイヤーの 2 つ）
+  const created = await page.evaluate(() => {
+    const e = (window as any).__kmlEarthPro.debug['kml-store']().entries.find((x: any) => x.name === 'c' && !x.parent)
+    return { styles: Object.keys(e.doc.styles), styleUrl: e.doc.root.children[0].styleUrl, hasFile: !!e.file }
+  })
+  expect(created).toEqual({ styles: ['s'], styleUrl: '#s', hasFile: true })
+  await expect.poll(() => rendered(page).then((r) => r.length), { timeout: 60_000 }).toBe(2)
+
+  // フォルダ F（Placemark a・b）を、保留のヘッダーへ → 中身を持つレイヤー「F」になる
+  await label(page, 'F').dragTo(page.locator('.folder', { has: page.locator('.folder-header', { hasText: '保留' }) }).first())
+  await expect(page.locator('.kml-list .kml-name', { hasText: /^F$/ })).toHaveCount(1)
+  expect(await shape(page, 0)).toEqual([{ G: ['g'] }])
+  await expect.poll(() => rendered(page).then((r) => r.length), { timeout: 60_000 }).toBe(3)
+})

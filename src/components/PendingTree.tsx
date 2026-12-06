@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { deleteFolder } from '../kml/entry-actions'
+import { deleteFolder, moveFeatureToPanelFolder } from '../kml/entry-actions'
 import { buildMergeTree, countLayers, mergeLayers, PENDING_NAME } from '../kml/merge'
 import { saveMerged } from '../kml/save'
 import { folderOf, PENDING_ID, useKmlStore, type KmlEntry } from '../store/kmlStore'
+import { useTreeDrag } from '../store/treeDragStore'
 import FolderPropertiesDialog from './FolderPropertiesDialog'
 import KmlContextMenu from './KmlContextMenu'
 
@@ -31,6 +32,11 @@ export default function PendingTree({ renderEntry }: Props) {
   const [propsId, setPropsId] = useState<string | null>(null)
   const [over, setOver] = useState<Over>(null)
   const dragId = useRef<string | null>(null)
+  // KML の中の地物のドラッグが終わったら、フォルダの強調を消す
+  const featureDrag = useTreeDrag((s) => s.drag)
+  useEffect(() => {
+    if (!featureDrag && !dragId.current) setOver(null)
+  }, [featureDrag])
 
   // 読み込みが増えたら「保留」を開く
   useEffect(() => {
@@ -120,11 +126,20 @@ export default function PendingTree({ renderEntry }: Props) {
             setMenu({ x: ev.clientX, y: ev.clientY, id })
           }}
           onDragOver={(ev) => {
-            if (!dragId.current) return
+            // レイヤーのドラッグ、または KML の中の地物のドラッグ（フォルダの中に、新しいレイヤーとして置く）
+            if (!dragId.current && !useTreeDrag.getState().drag) return
             ev.preventDefault()
             setOver((o) => (o?.kind === 'folder' && o.id === id ? o : { kind: 'folder', id }))
           }}
           onDrop={(ev) => {
+            const feature = useTreeDrag.getState().drag
+            if (feature && !dragId.current) {
+              ev.preventDefault()
+              useTreeDrag.getState().setDrag(null)
+              setOver(null)
+              if (moveFeatureToPanelFolder(feature, id)) setClosed((c) => ({ ...c, [id]: false }))
+              return
+            }
             if (!dragId.current) return
             ev.preventDefault()
             dropOn({ kind: 'folder', id })

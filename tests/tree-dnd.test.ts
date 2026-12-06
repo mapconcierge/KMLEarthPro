@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { insertFeatureAt, isDropAllowed, moveFeature } from '../src/kml/doc-edit'
-import { moveFeatureAction } from '../src/kml/entry-actions'
+import { moveFeatureAction, moveFeatureToPanelFolder } from '../src/kml/entry-actions'
 import { parseKml } from '../src/kml/parse'
 import { featureAtPath } from '../src/kml/target'
 import { transplantFeature } from '../src/kml/transplant'
@@ -146,5 +146,31 @@ describe('moveFeatureAction', () => {
     expect(b.resources?.['m1/files/p.png']).toMatch(/^blob:/)
     expect(b.resources?.['m1/files/p.png']).not.toBe('blob:src') // 移動元を消しても壊れないよう、新しい Blob URL
     expect(b.doc!.styles.s.icon?.href).toBe('m1/files/p.png')
+  })
+})
+
+describe('moveFeatureToPanelFolder（地物をパネルのフォルダへ。新しいレイヤーになる）', () => {
+  const entry = (id: string, extra: Partial<KmlEntry> = {}): KmlEntry => ({ id, name: id, status: 'loaded', doc: doc(), ...extra })
+  beforeEach(() => useKmlStore.setState({ entries: [], folders: [], selection: null }))
+  it('Placemark は、その 1 つを含む新しいレイヤーになり、そのフォルダの末尾に置かれ、移動元から消える', () => {
+    useKmlStore.setState({ entries: [entry('a'), entry('z', { folderId: 'F' }), entry('y')], folders: [{ id: 'F', name: 'F', parentId: 'pending' }] })
+    const id = moveFeatureToPanelFolder({ entryId: 'a', path: [1] }, 'F')!
+    const s = useKmlStore.getState().entries
+    const created = s.find((e) => e.id === id)!
+    expect(created).toMatchObject({ name: 'c', status: 'loaded', folderId: 'F', depth: 0, autoFly: false })
+    expect(tree(created.doc!)).toEqual({ c: ['c'] })
+    expect(created.file).toBeInstanceOf(File)
+    // F の最後（z の後ろ）。y（保留）より前
+    expect(s.map((e) => e.id).filter((x) => x === 'z' || x === id)).toEqual(['z', id])
+    expect(tree(s.find((e) => e.lineage === 'a')!.doc!)).toEqual({ doc: [{ F: ['a', { G: ['g'] }, 'b'] }, 'd'] })
+  })
+  it('フォルダは、その中身を持つレイヤーになる。派生エントリの地物・ルートは動かせない', () => {
+    useKmlStore.setState({ entries: [entry('a'), entry('d1', { parent: { id: 'a', path: [0] } })] })
+    expect(moveFeatureToPanelFolder({ entryId: 'd1', path: [0] }, 'pending')).toBeNull()
+    expect(moveFeatureToPanelFolder({ entryId: 'a', path: [] }, 'pending')).toBeNull()
+    const id = moveFeatureToPanelFolder({ entryId: 'a', path: [0] }, 'pending')!
+    const created = useKmlStore.getState().entries.find((e) => e.id === id)!
+    expect(created.name).toBe('F')
+    expect(tree(created.doc!)).toEqual({ F: ['a', { G: ['g'] }, 'b'] })
   })
 })

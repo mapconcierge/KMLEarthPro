@@ -6,10 +6,11 @@ import { DEFAULT_STYLE_SPEC, specFromStyle, styleFromSpec } from '../src/kml/pla
 
 describe('Google互換のアイコン一覧（CSV から生成）', () => {
   const all = GOOGLE_ICON_CATEGORIES.flatMap((c) => c.icons.map(([label, path]) => ({ category: c.name, label, path })))
-  it('すべてのアイコン（386 個・15 カテゴリ）が入っていて、URL は重複しない', () => {
-    expect(GOOGLE_ICON_CATEGORIES).toHaveLength(15)
-    expect(all).toHaveLength(386)
-    expect(new Set(all.map((a) => a.path)).size).toBe(386)
+  it('すべてのアイコン（464 個・16 カテゴリ。取得できない 1 個〈track.png〉は除く）が入っていて、URL は重複しない', () => {
+    expect(GOOGLE_ICON_CATEGORIES).toHaveLength(16)
+    expect(all).toHaveLength(464)
+    expect(new Set(all.map((a) => a.path)).size).toBe(464)
+    expect(all.some((a) => a.path === 'kml/shapes/track.png')).toBe(false) // 404（CSV の HTTP ステータスが failed）の画像は入れない
     expect(GOOGLE_ICON_BASE).toBe('https://maps.google.com/mapfiles/')
     for (const a of all) expect(a.path).toMatch(/^[\w./-]+\.png$/)
   })
@@ -19,6 +20,8 @@ describe('Google互換のアイコン一覧（CSV から生成）', () => {
     expect(n['KML パドル（色別・記号）']).toBe(45)
     expect(n['KML プッシュピン']).toBe(8)
     expect(n['標準ピン（ドット付き）']).toBe(8)
+    expect(n['KML シェイプ（交通・乗り物）']).toBe(9)
+    expect(n['KML シェイプ（追加）']).toBe(75)
   })
   it('URL と、href から種類・カテゴリを引ける', () => {
     expect(googleIconUrl('ms/micons/blue-dot.png')).toBe('https://maps.google.com/mapfiles/ms/micons/blue-dot.png')

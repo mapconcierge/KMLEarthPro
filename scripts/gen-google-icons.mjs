@@ -33,10 +33,17 @@ function parseCsv(text) {
 }
 
 const [header, ...rows] = parseCsv(readFileSync(CSV, 'utf8'))
-if (header.join(',') !== 'カテゴリ,バリエーション・名称,ファイル名,URL') throw new Error(`CSV の見出しが想定と違います: ${header}`)
+// 先頭の 4 列（カテゴリ・名称・ファイル名・URL）が決まった並びであること。後ろの列（HTTP ステータス・備考）は、あれば使う
+if (header.slice(0, 4).join(',') !== 'カテゴリ,バリエーション・名称,ファイル名,URL') throw new Error(`CSV の見出しが想定と違います: ${header}`)
 const categories = new Map()
-for (const [category, label, , url] of rows) {
+const skipped = []
+for (const [category, label, , url, status = '', note = ''] of rows) {
   if (!url.startsWith(BASE)) throw new Error(`想定外の URL: ${url}`)
+  // 確認したのに取得できなかった（HTTP ステータスが空でも 200 でもない）画像は、一覧に入れない
+  if (status !== '' && status !== '200') {
+    skipped.push(`${category} / ${label}（${status}${note ? `: ${note}` : ''}）`)
+    continue
+  }
   if (!categories.has(category)) categories.set(category, [])
   categories.get(category).push([label, url.slice(BASE.length)])
 }
@@ -58,4 +65,5 @@ ${body}
 ]
 `,
 )
-console.log(`${rows.length} 個のアイコン、${categories.size} カテゴリを書き出しました: ${OUT.pathname}`)
+console.log(`${rows.length - skipped.length} 個のアイコン、${categories.size} カテゴリを書き出しました: ${OUT.pathname}`)
+for (const x of skipped) console.log(`除外（取得できない）: ${x}`)

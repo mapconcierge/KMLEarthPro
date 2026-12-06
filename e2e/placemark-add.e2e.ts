@@ -186,7 +186,7 @@ async function stubGoogleIcons(page: Page) {
   )
 }
 
-test('アイコンの種類（標準／Google互換）: 一覧のすべてのアイコンを選べて、Style にその URL とホットスポットが入る', async ({ page }) => {
+test('アイコンの種類（標準／Google互換）: 一覧のすべてのアイコン（464 個）を選べて、Style にその URL とホットスポットが入る', async ({ page }) => {
   test.setTimeout(180_000)
   await stubGoogleIcons(page)
   await page.goto('/')
@@ -197,7 +197,7 @@ test('アイコンの種類（標準／Google互換）: 一覧のすべてのア
   await addMarker(page)
   await dlg.getByRole('tab', { name: 'スタイル' }).click()
 
-  // 既定は「標準」（内蔵の 8 種類）。「Google互換」へ切り替えると、15 カテゴリ・合計 386 個のアイコン
+  // 既定は「標準」（内蔵の 8 種類）。「Google互換」へ切り替えると、16 カテゴリ・合計 464 個のアイコン
   await expect(dlg.getByRole('button', { name: '標準', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(dlg.getByRole('listbox', { name: 'アイコンの形' }).getByRole('option')).toHaveCount(8)
   await dlg.getByRole('button', { name: 'Google互換' }).click()
@@ -206,13 +206,13 @@ test('アイコンの種類（標準／Google互換）: 一覧のすべてのア
   expect(fit.sw).toBeLessThanOrEqual(fit.cw)
   const cat = dlg.getByLabel('アイコンのカテゴリ')
   const options = await cat.locator('option').allTextContents()
-  expect(options).toHaveLength(15)
+  expect(options).toHaveLength(16)
   let total = 0
   for (const o of options) {
     await cat.selectOption({ label: o })
     total += await dlg.getByRole('listbox', { name: 'Google互換のアイコン' }).getByRole('option').count()
   }
-  expect(total).toBe(386)
+  expect(total).toBe(464)
 
   // 絞り込み・選択: KML パドル → red-circle
   await cat.selectOption({ label: options.find((o) => o.startsWith('KML パドル（色別・記号）'))! })

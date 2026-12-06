@@ -31,7 +31,9 @@ async function measure(page: Page, engine: string, center: [number, number]): Pr
 
 test('東京で 3 エンジンの画面座標が一致する', async ({ page }) => {
   await page.goto('')
-  await page.getByText('東京', { exact: true }).first().click()
+  // 地表の標高の想定（GROUND_HEIGHT）が合う東京駅付近へ、お気に入りと同じ姿勢（高さ 1500 m・伏角 -35°）で置く。
+  // お気に入りの「東京」は名所（東京タワー）の座標に置き換わり、標高の想定が合わなくなったので、お気に入りには頼らない
+  await page.evaluate((p) => (window as any).__kmlEarthPro.camera.getState().access['2d-maplibre'].set(p), { lng: 139.7671, lat: 35.6812, height: 1500, heading: 0, pitch: -35, roll: 0 })
 
   const poseOf = (engine: string) =>
     page.evaluate((e) => (window as any).__kmlEarthPro.camera.getState().access[e]?.get() ?? null, engine)

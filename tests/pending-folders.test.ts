@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addFolderAt } from '../src/kml/doc-edit'
-import { deleteFolder } from '../src/kml/entry-actions'
+import { clearFolderLayers, deleteFolder } from '../src/kml/entry-actions'
+import { fileStamp } from '../src/kml/save'
 import { buildMergeTree, countLayers, mergeLayers, prefixRelativeHrefs, prefixStyleIds } from '../src/kml/merge'
 import { parseKml } from '../src/kml/parse'
 import { serializeKml } from '../src/kml/serialize'
@@ -126,5 +127,29 @@ describe('addFolderAt', () => {
     const nested = addFolderAt(d, [3], ' ')!
     expect((featureAtPath(nested, [3]) as { children: { name?: string }[] }).children.map((c) => c.name)).toEqual(['q', '新しいフォルダ'])
     expect(addFolderAt(d, [0], 'x')).toBeNull()
+  })
+})
+
+describe('fileStamp / clearFolderLayers', () => {
+  it('保存時刻（ローカル）を YYYYMMDDTHHMMSS に。ゼロ埋め', () => {
+    expect(fileStamp(new Date(2026, 0, 2, 3, 4, 5))).toBe('20260102T030405')
+    expect(fileStamp(new Date(2026, 11, 31, 23, 59, 59))).toBe('20261231T235959')
+    expect(fileStamp()).toMatch(/^\d{8}T\d{6}$/)
+  })
+  it('保留（子孫フォルダの中も）のレイヤーと派生を全部消す。フォルダは残る。数を返す', () => {
+    useKmlStore.setState({
+      folders: [{ id: 'F', name: 'F', parentId: PENDING_ID }, { id: 'G', name: 'G', parentId: 'F' }],
+      entries: [e('a'), e('b', { folderId: 'F' }), e('b1', { parent: { id: 'b', path: [0] } }), e('c', { folderId: 'G' })],
+      selection: null,
+    })
+    expect(clearFolderLayers(PENDING_ID)).toBe(3)
+    expect(useKmlStore.getState().entries).toEqual([])
+    expect(useKmlStore.getState().folders.map((f) => f.id)).toEqual(['F', 'G'])
+    expect(clearFolderLayers(PENDING_ID)).toBe(0)
+  })
+  it('作ったフォルダだけをクリアすると、ほかのフォルダのレイヤーは残る', () => {
+    useKmlStore.setState({ folders: [{ id: 'F', name: 'F', parentId: PENDING_ID }], entries: [e('a'), e('b', { folderId: 'F' })], selection: null })
+    expect(clearFolderLayers('F')).toBe(1)
+    expect(ids(useKmlStore.getState().entries)).toEqual(['a'])
   })
 })

@@ -133,3 +133,15 @@ export function moveFeatureToPanelFolder(from: FeatureMoveFrom, folderId: string
   if (srcNow) editEntryDoc(srcNow, removed)
   return id
 }
+
+/**
+ * パネルのフォルダ（子孫フォルダの中も）に入っているすべてのレイヤー（と NetworkLink の派生）を削除する。フォルダ自体は残す。
+ * KMZ の同梱画像の Blob URL は、描画の後始末のあとで解放する。消したレイヤーの数を返す
+ */
+export function clearFolderLayers(id: string): number {
+  const { entries, folders } = useKmlStore.getState()
+  const ids = folderSubtreeIds(folders, id)
+  const roots = entries.filter((e) => !e.parent && ids.has(folderOf(e)))
+  for (const e of roots) deleteEntry(e.id)
+  return roots.length
+}

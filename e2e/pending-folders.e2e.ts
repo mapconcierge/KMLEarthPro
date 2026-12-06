@@ -32,7 +32,7 @@ test('保留の右クリック・フォルダ作成・ドラッグでの配置�
   // 保留のメニュー: 削除は無い。追加 ▸ フォルダを作成
   await folderHeader(page, '保留').click({ button: 'right' })
   const menu = page.getByRole('menu').first()
-  await expect(menu.getByRole('menuitem')).toHaveText(['追加▸', '場所をKML保存...', '場所をKMZ保存...', 'プロパティ/情報を取得'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['追加▸', '場所をKML保存...', '場所をKMZ保存...', '保留フォルダ内をクリア', 'プロパティ/情報を取得'])
   await menu.getByRole('menuitem', { name: /追加/ }).hover()
   page.once('dialog', (d) => void d.accept('旅行'))
   await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
@@ -127,4 +127,52 @@ test('KML レイヤーとツリー内のフォルダの「追加 ▸ フォル�
   await page.locator('.kml-tree-label[title="A-p"]').click({ button: 'right' })
   await expect(page.getByRole('menuitem', { name: /追加/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
+})
+
+test('保留の保存は保存時刻つきのファイル名・保留フォルダ内をクリア（保留だけのメニュー）', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await drop(page, 'A', 139.7)
+  await drop(page, 'B', 139.72)
+  await expect.poll(() => rendered(page).then((r) => r.length), { timeout: 60_000 }).toBe(2)
+
+  // 保留の KML / KMZ 保存: 保留_YYYYMMDDTHHMMSS（保存時のローカル時刻）
+  for (const ext of ['kml', 'kmz'] as const) {
+    await folderHeader(page, '保留').click({ button: 'right' })
+    const dl = page.waitForEvent('download')
+    await page.getByRole('menuitem', { name: `場所を${ext.toUpperCase()}保存...` }).click()
+    const name = (await dl).suggestedFilename()
+    expect(name).toMatch(new RegExp(`^保留_\\d{8}T\\d{6}\\.${ext}$`))
+    const m = /_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})\./.exec(name)!
+    const stamped = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime()
+    expect(Math.abs(Date.now() - stamped)).toBeLessThan(60_000) // いまの時刻
+  }
+
+  // 作ったフォルダの保存は、従来どおりフォルダ名のみ。クリアのメニューは保留だけ
+  await folderHeader(page, '保留').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  page.once('dialog', (d) => void d.accept('旅行'))
+  await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
+  await page.locator('.kml-entry').filter({ has: page.locator('.kml-name', { hasText: /^B$/ }) }).locator('.kml-name').dragTo(folderHeader(page, '旅行'))
+  await folderHeader(page, '旅行').click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: '保留フォルダ内をクリア' })).toHaveCount(0)
+  const dl = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: '場所をKML保存...' }).click()
+  expect((await dl).suggestedFilename()).toBe('旅行.kml')
+
+  // クリア: キャンセルなら残る。承認すると、保留直下と作ったフォルダの中の、すべてのレイヤーが消える（フォルダは残る）
+  page.once('dialog', (d) => void d.dismiss())
+  await folderHeader(page, '保留').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '保留フォルダ内をクリア' }).click()
+  await expect(page.locator('.kml-entry')).toHaveCount(2)
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('2 件')
+    void d.accept()
+  })
+  await folderHeader(page, '保留').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '保留フォルダ内をクリア' }).click()
+  await expect(page.locator('.kml-entry')).toHaveCount(0)
+  await expect.poll(() => rendered(page).then((r) => r.length), { timeout: 30_000 }).toBe(0)
+  await expect(folderHeader(page, '旅行')).toBeVisible()
 })

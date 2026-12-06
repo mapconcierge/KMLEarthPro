@@ -54,3 +54,9 @@ export function saveFeature(entry: KmlEntry, doc: KmlDocument, format: SaveForma
 export function saveMerged(name: string, merged: { doc: KmlDocument; files: Record<string, Uint8Array> }, format: SaveFormat): void {
   download(buildDocBlob(merged.doc, merged.files, format, true), `${saveBaseName({ name })}.${format}`)
 }
+
+/** 保存時の年月日時分秒（ローカル時刻）を、ファイル名の接尾語にする形（YYYYMMDDTHHMMSS）。例: 20261206T173045 */
+export function fileStamp(d: Date = new Date()): string {
+  const p = (n: number, w = 2) => String(n).padStart(w, '0')
+  return `${p(d.getFullYear(), 4)}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}

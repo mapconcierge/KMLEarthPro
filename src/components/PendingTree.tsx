@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { deleteFolder, moveFeatureToPanelFolder } from '../kml/entry-actions'
+import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder } from '../kml/entry-actions'
 import { buildMergeTree, countLayers, mergeLayers, PENDING_NAME } from '../kml/merge'
-import { saveMerged } from '../kml/save'
+import { fileStamp, saveMerged } from '../kml/save'
 import { folderOf, PENDING_ID, useKmlStore, type KmlEntry } from '../store/kmlStore'
 import { useTreeDrag } from '../store/treeDragStore'
 import FolderPropertiesDialog from './FolderPropertiesDialog'
@@ -56,13 +56,23 @@ export default function PendingTree({ renderEntry }: Props) {
     const msg = n > 0 ? `「${nameOf(id)}」と、中の ${n} 件のレイヤーを削除しますか？` : `「${nameOf(id)}」を削除しますか？`
     if (window.confirm(`${msg}\n（読み込んだ内容が地図と一覧から外れます。元のファイルは変わりません）`)) deleteFolder(id)
   }
+  const clearPending = () => {
+    const n = countLayers(PENDING_ID, entries, folders)
+    if (n === 0) {
+      window.alert('保留フォルダ内に、レイヤーはありません')
+      return
+    }
+    if (window.confirm(`保留フォルダ内の ${n} 件のレイヤー（作ったフォルダの中も含む）をすべて削除しますか？\n（フォルダは残ります。読み込んだ内容が地図と一覧から外れます。元のファイルは変わりません）`)) clearFolderLayers(PENDING_ID)
+  }
   const saveFolder = (id: string, format: 'kml' | 'kmz') => {
     const tree = buildMergeTree(id, nameOf(id), entries, folders)
     if (countLayers(id, entries, folders) === 0) {
       window.alert('このフォルダには、保存できるレイヤーがありません')
       return
     }
-    saveMerged(nameOf(id), mergeLayers(tree), format)
+    // 「保留」は、保存のたびに別のファイルになるよう、保存時の年月日時分秒を接尾語にする（保留_20261206T173045.kml）
+    const fileName = id === PENDING_ID ? `${nameOf(id)}_${fileStamp()}` : nameOf(id)
+    saveMerged(fileName, mergeLayers(tree), format)
   }
 
   const dropOn = (target: Over) => {
@@ -179,6 +189,7 @@ export default function PendingTree({ renderEntry }: Props) {
             ...(menu.id === PENDING_ID ? [] : [{ label: '削除', danger: true, onSelect: () => removeFolder(menu.id) }]),
             { label: '場所をKML保存...', onSelect: () => saveFolder(menu.id, 'kml') },
             { label: '場所をKMZ保存...', onSelect: () => saveFolder(menu.id, 'kmz') },
+            ...(menu.id === PENDING_ID ? [{ label: '保留フォルダ内をクリア', danger: true, onSelect: clearPending }] : []),
             { label: 'プロパティ/情報を取得', onSelect: () => setPropsId(menu.id) },
           ]}
         />

@@ -38,10 +38,27 @@ test('コピー・貼り付け（地物・レイヤー・パネルのフォル�
   await expect.poll(() => rendered(page).then((r) => r.length), { timeout: 60_000 }).toBe(2)
   for (const c of await page.locator('.kml-entry > .kml-item .kml-tree-caret').all()) await c.click()
 
-  // ① 何もコピーしていないと、貼り付けは無効
-  await label(page, 'q').click({ button: 'right' })
-  await expect(page.getByRole('menuitem', { name: '貼り付け', exact: true })).toBeDisabled()
-  await page.keyboard.press('Escape')
+  // ① 何もコピーしていないと、貼り付けは無効（3 種類のメニューすべて）。見た目もグレー（コピーの文字色と違い、押せないカーソル）
+  const expectPasteDisabled = async () => {
+    const paste = page.getByRole('menuitem', { name: '貼り付け', exact: true })
+    await expect(paste).toBeDisabled()
+    const style = await paste.evaluate((el) => ({ color: getComputedStyle(el).color, cursor: getComputedStyle(el).cursor }))
+    const copy = await page.getByRole('menuitem', { name: 'コピー', exact: true }).evaluate((el) => getComputedStyle(el).color)
+    expect(style.color, '無効な貼り付けは、コピーと違う（グレーの）色').not.toBe(copy)
+    expect(style.color).toBe('rgb(102, 102, 102)')
+    expect(style.cursor).toBe('default')
+    // 無効なので、クリックしても何も起きない（メニューは開いたまま）
+    await paste.click({ force: true })
+    await expect(paste).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
+  await label(page, 'q').click({ button: 'right' }) // ツリーの地物
+  await expectPasteDisabled()
+  await layerRow(page, 'B').locator('.kml-name').click({ button: 'right' }) // KML レイヤー
+  await expectPasteDisabled()
+  await folderHeader(page, '保留').click({ button: 'right' }) // パネルのフォルダ
+  await expectPasteDisabled()
+  expect(await shape(page, 'B')).toEqual([{ H: [] }, 'q']) // 何も貼られていない
 
   // ② Placemark a（Style #s = scale 1）をコピー → B のフォルダ H の中・Placemark q の直後・B のレイヤー名（ルートの末尾）へ貼り付け
   await label(page, 'a').click({ button: 'right' })

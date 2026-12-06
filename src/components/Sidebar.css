@@ -459,6 +459,12 @@
 .context-menu button.danger {
   color: #f87171;
 }
+/* 無効な項目（貼り付け〈何もコピーしていないとき〉・編集できない先の削除など）は、グレーにして押せないと分かるようにする */
+.context-menu button:disabled,
+.context-menu button.danger:disabled {
+  color: #666;
+  cursor: default;
+}
 
 /* プロパティのダイアログ */
 .dialog-backdrop {

@@ -399,3 +399,89 @@ test('maki・temaki の全アイコンで、グリフが円の中央に収まる
   expect(result.n).toBe(215 + 557)
   expect(result.bad, `範囲外のアイコン ${result.badCount} 個`).toEqual([])
 })
+
+for (const eng of ENGINES) {
+  test(`${eng.label}: 既存の Placemark のプロパティで、ピンをドラッグして位置を変えられる（OK で反映・キャンセルで元のまま）`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.goto('/')
+    await page.waitForTimeout(3000)
+    if (eng.id !== '2d-maplibre') await switchEngine(page, eng.id, eng.label, 2000)
+    await dropText(page, 'A.kml', A)
+    await expect.poll(() => rendered(page, eng.hook).then((r) => r.length), { timeout: 60_000 }).toBeGreaterThan(0)
+    await page.waitForTimeout(4000)
+    const coords = () =>
+      page.evaluate(() => {
+        const e = (window as any).__kmlEarthPro.debug['kml-store']().entries.find((x: any) => !x.parent && x.name === 'A')
+        const f = e.doc.root.children[0].children[0]
+        return { name: f.name, c: f.geometry.coordinates as number[], style: f.style ?? null }
+      })
+    const before = await coords()
+    const dlg = dialog(page)
+    const open = async () => {
+      const caret = page.locator('.kml-entry > .kml-item .kml-tree-caret').first()
+      if ((await caret.getAttribute('aria-expanded')) !== 'true') await caret.click()
+      await page.locator('.kml-tree-label[title="a"]').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'プロパティ/情報を取得' }).click()
+      await expect(dlg).toContainText('プレイスマークの編集')
+    }
+
+    // ① プロパティを開くと、その Placemark の位置に、ドラッグできるピンが出る（先端が、project した位置に一致）
+    await open()
+    await expect(page.getByTestId('draft-pin')).toBeVisible()
+    await expect(dlg.getByLabel('経度')).toHaveValue(String(before.c[0]))
+    const projected = await page.evaluate(([e, lng, lat, h]) => {
+      const a = (window as any).__kmlEarthPro.camera.getState().access[e as string]
+      const r = document.querySelector('.map-area')!.getBoundingClientRect()
+      const p = a.project(lng, lat, h)
+      return p ? { x: r.left + p[0], y: r.top + p[1] } : null
+    }, [eng.id, before.c[0], before.c[1], 0] as const)
+    const t0 = await tip(page)
+    if (eng.id === '2d-maplibre') expect(Math.hypot(t0.x - projected!.x, t0.y - projected!.y)).toBeLessThan(4) // 3D は地形の高さで、数 px〜ずれうる
+
+    // ② ピンをドラッグすると、緯度経度が連動する。OK で、その Placemark の位置が変わる（名前・高度はそのまま、スタイルは付かない）
+    const box = (await page.getByTestId('draft-pin').boundingBox())!
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 3 }
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + 40, from.y + 20, { steps: 5 })
+    await page.mouse.move(from.x + 90, from.y + 45, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(async () => Number(await dlg.getByLabel('経度').inputValue()), { timeout: 10_000 }).toBeGreaterThan(before.c[0])
+    // Navara は、標高の取得を挟むので、ドラッグを離したあとも、少しの間、位置が更新される。止まるのを待つ
+    let last = ''
+    await expect
+      .poll(async () => {
+        const cur = `${await dlg.getByLabel('経度').inputValue()},${await dlg.getByLabel('緯度').inputValue()}`
+        const same = cur === last
+        last = cur
+        await page.waitForTimeout(500)
+        return same
+      }, { timeout: 20_000 })
+      .toBe(true)
+    expect(Number(await dlg.getByLabel('緯度').inputValue())).toBeLessThan(before.c[1]) // 下へ動かしたので南
+    const draggedLng = Number(await dlg.getByLabel('経度').inputValue())
+    const draggedLat = Number(await dlg.getByLabel('緯度').inputValue())
+    await dlg.getByRole('button', { name: 'OK' }).click()
+    await expect(page.getByTestId('draft-pin')).toHaveCount(0)
+    await expect.poll(async () => (await coords()).c[0], { timeout: 30_000 }).toBeCloseTo(draggedLng, 5)
+    const after = await coords()
+    expect(after.c[1]).toBeCloseTo(draggedLat, 5)
+    expect(after.c[2]).toBe(before.c[2]) // 高度は保つ
+    expect(after).toMatchObject({ name: 'a', style: null })
+    await expect.poll(() => rendered(page, eng.hook).then((r) => r.length), { timeout: 60_000 }).toBeGreaterThan(0)
+
+    // ③ もう一度開いて、ドラッグしてから、キャンセル → 位置は、そのまま
+    await open()
+    const box2 = (await page.getByTestId('draft-pin').boundingBox())!
+    await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 3)
+    await page.mouse.down()
+    await page.mouse.move(box2.x + 120, box2.y + 80, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForTimeout(600)
+    await dlg.getByRole('button', { name: 'キャンセル' }).click()
+    await expect(page.getByTestId('draft-pin')).toHaveCount(0)
+    const kept = await coords()
+    expect(kept.c[0]).toBeCloseTo(after.c[0], 7)
+    expect(kept.c[1]).toBeCloseTo(after.c[1], 7)
+  })
+}

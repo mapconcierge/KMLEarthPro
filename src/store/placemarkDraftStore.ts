@@ -11,6 +11,8 @@ export type DraftTarget =
   | { kind: 'doc'; entryId: string; folderPath: FeaturePath }
   /** パネルのフォルダの末尾へ（新しい KML レイヤーとして） */
   | { kind: 'panel'; folderId: string }
+  /** 既存の Point の Placemark の編集（プロパティ）。OK で、その Placemark を書き換える。origin は、開いたときの位置（動かしたかの判定） */
+  | { kind: 'edit'; entryId: string; path: FeaturePath; origin: { lng: number; lat: number } }
 
 export interface PlacemarkDraft {
   target: DraftTarget
@@ -21,12 +23,16 @@ export interface PlacemarkDraft {
   /** 地表の楕円体高（m）。ピンの画面位置（project）に使う */
   height: number
   style: PlacemarkStyleSpec
+  /** スタイルを触ったか（既存の Placemark の編集で、触っていなければ、スタイルを書き換えない） */
+  styleTouched: boolean
 }
 
 interface DraftState {
   draft: PlacemarkDraft | null
   /** 下書きを始める（いまの下書きは破棄する） */
   start: (target: DraftTarget, at: { lng: number; lat: number; height: number }) => void
+  /** 既存の Placemark の編集を始める（いまの下書きは破棄する）。value は、その Placemark の現在の値 */
+  startEdit: (target: Extract<DraftTarget, { kind: 'edit' }>, value: Pick<PlacemarkDraft, 'name' | 'description' | 'lng' | 'lat' | 'height' | 'style'>) => void
   patch: (p: Partial<Omit<PlacemarkDraft, 'target'>>) => void
   cancel: () => void
 }
@@ -34,7 +40,8 @@ interface DraftState {
 export const usePlacemarkDraft = create<DraftState>((set) => ({
   draft: null,
   start: (target, at) =>
-    set({ draft: { target, name: DEFAULT_NAME, description: '', lng: at.lng, lat: at.lat, height: at.height, style: DEFAULT_STYLE_SPEC() } }),
-  patch: (p) => set((s) => (s.draft ? { draft: { ...s.draft, ...p } } : s)),
+    set({ draft: { target, name: DEFAULT_NAME, description: '', lng: at.lng, lat: at.lat, height: at.height, style: DEFAULT_STYLE_SPEC(), styleTouched: true } }),
+  startEdit: (target, value) => set({ draft: { target, ...value, styleTouched: false } }),
+  patch: (p) => set((s) => (s.draft ? { draft: { ...s.draft, ...p, ...('style' in p ? { styleTouched: true } : {}) } } : s)),
   cancel: () => set({ draft: null }),
 }))

@@ -148,6 +148,7 @@ export default function NavaraView({ visible }: Props) {
           }
           return unprojectByNewton(project, [x, y], g, ground)
         },
+        groundHeight: async (lng, lat) => (await view.sampleTerrainMostDetailed(dem, [{ lat, lng }]))[0]?.height ?? 0,
       })
 
       // 標高タイルを地球表面として描画する

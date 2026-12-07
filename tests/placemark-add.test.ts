@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { updatePlacemarkAt } from '../src/kml/doc-edit'
-import { applyPlacemarkEdit, commitPlacemarkDraft } from '../src/kml/entry-actions'
+import { applyPlacemarkEdit, commitPlacemarkDraft, startPlacemarkEdit } from '../src/kml/entry-actions'
 import { parseKml } from '../src/kml/parse'
 import {
   DEFAULT_NAME, DEFAULT_STYLE_SPEC, formatCoordinate, ICON_PRESETS, newPlacemark, parseCoordinate, presetHref, presetIdOf, specFromStyle, styleFromSpec,
@@ -133,5 +133,59 @@ describe('unprojectByNewton（project の逆引き）', () => {
   it('映らない（null を返す project）・勾配が無いときは null', async () => {
     expect(await unprojectByNewton(() => null, [1, 1], [0, 0])).toBeNull()
     expect(await unprojectByNewton(() => [5, 5], [1, 1], [0, 0])).toBeNull()
+  })
+})
+
+describe('既存の Placemark の編集（プロパティ。ピンのドラッグで位置を変える）', () => {
+  beforeEach(() => {
+    useKmlStore.setState({ entries: [], folders: [], selection: null })
+    usePlacemarkDraft.setState({ draft: null })
+  })
+  const entry = () => ({ id: 'A', name: 'A', status: 'loaded' as const, doc: parseKml(KML) })
+
+  it('startPlacemarkEdit: Point の Placemark の値で編集を始める（スタイルが無ければ既定の見た目・触っていない扱い）。Point でない・派生・存在しない先は false', async () => {
+    useKmlStore.setState({ entries: [entry(), { ...entry(), id: 'd', parent: { id: 'A', path: [0] } }] })
+    expect(await startPlacemarkEdit('A', [0, 0])).toBe(true)
+    const d = usePlacemarkDraft.getState().draft!
+    expect(d.target).toMatchObject({ kind: 'edit', entryId: 'A', path: [0, 0], origin: { lng: 139.7, lat: 35.7 } })
+    expect(d).toMatchObject({ name: 'a', lng: 139.7, lat: 35.7, styleTouched: false })
+    expect(d.style.iconColor).toBe('#ffff00') // スタイルを持たない Placemark は、既定の設定値で出す
+    usePlacemarkDraft.getState().cancel()
+    expect(await startPlacemarkEdit('A', [0])).toBe(false) // フォルダ
+    expect(await startPlacemarkEdit('d', [0, 0])).toBe(false) // 派生（編集不可）
+    expect(await startPlacemarkEdit('A', [9])).toBe(false)
+    expect(usePlacemarkDraft.getState().draft).toBeNull()
+  })
+  it('確定（OK）: 動かしたときだけ位置を、触ったときだけスタイルを書く。キャンセルでは何も変わらない', async () => {
+    useKmlStore.setState({ entries: [entry()] })
+    await startPlacemarkEdit('A', [0, 0])
+    usePlacemarkDraft.getState().patch({ name: 'a2' }) // 名前だけ
+    expect(commitPlacemarkDraft(usePlacemarkDraft.getState().draft!)).toBe(true)
+    let f = featureAtPath(useKmlStore.getState().entries[0].doc!, [0, 0]) as { name: string; geometry: { coordinates: number[] }; style?: unknown }
+    expect(f).toMatchObject({ name: 'a2', geometry: { coordinates: [139.7, 35.7, 0] } })
+    expect(f.style).toBeUndefined() // 位置もスタイルも触っていない
+
+    await startPlacemarkEdit(useKmlStore.getState().entries[0].id, [0, 0])
+    usePlacemarkDraft.getState().patch({ lng: 139.75, lat: 35.75 }) // ピンのドラッグ相当
+    usePlacemarkDraft.getState().patch({ style: { ...DEFAULT_STYLE_SPEC(), iconScale: 2 } })
+    expect(commitPlacemarkDraft(usePlacemarkDraft.getState().draft!)).toBe(true)
+    f = featureAtPath(useKmlStore.getState().entries[0].doc!, [0, 0]) as typeof f
+    expect(f.geometry.coordinates).toEqual([139.75, 35.75, 0]) // 高度は保つ
+    expect((f.style as { icon: { scale: number } }).icon.scale).toBe(2)
+
+    // キャンセル: 下書きを閉じるだけ（文書・ID は変わらない）
+    const id = useKmlStore.getState().entries[0].id
+    await startPlacemarkEdit(id, [0, 0])
+    usePlacemarkDraft.getState().patch({ lng: 1, lat: 2, name: 'zzz' })
+    usePlacemarkDraft.getState().cancel()
+    expect(useKmlStore.getState().entries[0].id).toBe(id)
+    expect((featureAtPath(useKmlStore.getState().entries[0].doc!, [0, 0]) as { name: string }).name).toBe('a2')
+  })
+  it('編集中にレイヤーが消えたら、確定は false（下書きは残る）', async () => {
+    useKmlStore.setState({ entries: [entry()] })
+    await startPlacemarkEdit('A', [0, 0])
+    useKmlStore.setState({ entries: [] })
+    expect(commitPlacemarkDraft(usePlacemarkDraft.getState().draft!)).toBe(false)
+    expect(usePlacemarkDraft.getState().draft).not.toBeNull()
   })
 })

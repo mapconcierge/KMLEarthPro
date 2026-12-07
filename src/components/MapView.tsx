@@ -172,6 +172,7 @@ export default function MapView() {
         const l = map.unproject([x, y])
         return Number.isFinite(l.lng) && Number.isFinite(l.lat) ? { lng: l.lng, lat: l.lat, height: 0 } : null
       },
+      groundHeight: async () => 0, // MapLibre の project は高さを使わない（地形があれば、標高込みで投影する）
     })
     map.on('moveend', prefetchGeoid)
 

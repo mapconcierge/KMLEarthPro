@@ -3,7 +3,7 @@ import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
 import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updatePlacemarkAt, type PlacemarkPatch } from './doc-edit'
-import { newPlacemark } from './placemark-style'
+import { DEFAULT_STYLE_SPEC, newPlacemark, specFromStyle, styleFromSpec } from './placemark-style'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { usePlacemarkDraft, type DraftTarget, type PlacemarkDraft } from '../store/placemarkDraftStore'
@@ -240,8 +240,20 @@ export async function startPlacemarkDraft(target: DraftTarget): Promise<void> {
  * 確定できたら true（下書きを閉じる）。NetworkLink の先など、入れられないときは false
  */
 export function commitPlacemarkDraft(draft: PlacemarkDraft): boolean {
-  const pm = newPlacemark(draft.name.trim() || '無題 - 目印', draft.description, draft.lng, draft.lat, draft.style)
   const t = draft.target
+  // 既存の Placemark の編集: 名前・説明・（動かしたときだけ）位置・（触ったときだけ）スタイルを、その Placemark へ書く
+  if (t.kind === 'edit') {
+    const moved = draft.lng !== t.origin.lng || draft.lat !== t.origin.lat
+    const ok = applyPlacemarkEdit(t.entryId, t.path, {
+      name: draft.name,
+      description: draft.description,
+      ...(moved ? { position: { lng: draft.lng, lat: draft.lat } } : {}),
+      ...(draft.styleTouched ? { style: styleFromSpec(draft.style) } : {}),
+    })
+    if (ok) usePlacemarkDraft.getState().cancel()
+    return ok
+  }
+  const pm = newPlacemark(draft.name.trim() || '無題 - 目印', draft.description, draft.lng, draft.lat, draft.style)
   let ok = false
   if (t.kind === 'doc') {
     const entry = useKmlStore.getState().entries.find((e) => e.id === t.entryId)
@@ -260,4 +272,23 @@ export function applyPlacemarkEdit(entryId: string, path: FeaturePath, patch: Pl
   const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
   const next = entry?.doc ? updatePlacemarkAt(entry.doc, path, patch) : null
   return !!entry && !!next && !!editEntryDoc(entry, next)
+}
+
+/**
+ * 既存の Point の Placemark のプロパティを開く（編集モード）。「追加 ▸ 目印」と同じダイアログ・同じピンで、ピンを地図上でドラッグして位置を変えられる
+ * （ピンは、その Placemark の位置に重なって出る。元の Placemark は、OK するまで元の位置に描かれたまま）。
+ * NetworkLink の先（編集できない）・Point でないものは、false（呼び出し側が読み取り専用のダイアログを出す）
+ */
+export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Promise<boolean> {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  const f = entry?.doc && !entry.parent ? featureAtPath(entry.doc, path) : undefined
+  if (!f || f.kind !== 'Placemark' || f.geometry?.type !== 'Point') return false
+  const [lng, lat] = f.geometry.coordinates
+  const access = useCameraStore.getState().access[useEngineStore.getState().engine]
+  const height = (await access?.groundHeight?.(lng, lat)) ?? 0
+  usePlacemarkDraft.getState().startEdit(
+    { kind: 'edit', entryId, path, origin: { lng, lat } },
+    { name: f.name ?? '', description: f.description ?? '', lng, lat, height, style: specFromStyle(f.style) ?? DEFAULT_STYLE_SPEC() },
+  )
+  return true
 }

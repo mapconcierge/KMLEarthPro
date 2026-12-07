@@ -441,6 +441,8 @@ export default function CesiumView({ visible }: Props) {
           const c = Cesium.Cartographic.fromCartesian(p)
           return { lng: Cesium.Math.toDegrees(c.longitude), lat: Cesium.Math.toDegrees(c.latitude), height: c.height }
         },
+        // 描かれている地形の高さ（読み込み前のタイルは undefined → 0）
+        groundHeight: async (lng, lat) => viewer.scene.globe.getHeight(Cesium.Cartographic.fromDegrees(lng, lat)) ?? 0,
       })
 
       // 地形を有効にすると地表の裏側の地物が透けて見えるため、深度テストを有効にする

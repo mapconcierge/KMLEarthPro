@@ -23,6 +23,8 @@ export interface CameraAccess {
    * 目印のドラッグ・画面中心への仮置きに使う。guess は、求め方の初期値（ドラッグ中は直前の位置）。project と必ず一致する
    */
   unproject?: (x: number, y: number, guess?: [number, number]) => Promise<{ lng: number; lat: number; height: number } | null>
+  /** 経緯度の地表の楕円体高（m）。既存の目印を編集するときに、ピンを地表に置く（project の高さ）ために使う。分からなければ 0 */
+  groundHeight?: (lng: number, lat: number) => Promise<number>
 }
 
 interface CameraState {

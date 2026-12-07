@@ -5,7 +5,7 @@ import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
 import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
 import { clipFromFeature } from '../kml/clipboard'
-import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startPlacemarkDraft } from '../kml/entry-actions'
+import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -146,7 +146,14 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
             { label: '削除', danger: true, disabled: readOnly, onSelect: () => remove(menu.path, menuFeature) },
             { label: '場所をKML保存...', onSelect: () => save(menu.path, 'kml') },
             { label: '場所をKMZ保存...', onSelect: () => save(menu.path, 'kmz') },
-            { label: 'プロパティ/情報を取得', onSelect: () => setPropsPath(menu.path) },
+            {
+              label: 'プロパティ/情報を取得',
+              onSelect: () => {
+                // 編集できる Point の Placemark は、「追加 ▸ 目印」と同じダイアログ・ピン（地図上でドラッグして位置を変えられる）。それ以外は、従来のダイアログ
+                if (!entry || readOnly) return setPropsPath(menu.path)
+                void startPlacemarkEdit(entry.id, menu.path).then((started) => !started && setPropsPath(menu.path))
+              },
+            },
           ]}
         />
       )}

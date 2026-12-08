@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { deflateSync } from 'node:zlib'
 import { zipSync, strToU8 } from 'fflate'
 import { dropBytes, isRedish, poseOf, sampleOverlay, setPose } from './helpers'

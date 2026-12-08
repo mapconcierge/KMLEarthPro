@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { dropText } from './helpers'
 
 /** ツリーの地物のドラッグ・アンド・ドロップ: 同じレイヤー内（フォルダへ・順序・フォルダごと・子孫への移動は不可）と、別のレイヤーへ（スタイルの衝突を避ける） */

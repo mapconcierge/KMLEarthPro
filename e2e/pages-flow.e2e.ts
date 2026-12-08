@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { execSync } from 'node:child_process'
 import { createReadStream, existsSync, mkdtempSync, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -137,5 +137,29 @@ test('本番相当: CORS も CORP も無い外部画像の ScreenOverlay が出�
     await context.close()
     plain.close()
     corsOnly.close()
+  }
+})
+
+test('本番相当（COEP 下）: EOxCloudless 2025 のタイルが、3 エンジンとも読めて（200）、遮断されない', async ({ browser }) => {
+  test.setTimeout(300_000)
+  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
+  const page = await context.newPage()
+  const ok: string[] = []
+  const failed: string[] = []
+  page.on('response', (r) => { if (r.url().includes('tiles.maps.eox.at') && r.status() === 200) ok.push(r.url()) })
+  page.on('requestfailed', (r) => { if (r.url().includes('tiles.maps.eox.at')) failed.push(`${r.url()} ${r.failure()?.errorText}`) })
+  try {
+    await page.goto('')
+    await page.waitForFunction(() => window.crossOriginIsolated && !!navigator.serviceWorker.controller, undefined, { timeout: 90_000 })
+    await page.locator('.map-view').waitFor()
+    for (const name of ['MapLibre GL JS', 'Navara 3D', 'CesiumJS']) {
+      const before = ok.length
+      await page.getByText(name, { exact: false }).first().click()
+      // エンジンごとに、新しいタイルが読めること（キャッシュ済みでも、別エンジンは別の取得をする）
+      await expect.poll(() => ok.length, { timeout: 90_000, intervals: [3000], message: `${name}: EOx タイルの取得` }).toBeGreaterThan(before)
+    }
+    expect(failed, '遮断・失敗したタイルが無い').toEqual([])
+  } finally {
+    await context.close()
   }
 })

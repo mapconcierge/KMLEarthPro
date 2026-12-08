@@ -5,7 +5,7 @@ import { resolveAbsoluteView, VERTICAL_FOV_DEG } from '../kml/camera'
 import { kmlToGeoJson } from '../adapters/maplibre-kml'
 import { placemarkKeys, placemarkLocator, resolveFlyView, type FeaturePath } from '../kml/target'
 import { prepareForCesium } from '../kml/cesium-prep'
-import type { HeightSources } from '../kml/altitude'
+import { elevatedGeometries, type HeightSources } from '../kml/altitude'
 import { geoidHeight } from '../adapters/geoid'
 import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
 import { ingestDrop } from '../kml/ingest'
@@ -16,6 +16,7 @@ import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
+import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILES } from '../adapters/eox-cloudless'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import { sseForTilt } from './cesiumTuning'
 import { MvtImageryProvider } from './MvtImageryProvider'
@@ -147,6 +148,8 @@ function cesiumHeights(Cesium: typeof import('cesium'), viewer: Viewer): HeightS
   return {
     geoid: geoidHeight,
     terrain: async (points) => {
+      // 「地形」がオフのときは、平らな地球（標高 0 m）。楕円体の地形プロバイダーは標高のサンプリングに対応しない
+      if (!useLayerStore.getState().terrain) return points.map(() => 0)
       const carto = await Cesium.sampleTerrainMostDetailed(
         viewer.terrainProvider,
         points.map((p) => Cesium.Cartographic.fromDegrees(p.lng, p.lat)),
@@ -373,6 +376,12 @@ export default function CesiumView({ visible }: Props) {
 
       // Cesium ion は使わない。既定の地形・衛星画像と ion 依存のウィジェットを外し、
       // 画像は 2.75D / 3D と同じ OpenFreeMap の Natural Earth ラスターを使う
+      const terrain = new Cesium.Terrain(
+        Cesium.CesiumTerrainProvider.fromUrl(TERRAIN_URL, {
+          // 法線がないと地形が平坦に陰影づけされ起伏が読めない
+          requestVertexNormals: true,
+        }),
+      )
       const viewer = new Cesium.Viewer(containerRef.current!, {
         baseLayer: new Cesium.ImageryLayer(
           new Cesium.UrlTemplateImageryProvider({
@@ -389,14 +398,22 @@ export default function CesiumView({ visible }: Props) {
         fullscreenButton: false,
         timeline: true,
         animation: true,
-        terrain: new Cesium.Terrain(
-          Cesium.CesiumTerrainProvider.fromUrl(TERRAIN_URL, {
-            // 法線がないと地形が平坦に陰影づけされ起伏が読めない
-            requestVertexNormals: true,
-          }),
-        ),
+        terrain,
       })
       viewerRef.current = viewer
+      // 「地形」のチェック: 読み込めた地形プロバイダーを控え、オフなら楕円体（平らな地球）に差し替える。
+      // 読み込みが済む前に変わった場合も、済んだ時点で反映する（Viewer は、済んだ時点で地形を設定する）
+      let realTerrain: import('cesium').TerrainProvider | undefined
+      const applyTerrain = () => {
+        if (realTerrain) viewer.scene.terrainProvider = useLayerStore.getState().terrain ? realTerrain : new Cesium.EllipsoidTerrainProvider()
+      }
+      terrain.readyEvent.addEventListener((provider) => {
+        realTerrain = provider
+        applyTerrain()
+      })
+      useLayerStore.subscribe((s, prev) => {
+        if (s.terrain !== prev.terrain) applyTerrain()
+      })
       // 初期カメラは日本の上空（真下、北が上）
       viewer.camera.setView({
         destination: Cesium.Cartesian3.fromDegrees(INITIAL_POSE.lng, INITIAL_POSE.lat, INITIAL_POSE.height),
@@ -457,6 +474,24 @@ export default function CesiumView({ visible }: Props) {
       const vectorLayer = await addVectorLayer(viewer)
       // ベースマップ（OpenFreeMap の Natural Earth ラスターとベクタータイルの 2 枚）の表示切替。地形・KML・建物は隠さない
       const basemapLayers = [viewer.imageryLayers.get(0), vectorLayer]
+      // EOxCloudless 2025（Sentinel-2 の雲なしモザイク）。ベースマップ（OpenFreeMap の 2 枚）の下（最下層）に敷く。
+      // 切り替えは、ベースマップとは別（basemapLayers に入れない）
+      const eoxLayer = viewer.imageryLayers.addImageryProvider(
+        new Cesium.UrlTemplateImageryProvider({
+          url: EOX_TILES,
+          maximumLevel: EOX_MAX_ZOOM,
+          credit: new Cesium.Credit(EOX_ATTRIBUTION_HTML, true),
+        }),
+        0,
+      )
+      const applyEox = () => {
+        eoxLayer.show = useLayerStore.getState().eox
+      }
+      applyEox() // 読み込み中にチェックが外されていた場合
+      registerDebug('cesium-eox', () => eoxLayer.show)
+      useLayerStore.subscribe((s, prev) => {
+        if (s.eox !== prev.eox) applyEox()
+      })
       const applyBasemap = () => {
         for (const l of basemapLayers) l.show = useLayerStore.getState().basemap
       }
@@ -499,6 +534,7 @@ export default function CesiumView({ visible }: Props) {
         const view =
           found &&
           (await resolveAbsoluteView(found, async (lng, lat) => {
+            if (!useLayerStore.getState().terrain) return 0
             const [p] = await Cesium.sampleTerrainMostDetailed(viewer.terrainProvider, [
               Cesium.Cartographic.fromDegrees(lng, lat),
             ])
@@ -622,6 +658,7 @@ export default function CesiumView({ visible }: Props) {
       })
       registerDebug('rendered-cesium', () => [...sourcesRef.current.keys()])
       const loading = new Set<string>()
+      const redrawn = new Set<string>() // 地形の切り替えによる読み込み直し（視点を動かさない）
       const syncKml = () => {
         const entries = visibleEntries(useKmlStore.getState().entries)
         for (const e of entries) {
@@ -644,7 +681,7 @@ export default function CesiumView({ visible }: Props) {
               indexEntities(e.id, ds)
               applyRegions()
               // NetworkLink（onRegion）の更新では飛ばない
-              if (visibleRef.current && e.autoFly !== false) void flyToKml(e.id)
+              if (visibleRef.current && e.autoFly !== false && !redrawn.delete(e.id)) void flyToKml(e.id)
             } catch (err: unknown) {
               console.error('[Cesium] KML load failed:', err instanceof Error ? err.message : err)
             } finally {
@@ -663,6 +700,21 @@ export default function CesiumView({ visible }: Props) {
       }
       useKmlStore.subscribe(syncKml)
       syncKml()
+      // 「地形」の切り替え: 高度つき（relativeToGround・absolute）の文書は、読み込み時の標高で高さを決めているので、読み込み直す。
+      // 視点は動かさない（redrawn）。高度つきのジオメトリを持たない文書は、そのまま
+      useLayerStore.subscribe((st, prev) => {
+        if (st.terrain === prev.terrain) return
+        for (const [id, ds] of [...sourcesRef.current]) {
+          const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
+          if (!doc || !elevatedGeometries(doc).length) continue
+          viewer.dataSources.remove(ds, true)
+          sourcesRef.current.delete(id)
+          entityKeys.delete(id)
+          delete lastKeys[id]
+          redrawn.add(id)
+        }
+        syncKml()
+      })
       // 地図クリックで Placemark を選ぶ。KmlDataSource のエンティティは文書モデルと別物なので、
       // 名前と最初の座標で文書モデルの Placemark へ戻す
       // KML の説明は共通の Balloon で出すので、Cesium 標準の情報パネルは KML のエンティティでは出さない

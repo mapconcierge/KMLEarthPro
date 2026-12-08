@@ -1,4 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+import { setPose } from './helpers'
+
+/** 東京タワー（PLATEAU・Re:Earth Buildings のある市街）を、南から見下ろす視点（高さ 1500 m・伏角 -35°） */
+const TOKYO_POSE = { lng: 139.7454, lat: 35.6465, height: 1500, heading: 0, pitch: -35 }
 import { readFileSync } from 'node:fs'
 
 /**
@@ -176,7 +181,7 @@ test('CesiumJS: PLATEAU・建物（全世界）のチェックで 3D Tiles が�
   await page.locator('.map-view').waitFor()
   await page.getByText('CesiumJS', { exact: false }).first().click()
   await expect.poll(() => debug(page, 'cesium-buildings'), { timeout: 60_000 }).toBeTruthy()
-  await page.getByText('東京', { exact: true }).first().click()
+  await setPose(page, '3d-cesium', TOKYO_POSE) // 東京タワーの南から（以前は「場所」の「東京」をクリックしていたが、お気に入りから消えた）
   const state = () => debug(page, 'cesium-buildings') as Promise<{ plateau: number; global: boolean }>
   await expect.poll(async () => (await state()).plateau, { timeout: 90_000, intervals: [2000] }).toBeGreaterThan(0)
   const plateau = page.getByRole('checkbox', { name: /PLATEAU/ })
@@ -276,7 +281,7 @@ test('Navara: 建物（全世界）のチェックで、Re:Earth Buildings の�
   await page.locator('.map-view').waitFor()
   await page.getByText('Navara 3D', { exact: false }).first().click()
   await expect.poll(() => debug(page, 'navara-buildings'), { timeout: 90_000, intervals: [1000] }).not.toBeUndefined()
-  await page.getByText('東京', { exact: true }).first().click()
+  await setPose(page, '3d-navara', TOKYO_POSE) // 東京タワーの南から（以前は「場所」の「東京」をクリックしていたが、お気に入りから消えた）
   const loaded = () => debug(page, 'navara-buildings') as Promise<boolean>
   await expect.poll(loaded, { timeout: 90_000, intervals: [2000], message: '寄ると建物（ズーム 14 以上）が載る' }).toBe(true)
   await page.waitForTimeout(12_000) // 3D Tiles の読み込み
@@ -304,7 +309,7 @@ test('Navara: 建物（全世界）のチェックで、Re:Earth Buildings の�
   // 外したまま寄っても載らない（チェックの状態が、エンジンの初期化や縮尺の変化より優先される）
   await buildingsBox(page).uncheck()
   await expect.poll(loaded, { timeout: 30_000 }).toBe(false)
-  await page.getByText('大阪', { exact: true }).first().click()
+  await setPose(page, '3d-navara', { lng: 135.5262, lat: 34.6865, height: 1500, heading: 0, pitch: -35 }) // 大阪城の南から
   await page.waitForTimeout(15_000)
   expect(await loaded(), '外したまま別の場所へ寄っても載らない').toBe(false)
 })

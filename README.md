@@ -26,7 +26,7 @@ KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブ
 4. 左サイドバーの検索欄に、地名・座標（`35.68, 139.76`）・読み込み済み KML の名前を入れて Enter。結果を選ぶとそこへ飛びます
    - 座標と KML の名前はブラウザ内だけで検索します
    - 地名は [Nominatim](https://nominatim.org/)（OpenStreetMap の公開ジオコーダ）で検索します。**Enter を押したときだけ、入力した文字列が Nominatim へ送られます**（自動補完なし）。広域の結果は 500 km の高さまでの表示に丸めます
-5. 左サイドバーの「レイヤー」で、ベースマップ（MapLibre・CesiumJS は OpenFreeMap、Navara は Papers）、PLATEAU 建築物〈CesiumJS のみ〉・建物（全世界）〈3 エンジン共通。Navara・CesiumJS は Re:Earth Buildings、MapLibre は OpenFreeMap の建物〉の表示を切り替えます。ベースマップを隠しても、地形と KML は隠れません（MapLibre の建物はベースマップの一部なので、一緒に隠れます）
+5. 左サイドバーの「レイヤ」で、EOxCloudless 2025（Sentinel-2 の雲なしモザイク画像。既定でオン。3 エンジン共通）、地形（Mapterhorn の標高の 3 次元表示。既定でオン。オフにすると平らな地球になり、高度つきの KML・カメラの標高も 0 m 扱い）、ベースマップ（MapLibre・CesiumJS は OpenFreeMap、Navara は Papers）、PLATEAU 建築物〈CesiumJS のみ〉・建物（全世界）〈3 エンジン共通。Navara・CesiumJS は Re:Earth Buildings、MapLibre は OpenFreeMap の建物〉の表示を切り替えます。ベースマップを隠しても、地形と KML は隠れません（MapLibre の建物はベースマップの一部なので、一緒に隠れます）
 
 ## ローカル開発 / Local Development
 
@@ -91,6 +91,8 @@ Sample files for trying the app are in [`sampledata/`](sampledata/) — free to 
 - 記号アイコン（「追加 ▸ 目印」のスタイル）: [Maki](https://labs.mapbox.com/maki-icons/)（© Mapbox、CC0-1.0）・[Temaki](https://rapideditor.github.io/temaki/docs/)（© Rapid contributors、CC0-1.0）。各アイコンのパスデータをアプリに内蔵し、画像（PNG）にして使います（`scripts/gen-glyph-icons.mjs` が npm パッケージ `@mapbox/maki`・`@rapideditor/temaki` から生成）
 - サンプルデータ（`sampledata/`）: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)（帰属表示: 古橋大地研究室・青山学院大学。OSM 由来の画像は © OpenStreetMap contributors の表示も必要）
 
+- 衛星画像（既定の表示）: [EOxCloudless 2025](https://cloudless.eox.at) by EOX IT Services GmbH（Contains modified Copernicus Sentinel data 2025）— **非商用利用のみ（CC BY-NC-SA 4.0）。商用利用には EOX のライセンスが必要**。タイル: `tiles.maps.eox.at`（[Make with MapLibre の解説](https://makewithmaplibre.com/basemaps/styles/eox-cloudless/)に従う）
+- 地形（標高）: [Mapterhorn](https://mapterhorn.com/)（Navara・CesiumJS は [Re:Earth Terrain](https://terrain.reearth.land/) 経由。EGM2008 補正）
 - ベースマップ: [OpenFreeMap](https://openfreemap.org/) — ODbL
 - 地名検索: [Nominatim](https://nominatim.org/) — © OpenStreetMap contributors, ODbL（[利用方針](https://operations.osmfoundation.org/policies/nominatim/)に従い、Enter 押下時のみ・1 秒 1 回以内）
 - 地図エンジン: [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) — BSD-3-Clause

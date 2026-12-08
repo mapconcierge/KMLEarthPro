@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 /**
  * 自己参照の NetworkLink（Issue #10）。Cesium の KmlDataSource に NetworkLink を渡すと、同じ URL を際限なく取得して

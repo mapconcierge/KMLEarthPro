@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { dropText, switchEngine } from './helpers'
 
 /** 「追加 ▸ パス」: クリックで点を追加・パン（ドラッグ）では追加しない・点のドラッグ・中点の挿入・削除・Undo/Redo・OK/キャンセル・既存の LineString の編集 */

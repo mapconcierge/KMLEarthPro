@@ -4,7 +4,6 @@ import {
   NavigationControl,
   ScaleControl,
   GlobeControl,
-  TerrainControl,
   setWorkerUrl,
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -20,6 +19,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useLayerStore } from '../store/layerStore'
+import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILE_SIZE, EOX_TILES } from '../adapters/eox-cloudless'
 import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
@@ -33,6 +33,9 @@ setWorkerUrl(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`)
 // TileJSON から tiles/tileSize/encoding(terrarium)/attribution をまとめて取得する
 const MAPTERHORN_TILEJSON = 'https://tiles.mapterhorn.com/tilejson.json'
 const TERRAIN_SOURCE = 'mapterhorn'
+const HILLSHADE_LAYER = 'mapterhorn-hillshade'
+const EOX_SOURCE = 'eox-cloudless'
+const EOX_LAYER = 'eox-cloudless'
 
 export default function MapView() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -62,19 +65,35 @@ export default function MapView() {
     const applyBasemap = () => {
       if (baseLayers) setBasemapVisible(map, baseLayers, useLayerStore.getState().basemap, useLayerStore.getState().globalBuildings)
     }
+    // EOxCloudless 2025（ラスター。スタイルの最下層）と、地形（3 次元の標高と陰影）の表示切替
+    const applyEox = () => {
+      if (map.getLayer(EOX_LAYER)) map.setLayoutProperty(EOX_LAYER, 'visibility', useLayerStore.getState().eox ? 'visible' : 'none')
+    }
+    const applyTerrain = () => {
+      const on = useLayerStore.getState().terrain
+      if (map.getSource(TERRAIN_SOURCE)) map.setTerrain(on ? { source: TERRAIN_SOURCE, exaggeration: 1 } : null)
+      if (map.getLayer(HILLSHADE_LAYER)) map.setLayoutProperty(HILLSHADE_LAYER, 'visibility', on ? 'visible' : 'none')
+    }
     const unsubscribeLayers = useLayerStore.subscribe((s, prev) => {
       if (s.basemap !== prev.basemap || s.globalBuildings !== prev.globalBuildings) applyBasemap()
+      if (s.eox !== prev.eox) applyEox()
+      if (s.terrain !== prev.terrain) applyTerrain()
     })
 
     map.on('load', () => {
       baseLayers = captureBaseLayers(map)
       applyBasemap() // 読み込み前にチェックが外されていた場合
+      // EOxCloudless 2025: スタイルの最下層に敷く（OpenFreeMap のレイヤーは、この上。ベースマップの切り替えの対象にはしない）
+      map.addSource(EOX_SOURCE, { type: 'raster', tiles: [EOX_TILES], tileSize: EOX_TILE_SIZE, maxzoom: EOX_MAX_ZOOM, attribution: EOX_ATTRIBUTION_HTML })
+      map.addLayer({ id: EOX_LAYER, type: 'raster', source: EOX_SOURCE }, map.getStyle().layers[0]?.id)
+      applyEox()
       registerDebug('maplibre', () => ({
         // ベースマップ由来のレイヤーの現在の visibility（'visible' / 'none'）の一覧と、アプリが足したレイヤーの visibility
         base: [...baseLayers!.keys()].map((id) => map.getLayoutProperty(id, 'visibility') ?? 'visible'),
         // 建物のレイヤー（building・building-3d）の現在の visibility
         buildings: [...baseLayers!].filter(([, l]) => l.building).map(([id]) => map.getLayoutProperty(id, 'visibility') ?? 'visible'),
-        hillshade: map.getLayer('mapterhorn-hillshade') ? (map.getLayoutProperty('mapterhorn-hillshade', 'visibility') ?? 'visible') : null,
+        hillshade: map.getLayer(HILLSHADE_LAYER) ? (map.getLayoutProperty(HILLSHADE_LAYER, 'visibility') ?? 'visible') : null,
+        eox: map.getLayer(EOX_LAYER) ? (map.getLayoutProperty(EOX_LAYER, 'visibility') ?? 'visible') : null,
         terrain: !!map.getTerrain(),
       }))
       // E2E の計測用（開発時だけ）。MapLibre の地図そのもの
@@ -86,7 +105,6 @@ export default function MapView() {
       map.setSourceTileLodParams(1, 4, 'openmaptiles')
 
       map.addSource(TERRAIN_SOURCE, { type: 'raster-dem', url: MAPTERHORN_TILEJSON })
-      map.setTerrain({ source: TERRAIN_SOURCE, exaggeration: 1 })
 
       // terrain のメッシュは俯瞰（pitch 0）では起伏が読めないため、
       // 同じ DEM から陰影を描いて真上からでも地形が分かるようにする。
@@ -94,18 +112,18 @@ export default function MapView() {
       const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
       map.addLayer(
         {
-          id: 'mapterhorn-hillshade',
+          id: HILLSHADE_LAYER,
           type: 'hillshade',
           source: TERRAIN_SOURCE,
           paint: { 'hillshade-exaggeration': 0.3 },
         },
         firstSymbol,
       )
+      applyTerrain() // 「地形」のチェック（既定はオン）に合わせて、3 次元の地形と陰影を出す
     })
 
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right')
     map.addControl(new GlobeControl(), 'top-right')
-    map.addControl(new TerrainControl({ source: TERRAIN_SOURCE, exaggeration: 1 }), 'top-right')
     map.addControl(new ScaleControl(), 'bottom-right')
 
     // 3 エンジンのカメラ位置をそろえるための換算（kml/camera.ts の poseToCenterZoom / centerZoomToPose）。

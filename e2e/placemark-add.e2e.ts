@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { dropText, switchEngine } from './helpers'
 
 /** 「追加 ▸ 目印」: 画面中心に仮置きのピン（ドラッグ可）・ダイアログ（名前・緯度経度・スタイル）・OK/キャンセル */

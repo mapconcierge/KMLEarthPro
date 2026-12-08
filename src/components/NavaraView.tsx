@@ -14,6 +14,7 @@ import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
+import { EOX_MAX_ZOOM, EOX_TILES, EOX_URL } from '../adapters/eox-cloudless'
 import { unprojectByNewton } from '../kml/unproject'
 import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
@@ -105,6 +106,10 @@ export default function NavaraView({ visible }: Props) {
       // pitch は nose up positive → -90 で真下（地球俯瞰）、heading 0 で北が上
       view.camera.fov = VERTICAL_FOV_DEG // 縦画角は 3 エンジン共通（Issue #9）
       view.setCamera({ lng: INITIAL_POSE.lng, lat: INITIAL_POSE.lat, height: INITIAL_POSE.height, pitch: INITIAL_POSE.pitch, heading: INITIAL_POSE.heading })
+      // 地形（DEM ソース）の標高。「地形」がオフのときは、平らな地球（標高 0 m）に合わせて 0 を返す
+      // （高度つきの KML・カメラの換算・groundHeight が、見えている地球と一致する）。取得できなければ undefined（呼び出し側が 0 m 扱い）
+      const heightsAt = async (points: { lat: number; lng: number }[]): Promise<(number | undefined)[]> =>
+        useLayerStore.getState().terrain ? (await view.sampleTerrainMostDetailed(dem, points)).map((r) => r.height) : points.map(() => 0)
       // エンジン切替でカメラ位置を引き継ぐための窓口（登録時に、保留されていたカメラがあれば適用される）
       useCameraStore.getState().register('3d-navara', {
         get: () => {
@@ -142,14 +147,14 @@ export default function NavaraView({ visible }: Props) {
             const k = `${lng.toFixed(5)},${lat.toFixed(5)}`
             let h = heights.get(k)
             if (h === undefined) {
-              h = (await view.sampleTerrainMostDetailed(dem, [{ lat, lng }]))[0]?.height ?? 0
+              h = (await heightsAt([{ lat, lng }]))[0] ?? 0
               heights.set(k, h)
             }
             return h
           }
           return unprojectByNewton(project, [x, y], g, ground)
         },
-        groundHeight: async (lng, lat) => (await view.sampleTerrainMostDetailed(dem, [{ lat, lng }]))[0]?.height ?? 0,
+        groundHeight: async (lng, lat) => (await heightsAt([{ lat, lng }]))[0] ?? 0,
       })
 
       // 標高タイルを地球表面として描画する
@@ -166,8 +171,9 @@ export default function NavaraView({ visible }: Props) {
       view.on('postUpdate', () => {
         const zoom = view.camera.zoom
         if (zoom === undefined) return
-        if (!terrainLayerId && zoom >= TERRAIN_ADD_ZOOM) terrainLayerId = view.addLayer({ type: 'terrain', source: dem }).id
-        else if (terrainLayerId && zoom < TERRAIN_REMOVE_ZOOM) {
+        const wanted = useLayerStore.getState().terrain // パネルの「地形」。オフなら、ズームによらず付けない（平らな地球）
+        if (!terrainLayerId && wanted && zoom >= TERRAIN_ADD_ZOOM) terrainLayerId = view.addLayer({ type: 'terrain', source: dem }).id
+        else if (terrainLayerId && (!wanted || zoom < TERRAIN_REMOVE_ZOOM)) {
           view.deleteLayerById(terrainLayerId)
           terrainLayerId = null
         }
@@ -177,6 +183,22 @@ export default function NavaraView({ visible }: Props) {
       // グローブ表面が一切描画されず画面が真っ暗になる（DEM を別ソースに分けても同じ）。
       // 地形の陰影は terrain メッシュがシーンの太陽光から受ける陰影が担当する。
 
+      // EOxCloudless 2025（Sentinel-2 の雲なしモザイク）。Papers（OpenFreeMap 相当）より先に足して、その下に敷く。
+      // ラスターは地表に貼るレイヤー数に上限がある（navara-overlay.ts）ので、基図は 2 枚（EOx・Papers）まで
+      const eox = view.addSource({ type: 'raster-tile', url: EOX_TILES, maxZoom: EOX_MAX_ZOOM })
+      const eoxLayer = view.addLayer({ type: 'raster', source: eox })
+      let eoxShown = true
+      const applyEox = () => {
+        const show = useLayerStore.getState().eox
+        if (show === eoxShown) return
+        eoxShown = show
+        eoxLayer.update({ type: 'raster', source: eox, raster: { show } })
+      }
+      applyEox() // 初期化中にチェックが外されていた場合
+      registerDebug('navara-eox', () => eoxShown)
+      useLayerStore.subscribe((st, prev) => {
+        if (st.eox !== prev.eox) applyEox()
+      })
       const basemap = view.addSource({
         type: 'raster-tile',
         url: PAPERS_TILES,
@@ -231,6 +253,7 @@ export default function NavaraView({ visible }: Props) {
 
       // 各 TileJSON / tileset.json が要求する帰属表示
       view.attribution?.add([
+        { attribution: 'EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)', attributionUrl: EOX_URL },
         { attribution: 'Re:Earth Papers', attributionUrl: 'https://papers.reearth.land/attribution' },
         { attribution: 'Re:Earth Terrain', attributionUrl: 'https://terrain.reearth.land/' },
         { attribution: 'Re:Earth Buildings', attributionUrl: 'https://buildings.reearth.land/' },
@@ -254,8 +277,7 @@ export default function NavaraView({ visible }: Props) {
       // kmlStore の文書を購読して描画する（エンジン切替で Navara が後から初期化されても
       // 読み込み済みの KML がここで描かれる）
       // 地形（DEM ソース）の標高。取得できなければ undefined（呼び出し側が 0 m 扱い）
-      const sampleTerrain = async (lng: number, lat: number) =>
-        (await view.sampleTerrainMostDetailed(dem, [{ lat, lng }]))[0]?.height
+      const sampleTerrain = async (lng: number, lat: number) => (await heightsAt([{ lat, lng }]))[0]
       const pending: NavaraKml = { parts: [] }
       const rendered: Record<string, NavaraKml> = {}
       registerDebug('rendered-navara', () => Object.keys(rendered).filter((id) => rendered[id] !== pending))
@@ -318,6 +340,7 @@ export default function NavaraView({ visible }: Props) {
         // 表示の切替直後は寸法が確定してから測る
         viewTimer = setTimeout(onMoved, 400)
       })
+      const redrawn = new Set<string>()
       const syncKml = () => {
         const entries = visibleEntries(useKmlStore.getState().entries)
         for (const e of entries) {
@@ -329,7 +352,7 @@ export default function NavaraView({ visible }: Props) {
             ? resolveAltitudes(e.doc, {
                 geoid: geoidHeight,
                 terrain: async (points) =>
-                  (await view.sampleTerrainMostDetailed(dem, points.map((p) => ({ lat: p.lat, lng: p.lng })))).map((r) => r.height),
+                  heightsAt(points.map((p) => ({ lat: p.lat, lng: p.lng }))),
               }).catch((err: unknown) => {
                 console.warn('[Navara] altitude resolve failed:', err)
                 return e.doc!
@@ -345,7 +368,7 @@ export default function NavaraView({ visible }: Props) {
               }
               rendered[e.id] = k
               applyRegions()
-              if (e.autoFly !== false) flyToKml(e.id)
+              if (e.autoFly !== false && !redrawn.delete(e.id)) flyToKml(e.id) // 地形の切り替えによる描き直しでは、視点を動かさない
             })
             .catch((err: unknown) => {
               delete rendered[e.id]
@@ -374,6 +397,19 @@ export default function NavaraView({ visible }: Props) {
         if (state.selection !== prev.selection) applyHighlight()
       })
       syncKml()
+      // 「地形」の切り替え: 高度つき（relativeToGround・absolute）の文書は、描画時の標高で高さを決めているので、描き直す
+      useLayerStore.subscribe((st, prev) => {
+        if (st.terrain === prev.terrain) return
+        for (const [id, k] of Object.entries(rendered)) {
+          const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
+          if (k === pending || !doc || !elevatedGeometries(doc).length) continue
+          removeKmlFromNavara(view, k)
+          delete rendered[id]
+          delete lastKeys[id]
+          redrawn.add(id)
+        }
+        syncKml()
+      })
       viewTimer = setTimeout(onMoved, 1000) // 初回の表示範囲
       // 地図クリックで Placemark を選ぶ。プロパティの kmlPath と、レイヤ → 文書の対応で特定する
       view.on('featureClick', (info) => {

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { dropText } from './helpers'
 
 /** 右クリックの「コピー」「貼り付け」: 地物・レイヤー・パネルのフォルダを、KML のソースとしてメモリへコピーし、アクティブな要素の位置に貼り付ける */

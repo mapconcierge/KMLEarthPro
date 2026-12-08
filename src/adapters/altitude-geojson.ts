@@ -60,6 +60,7 @@ export function levelRuns(coords: Coord[]): { height: number; positions: Positio
  * 高さ解決済みのジオメトリを、Navara 用のフィーチャへ。座標の Z は楕円体高で、properties に次を足す:
  * - elevated: true（地表に貼らない）
  * - prism: true のとき baseHeight / topHeight（楕円体高）を持つ。polygon を角柱として描く（extrude）
+ * - thin: true は、点の落とし線・線の壁の細い角柱（輪郭線を持たない）
  * extrude の表現:
  * - Point: 地表から点までの細い柱（幅 2 m の角柱）を足す。Navara の線は垂直にできないため
  * - LineString: 線は高さが一定の部分ごとに分ける（lineHeight。levelRuns 参照）。extrude は、各区間を幅 2 m の細い角柱
@@ -77,7 +78,7 @@ export function elevatedFeatures(g: Resolved & Exclude<Geometry, { type: 'MultiG
       out.push(
         feat(
           { type: 'Polygon', coordinates: [square(g.coordinates[0], g.coordinates[1], WALL_WIDTH_M)] },
-          { name: '', iconHref: '', prism: true, baseHeight: ground[0], topHeight: g.coordinates[2] },
+          { name: '', iconHref: '', prism: true, thin: true, baseHeight: ground[0], topHeight: g.coordinates[2] },
         ),
       )
     }
@@ -108,7 +109,7 @@ export function elevatedFeatures(g: Resolved & Exclude<Geometry, { type: 'MultiG
         out.push(
           feat(
             { type: 'Polygon', coordinates: [ring] },
-            { name: '', prism: true, baseHeight: Math.min(ground[i], ground[i + 1]), topHeight: Math.max(a[2], b[2]) },
+            { name: '', prism: true, thin: true, baseHeight: Math.min(ground[i], ground[i + 1]), topHeight: Math.max(a[2], b[2]) },
           ),
         )
       }

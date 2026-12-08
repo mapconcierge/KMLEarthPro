@@ -29,14 +29,25 @@ describe('polygonOutlines（Navara: 面の輪郭線を、線のフィーチャ�
   it('内側の輪も、それぞれ 1 本。面でないフィーチャ・高度つきの面は対象外', () => {
     const inner = '<innerBoundaryIs><LinearRing><coordinates>0.2,0.2,0 0.4,0.2,0 0.4,0.4,0 0.2,0.2,0</coordinates></LinearRing></innerBoundaryIs>'
     expect(polygonOutlines(fcOf('<outline>1</outline>', inner))).toHaveLength(2)
-    const mixed: FeatureCollection = {
+  })
+
+  it('高度つきの面は浮かせた線、押し出した面は上面の高さの線にする。細い角柱（thin）には付けない', () => {
+    const ring = [[0, 0, 100], [1, 0, 100], [1, 1, 100], [0, 0, 100]]
+    const fc: FeatureCollection = {
       type: 'FeatureCollection',
       features: [
         { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [0, 0] } },
-        { type: 'Feature', properties: { elevated: true }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } },
-        { type: 'Feature', properties: { prism: true }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } },
+        { type: 'Feature', properties: { elevated: true }, geometry: { type: 'Polygon', coordinates: [ring] } },
+        { type: 'Feature', properties: { elevated: true, prism: true, baseHeight: 10, topHeight: 2000 }, geometry: { type: 'Polygon', coordinates: [ring.map((c) => [c[0], c[1]])] } },
+        { type: 'Feature', properties: { elevated: true, prism: true, thin: true, topHeight: 5 }, geometry: { type: 'Polygon', coordinates: [ring.map((c) => [c[0], c[1]])] } },
       ],
     }
-    expect(polygonOutlines(mixed)).toHaveLength(0)
+    const out = polygonOutlines(fc)
+    expect(out).toHaveLength(2)
+    const [flat, prism] = out.map((f) => f.properties as Record<string, unknown>)
+    expect(flat).toMatchObject({ elevated: true, lineHeight: 100, outlineOf: true })
+    expect(prism).toMatchObject({ elevated: true, lineHeight: 2000, outlineOf: true })
+    expect(prism.prism).toBeUndefined()
+    expect(out.every((f) => f.geometry.type === 'LineString')).toBe(true)
   })
 })

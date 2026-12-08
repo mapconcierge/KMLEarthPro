@@ -1,3 +1,4 @@
+import { GX_NS, parseAltitudeMode } from './altitude-mode'
 import { parseKmlColor } from './color'
 import type {
   AbstractView,
@@ -44,9 +45,10 @@ function bool(el: Element, name: string, fallback: boolean): boolean {
   return t === '1' || t.toLowerCase() === 'true'
 }
 function altMode(el: Element): AltitudeMode {
-  // gx:altitudeMode も localName は altitudeMode
-  const t = text(el, 'altitudeMode')
-  return t === 'relativeToGround' || t === 'absolute' ? t : 'clampToGround'
+  // gx:altitudeMode（海底系）があれば、それを優先する（kml:altitudeMode と併記されても、gx 側が実際の指定）
+  const gx = children(el, 'altitudeMode').find((c) => c.namespaceURI === GX_NS)
+  const t = gx?.textContent?.trim() || text(el, 'altitudeMode')
+  return parseAltitudeMode(t)
 }
 
 /** "lon,lat[,alt]" の空白区切り列。不正なタプルは捨て、件数を warnings へ */

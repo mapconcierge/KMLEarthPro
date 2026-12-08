@@ -3,7 +3,8 @@
 
 export type Coord = [lon: number, lat: number, alt: number]
 
-export type AltitudeMode = 'clampToGround' | 'relativeToGround' | 'absolute'
+/** 高度モード。clampToSeaFloor / relativeToSeaFloor は gx:altitudeMode（altitude-mode.ts 参照） */
+export type AltitudeMode = 'clampToGround' | 'relativeToGround' | 'absolute' | 'clampToSeaFloor' | 'relativeToSeaFloor'
 
 export interface PointGeom {
   type: 'Point'

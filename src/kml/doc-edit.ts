@@ -1,7 +1,8 @@
+import { isClamp } from './altitude-mode'
 import { normalizeArchivePath } from './networkLink'
 import { closeRing } from './path'
 import { featureAtPath, type FeaturePath } from './target'
-import { childrenOf, type Coord, type Feature, type Folder, type KmlDocument, type Style } from './types'
+import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type Style } from './types'
 
 // 文書モデル（KmlDocument）の編集と一部の取り出し。どれも元の文書は変えず、経路上のフィーチャだけ作り直した新しい文書を返す（純関数）。
 
@@ -71,6 +72,27 @@ export interface PlacemarkPatch {
   style?: Style | null
   /** LineString の座標、または Polygon の外周（閉じていなくてもよい）を置き換える（パス・ポリゴンの編集）。ほかは無視 */
   coordinates?: Coord[]
+  /** 高度モード（5 種）。Point・LineString・Polygon に反映する */
+  altitudeMode?: AltitudeMode
+  /** 全頂点（Polygon は、内側の輪も）をこの高度（m）にする。省略なら、各頂点の高度を保つ */
+  altitude?: number
+  /** 地面に接続（extrude） */
+  extrude?: boolean
+  /** 地表に沿わせる（tessellate。LineString・Polygon） */
+  tessellate?: boolean
+}
+
+/** ジオメトリの高度まわり（モード・extrude・tessellate・全頂点の高度）を、patch どおりに直す。KML の制約（extrude は clamp 系以外・tessellate は clamp 系のみ）に合わせる */
+function withAltitudePatch(g: Geometry | undefined, patch: PlacemarkPatch): Geometry | undefined {
+  if (!g || g.type === 'MultiGeometry') return g
+  if (patch.altitudeMode === undefined && patch.altitude === undefined && patch.extrude === undefined && patch.tessellate === undefined) return g
+  const altitudeMode = patch.altitudeMode ?? g.altitudeMode
+  const setZ = (c: Coord): Coord => (patch.altitude === undefined ? c : [c[0], c[1], patch.altitude])
+  const extrude = isClamp(altitudeMode) ? false : (patch.extrude ?? g.extrude)
+  if (g.type === 'Point') return { ...g, altitudeMode, extrude, coordinates: setZ(g.coordinates) }
+  const tessellate = isClamp(altitudeMode) ? (patch.tessellate ?? g.tessellate) : false
+  if (g.type === 'LineString') return { ...g, altitudeMode, extrude, tessellate, coordinates: g.coordinates.map(setZ) }
+  return { ...g, altitudeMode, extrude, tessellate, outer: g.outer.map(setZ), inner: g.inner.map((r) => r.map(setZ)) }
 }
 
 /** path の Placemark を編集する（空の名前は変えない・空の説明は取り除く）。Placemark でなければ null */
@@ -84,6 +106,7 @@ export function updatePlacemarkAt(doc: KmlDocument, path: FeaturePath, patch: Pl
   if (patch.coordinates && geometry?.type === 'LineString') geometry = { ...geometry, coordinates: patch.coordinates }
   // ポリゴンは、外周を置き換える（閉じた輪にする。内側の輪は、そのまま）
   if (patch.coordinates && geometry?.type === 'Polygon') geometry = { ...geometry, outer: closeRing(patch.coordinates) }
+  geometry = withAltitudePatch(geometry, patch)
   const next: Feature = {
     ...f,
     name: patch.name.trim() || f.name,

@@ -1,5 +1,5 @@
 import { googleIconHotSpot, isGoogleIcon } from './google-icons'
-import type { HotSpot, KmlColor, Placemark, Style } from './types'
+import type { AltitudeMode, HotSpot, KmlColor, Placemark, Style } from './types'
 
 // 目印（Placemark）のスタイル。Google Earth Pro の「プレイスマーク」ダイアログ（スタイル・色タブ）に合わせる:
 // 既定は黄色のピン（ylw-pushpin）、アイコンの拡大 1.1、ラベルは白・拡大 1。アイコンは白を基調にした画像に、IconStyle の color を乗算して色を変える
@@ -204,8 +204,15 @@ export function parseCoordinate(text: string, kind: 'lng' | 'lat'): number | nul
 /** 経緯度を、入力欄に出す文字列にする（小数 6 桁。約 0.1 m） */
 export const formatCoordinate = (n: number): string => String(Math.round(n * 1e6) / 1e6)
 
-/** 新しい目印（Point）。座標は [経度, 緯度, 0]、地面に貼る（clampToGround） */
-export function newPlacemark(name: string, description: string, lng: number, lat: number, spec: PlacemarkStyleSpec): Placemark {
+/** 新しい目印（Point）。座標は [経度, 緯度, 高度]。高度の指定（altitude）が無ければ、地面に貼る（clampToGround・0 m） */
+export function newPlacemark(
+  name: string,
+  description: string,
+  lng: number,
+  lat: number,
+  spec: PlacemarkStyleSpec,
+  alt: { altitudeMode: AltitudeMode; extrude: boolean; altitude: number } = { altitudeMode: 'clampToGround', extrude: false, altitude: 0 },
+): Placemark {
   return {
     kind: 'Placemark',
     name,
@@ -213,6 +220,6 @@ export function newPlacemark(name: string, description: string, lng: number, lat
     visibility: true,
     open: false,
     style: styleFromSpec(spec),
-    geometry: { type: 'Point', coordinates: [lng, lat, 0], altitudeMode: 'clampToGround', extrude: false },
+    geometry: { type: 'Point', coordinates: [lng, lat, alt.altitude], altitudeMode: alt.altitudeMode, extrude: alt.extrude },
   }
 }

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_PATH_NAME, DEFAULT_PATH_STYLE, DEFAULT_POLYGON_NAME, pushHistory, type PathPoint, type PathShape, type PathSnapshot, type PathStyleSpec } from '../kml/path'
+import { DEFAULT_PATH_ALTITUDE, DEFAULT_PATH_NAME, DEFAULT_PATH_STYLE, DEFAULT_POLYGON_NAME, pushHistory, type PathGeomAltitude, type PathPoint, type PathShape, type PathSnapshot, type PathStyleSpec } from '../kml/path'
 import type { FeaturePath } from '../kml/target'
 
 /**
@@ -25,6 +25,8 @@ export interface PathDraft {
   /** 選択中の点（削除の対象）。なければ null */
   selected: number | null
   style: PathStyleSpec
+  /** 高度の指定（高度モード・extrude・tessellate と、全点に当てる高度。null は、各点の元の高度を保つ）。履歴の対象外 */
+  geom: PathGeomAltitude
   /** スタイルを触ったか（既存の編集で、触っていなければ、スタイルを書き換えない） */
   styleTouched: boolean
   /** 履歴（Undo で戻す手 / Redo でやり直す手） */
@@ -35,9 +37,9 @@ export interface PathDraft {
 interface PathDraftState {
   draft: PathDraft | null
   /** 下書きを始める（いまの下書きは破棄する）。既存の編集では、現在の値を渡す */
-  start: (target: PathTarget, initial?: Partial<Pick<PathDraft, 'shape' | 'name' | 'description' | 'points' | 'style'>>) => void
+  start: (target: PathTarget, initial?: Partial<Pick<PathDraft, 'shape' | 'name' | 'description' | 'points' | 'style' | 'geom'>>) => void
   /** 名前・説明・スタイルの変更（履歴の対象外） */
-  patch: (p: Partial<Pick<PathDraft, 'name' | 'description' | 'style'>>) => void
+  patch: (p: Partial<Pick<PathDraft, 'name' | 'description' | 'style' | 'geom'>>) => void
   select: (i: number | null) => void
   /** 末尾に点を足す */
   addPoint: (p: PathPoint) => void
@@ -77,6 +79,7 @@ export const usePathDraft = create<PathDraftState>((set) => {
           points: initial.points ?? [],
           selected: null,
           style: initial.style ?? DEFAULT_PATH_STYLE(),
+          geom: initial.geom ?? DEFAULT_PATH_ALTITUDE(),
           styleTouched: target.kind !== 'edit', // 新規は、スタイルを必ず書く。既存の編集は、触ったときだけ
           past: [],
           future: [],

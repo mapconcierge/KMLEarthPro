@@ -1,4 +1,5 @@
-import { childrenOf, type AbstractView, type Camera, type Feature, type KmlDocument, type LookAt } from './types'
+import { toGroundMode } from './altitude-mode'
+import { childrenOf, type AbstractView, type AltitudeMode, type Camera, type Feature, type KmlDocument, type LookAt } from './types'
 
 /**
  * KML の視点（LookAt / Camera）を各エンジンへ渡すための共通処理。
@@ -32,7 +33,7 @@ export function findInitialView(doc: KmlDocument): AbstractView | undefined {
  * 潜らないよう、altitude を地上高として扱う（標高 0 m が地面の前提）。
  */
 function altitudeOf(v: { kind: 'LookAt' | 'Camera'; altitude: number; altitudeMode: string }): number {
-  return v.kind === 'LookAt' && v.altitudeMode === 'clampToGround' ? 0 : v.altitude
+  return v.kind === 'LookAt' && toGroundMode(v.altitudeMode as AltitudeMode) === 'clampToGround' ? 0 : v.altitude
 }
 
 /** 経緯度の地形標高（m）を返す関数。引けなければ undefined（呼び出し側は 0 m 扱い） */
@@ -46,7 +47,8 @@ export type ElevationSampler = (lng: number, lat: number) => number | undefined 
  * sample が undefined を返す（地形が未取得）場合は標高 0 m とみなす。
  */
 export async function resolveAbsoluteView(v: AbstractView, sample: ElevationSampler): Promise<AbstractView> {
-  if (v.altitudeMode === 'absolute') return v
+  const mode = toGroundMode(v.altitudeMode) // 海底系は、海底の標高データが無いので、対応する地表系として扱う
+  if (mode === 'absolute') return v
   let ground = 0
   try {
     ground = (await sample(v.longitude, v.latitude)) ?? 0
@@ -55,7 +57,7 @@ export async function resolveAbsoluteView(v: AbstractView, sample: ElevationSamp
   }
   const altitude =
     v.kind === 'LookAt'
-      ? v.altitudeMode === 'relativeToGround'
+      ? mode === 'relativeToGround'
         ? ground + v.altitude
         : ground
       : ground + v.altitude

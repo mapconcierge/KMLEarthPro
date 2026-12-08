@@ -3,6 +3,8 @@
 // ここは ATS の全テストの実装ではない（一部の項目に絞った検査）。出典を確認できていない項目は warning とする。
 // DOMParser ベースなのでブラウザ・vitest(happy-dom) の両方で動く。
 
+import { GX_NS, isClamp, parseAltitudeMode } from './altitude-mode'
+
 export type IssueSeverity = 'error' | 'warning'
 
 export interface KmlIssue {
@@ -85,13 +87,15 @@ export function validateKmlSemantics(xml: string): KmlIssue[] {
       case 'LineString':
       case 'LinearRing':
       case 'Polygon': {
-        const mode = text(el, 'altitudeMode') ?? 'clampToGround'
+        // gx:altitudeMode（海底系）があれば、それが実際の指定
+        const gxMode = Array.from(el.children).find((c) => c.localName === 'altitudeMode' && c.namespaceURI === GX_NS)?.textContent?.trim()
+        const mode = parseAltitudeMode(gxMode || text(el, 'altitudeMode'))
         const flag = (n: string) => ['1', 'true'].includes((text(el, n) ?? '').toLowerCase())
-        if (flag('extrude') && mode === 'clampToGround') {
-          add('error', RULES.extrudeAltitude, 'extrude=1 には altitudeMode が relativeToGround か absolute 必要（現在 clampToGround）', el)
+        if (flag('extrude') && isClamp(mode)) {
+          add('error', RULES.extrudeAltitude, `extrude=1 には altitudeMode が relativeToGround・absolute・relativeToSeaFloor のいずれか必要（現在 ${mode}）`, el)
         }
-        if (flag('tessellate') && mode !== 'clampToGround') {
-          add('error', RULES.tessellateClamp, `tessellate=1 には altitudeMode=clampToGround が必要（現在 ${mode}）`, el)
+        if (flag('tessellate') && !isClamp(mode)) {
+          add('error', RULES.tessellateClamp, `tessellate=1 には altitudeMode=clampToGround か clampToSeaFloor が必要（現在 ${mode}）`, el)
         }
         break
       }

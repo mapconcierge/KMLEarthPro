@@ -1,4 +1,5 @@
-import type { Coord, Feature, Geometry, KmlDocument } from './types'
+import { GX_NS, isClamp, parseAltitudeMode, toGroundMode } from './altitude-mode'
+import type { AltitudeMode, Coord, Feature, Geometry, KmlDocument } from './types'
 
 /**
  * 高度モード（altitudeMode）を、3D エンジン（Navara / CesiumJS）が描ける「楕円体高」へ直す。
@@ -11,7 +12,7 @@ import type { Coord, Feature, Geometry, KmlDocument } from './types'
  * （Point の relativeToGround だけは地形に追従する）ので、そのままだと地表の標高・ジオイド高ぶんずれる。
  *
  * 引けない値（ジオイド高・標高）は 0 m 扱い。個数が多すぎるときは標高を引かない（MAX_TERRAIN_POINTS）。
- * gx:altitudeMode の clampToSeaFloor / relativeToSeaFloor は対象外（パース時に clampToGround 扱い）。
+ * gx:altitudeMode の clampToSeaFloor / relativeToSeaFloor は、海底の標高データが無いので、対応する地表系（clampToGround / relativeToGround）として扱う（toGroundMode）。
  */
 
 export interface HeightSources {
@@ -82,7 +83,7 @@ export function elevatedGeometries(doc: KmlDocument): Geometry[] {
   const out: Geometry[] = []
   const add = (g: Geometry) => {
     if (g.type === 'MultiGeometry') g.geometries.forEach(add)
-    else if (g.altitudeMode !== 'clampToGround') out.push(g)
+    else if (!isClamp(g.altitudeMode)) out.push(g)
   }
   const walk = (f: Feature) => {
     if (f.kind === 'Placemark') {
@@ -112,9 +113,9 @@ export async function resolveAltitudes(doc: KmlDocument, src: HeightSources): Pr
 
   const runOf = (g: Geometry): Run => {
     const flat = (cs: Coord[]) => cs.map(([lng, lat, alt]) => ({ lng, lat, alt }))
-    if (g.type === 'Point') return { mode: g.altitudeMode, extrude: g.extrude, coords: flat([g.coordinates]) }
-    if (g.type === 'LineString') return { mode: g.altitudeMode, extrude: g.extrude, coords: flat(g.coordinates) }
-    if (g.type === 'Polygon') return { mode: g.altitudeMode, extrude: g.extrude, coords: flat([...g.outer, ...g.inner.flat()]) }
+    if (g.type === 'Point') return { mode: toGroundMode(g.altitudeMode), extrude: g.extrude, coords: flat([g.coordinates]) }
+    if (g.type === 'LineString') return { mode: toGroundMode(g.altitudeMode), extrude: g.extrude, coords: flat(g.coordinates) }
+    if (g.type === 'Polygon') return { mode: toGroundMode(g.altitudeMode), extrude: g.extrude, coords: flat([...g.outer, ...g.inner.flat()]) }
     throw new Error('MultiGeometry は展開済みのはず')
   }
   const runs = geoms.map(runOf)
@@ -158,12 +159,18 @@ function parseTuples(text: string): ({ lng: number; lat: number; alt: number } |
     })
 }
 
-/** Placemark のジオメトリ要素（Point / LineString / Polygon）のうち、clampToGround でないもの */
+/** ジオメトリ要素の高度モード（gx:altitudeMode があれば、それを優先） */
+function modeOfElement(el: Element): AltitudeMode {
+  const modes = Array.from(el.children).filter((e) => e.localName === 'altitudeMode')
+  const gx = modes.find((e) => e.namespaceURI === GX_NS)
+  return parseAltitudeMode((gx ?? modes[0])?.textContent?.trim())
+}
+
+/** Placemark のジオメトリ要素（Point / LineString / Polygon）のうち、clampToGround でないもの（海底系を含む） */
 function elevatedElements(root: Document): Element[] {
   return Array.from(root.getElementsByTagName('*')).filter((e) => {
     if (!['Point', 'LineString', 'Polygon'].includes(e.localName)) return false
-    const mode = ns(e, 'altitudeMode')?.textContent?.trim()
-    return mode === 'relativeToGround' || mode === 'absolute'
+    return modeOfElement(e) !== 'clampToGround'
   })
 }
 
@@ -184,7 +191,7 @@ export async function resolveKmlAltitudes(kml: string, src: HeightSources): Prom
   if (els.length === 0) return null
 
   const units = els.map((el) => {
-    const mode = ns(el, 'altitudeMode')!.textContent!.trim() as Mode
+    const mode = toGroundMode(modeOfElement(el))
     const extrude = ['1', 'true'].includes(ns(el, 'extrude')?.textContent?.trim().toLowerCase() ?? '')
     // Polygon の座標は LinearRing 配下。それ以外は直下
     const coordEls = Array.from(el.getElementsByTagName('*')).filter((e) => e.localName === 'coordinates')
@@ -198,21 +205,33 @@ export async function resolveKmlAltitudes(kml: string, src: HeightSources): Prom
   )
 
   for (const u of units) {
-    const coords = flat(u)
-    const first = coords[0]
-    const n = u.mode === 'absolute' && first ? ((await src.geoid(first.lng, first.lat).catch(() => undefined)) ?? 0) : 0
-    const { z } = heightsOf({ mode: u.mode, extrude: false, coords }, terrain, n)
-    let k = 0
-    u.coordEls.forEach((ce, i) => {
-      ce.textContent = u.tuples[i]
-        .map((t) => (t ? `${t.lng},${t.lat},${z[k++]}` : ''))
-        .filter(Boolean)
-        .join(' ')
-    })
-    // gx:altitudeMode（海底系）が併記されていたら外し、kml:altitudeMode を absolute にする
-    for (const m of Array.from(u.el.children).filter((e) => e.localName === 'altitudeMode')) {
-      if (m.namespaceURI === 'http://www.google.com/kml/ext/2.2') u.el.removeChild(m)
-      else m.textContent = 'absolute'
+    // clampToSeaFloor（地表系に直すと clampToGround）は、高度を使わないので、座標は触らない
+    if (u.mode !== 'clampToGround') {
+      const coords = flat(u)
+      const first = coords[0]
+      const n = u.mode === 'absolute' && first ? ((await src.geoid(first.lng, first.lat).catch(() => undefined)) ?? 0) : 0
+      const { z } = heightsOf({ mode: u.mode, extrude: false, coords }, terrain, n)
+      let k = 0
+      u.coordEls.forEach((ce, i) => {
+        ce.textContent = u.tuples[i]
+          .map((t) => (t ? `${t.lng},${t.lat},${z[k++]}` : ''))
+          .filter(Boolean)
+          .join(' ')
+      })
+    }
+    // gx:altitudeMode（海底系）は外し、kml:altitudeMode を、解決後は absolute（clampToSeaFloor は clampToGround）にする。
+    // Cesium の KmlDataSource は gx:altitudeMode の海底系を扱えない。海底系は gx のみで書かれる（kml:altitudeMode が無い）ので、
+    // 無ければ作る（XSD の順序: extrude → tessellate → altitudeMode → 座標）
+    const after = u.mode === 'clampToGround' ? 'clampToGround' : 'absolute'
+    const modes = Array.from(u.el.children).filter((e) => e.localName === 'altitudeMode')
+    const plain = modes.find((e) => e.namespaceURI !== GX_NS)
+    for (const m of modes) if (m.namespaceURI === GX_NS) m.parentNode?.removeChild(m)
+    if (plain) plain.textContent = after
+    else {
+      const created = doc.createElementNS(u.el.namespaceURI, 'altitudeMode')
+      created.textContent = after
+      const anchor = Array.from(u.el.children).find((e) => ['outerBoundaryIs', 'innerBoundaryIs', 'coordinates'].includes(e.localName))
+      u.el.insertBefore(created, anchor ?? null)
     }
   }
   return new XMLSerializer().serializeToString(doc)

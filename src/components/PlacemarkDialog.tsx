@@ -5,6 +5,7 @@ import { formatCoordinate, ICON_PRESETS, parseCoordinate, presetHref, presetIdOf
 import { parseGlyphHref } from '../kml/glyph-icon'
 import GlyphIconPicker from './GlyphIconPicker'
 import TintedIcon from './TintedIcon'
+import AltitudeFields, { type AltitudeValue } from './AltitudeFields'
 
 /** ダイアログが編集する値（下書きでは、ストアの値。ピンのドラッグで経緯度が変わる） */
 export interface PlacemarkValue {
@@ -27,18 +28,21 @@ interface Props {
   readOnly?: boolean
   /** 経緯度の入力欄を出すか（Point のとき） */
   hasPosition?: boolean
+  /** 「高度」タブ（高度モード・高度・extrude）。渡したときだけ、タブを出す */
+  altitude?: AltitudeValue
+  onAltitudeChange?: (patch: Partial<AltitudeValue>) => void
 }
 
-type Tab = 'general' | 'style'
+type Tab = 'general' | 'style' | 'altitude'
 
 const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
 
 /**
  * 目印（Point の Placemark）のダイアログ。Google Earth Pro の「プレイスマーク」ダイアログに合わせ、モードレス（地図を操作できる。暗幕なし）。
- * タブ「全般」: 名前・緯度・経度・説明。タブ「スタイル」: アイコン（形・URL・色・不透明度・拡大縮小）とラベル（色・不透明度・拡大縮小）。
+ * タブ「全般」: 名前・緯度・経度・説明。タブ「高度」: 高度モード（5 種）・高度・地面に接続。タブ「スタイル」: アイコン（形・URL・色・不透明度・拡大縮小）とラベル（色・不透明度・拡大縮小）。
  * 「追加 ▸ 目印」の下書きと、既存の Placemark の「プロパティ/情報を取得」で、同じダイアログを使う
  */
-export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel, readOnly = false, hasPosition = true }: Props) {
+export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel, readOnly = false, hasPosition = true, altitude, onAltitudeChange }: Props) {
   const [tab, setTab] = useState<Tab>('general')
   // アイコンの種類: 標準（内蔵の形）／Google互換（Google Earth・マップのサンプルアイコンすべて）。いまのアイコンから初期化する
   const [iconSet, setIconSet] = useState<'standard' | 'google' | 'maki' | 'temaki'>(() => parseGlyphHref(value.style.iconHref)?.set ?? (isGoogleIcon(value.style.iconHref) ? 'google' : 'standard'))
@@ -90,8 +94,15 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
         <button type="button" role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>
           スタイル
         </button>
+        {altitude && (
+          <button type="button" role="tab" aria-selected={tab === 'altitude'} className={tab === 'altitude' ? 'active' : ''} onClick={() => setTab('altitude')}>
+            高度
+          </button>
+        )}
       </div>
-      {tab === 'general' ? (
+      {tab === 'altitude' && altitude ? (
+        <AltitudeFields value={altitude} onChange={(p) => onAltitudeChange?.(p)} shape="point" readOnly={readOnly} />
+      ) : tab === 'general' ? (
         <div className="pm-body">
           <label>
             名前

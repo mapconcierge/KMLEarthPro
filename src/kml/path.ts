@@ -1,3 +1,4 @@
+import { DEFAULT_GEOM_ALTITUDE, type GeomAltitudeSpec } from './altitude-mode'
 import type { Coord, KmlColor, Placemark, Style } from './types'
 
 // パス（LineString の Placemark）の入力・編集に使う、純関数。Google Earth Pro の「パス」に合わせる（既定は、黄色・幅 2、地面に貼る）。
@@ -127,8 +128,17 @@ export function pushHistory(past: PathSnapshot[], snap: PathSnapshot): PathSnaps
   return next.length > HISTORY_LIMIT ? next.slice(next.length - HISTORY_LIMIT) : next
 }
 
-/** 新しいパス（LineString の Placemark）。座標は [経度, 緯度, 高度]、地面に貼る（clampToGround・tessellate） */
-export function newPathPlacemark(name: string, description: string, points: PathPoint[], spec: PathStyleSpec): Placemark {
+/**
+ * パス・ポリゴンの高度の指定（高度モード・extrude・tessellate と、全点に当てる高度）。
+ * altitude が null のときは、全点を上書きしない（各点の元の高度を保つ。点ごとに高度が違う既存の線）
+ */
+export interface PathGeomAltitude extends GeomAltitudeSpec {
+  altitude: number | null
+}
+export const DEFAULT_PATH_ALTITUDE = (): PathGeomAltitude => ({ ...DEFAULT_GEOM_ALTITUDE(), altitude: 0 })
+
+/** 新しいパス（LineString の Placemark）。座標は [経度, 緯度, 高度]。既定は、地面に貼る（clampToGround・tessellate） */
+export function newPathPlacemark(name: string, description: string, points: PathPoint[], spec: PathStyleSpec, alt: PathGeomAltitude = { ...DEFAULT_PATH_ALTITUDE(), altitude: null }): Placemark {
   return {
     kind: 'Placemark',
     name,
@@ -136,11 +146,12 @@ export function newPathPlacemark(name: string, description: string, points: Path
     visibility: true,
     open: false,
     style: lineStyleFromSpec(spec),
-    geometry: { type: 'LineString', coordinates: pointsToCoords(points), altitudeMode: 'clampToGround', extrude: false, tessellate: true },
+    geometry: { type: 'LineString', coordinates: pointsToCoords(points, alt.altitude), altitudeMode: alt.altitudeMode, extrude: alt.extrude, tessellate: alt.tessellate },
   }
 }
 
-export const pointsToCoords = (points: PathPoint[]): Coord[] => points.map((p) => [p.lng, p.lat, p.altitude ?? 0])
+/** 点を座標にする。altitude（数値）を渡すと、全点をその高度にする。null / 省略なら、各点の高度（無ければ 0） */
+export const pointsToCoords = (points: PathPoint[], altitude?: number | null): Coord[] => points.map((p) => [p.lng, p.lat, altitude ?? p.altitude ?? 0])
 
 /** ポリゴンの輪（KML は、最初の点を最後にも置いた閉じた輪）。すでに閉じていればそのまま */
 export function closeRing(coords: Coord[]): Coord[] {
@@ -158,7 +169,7 @@ export function openRing(coords: Coord[]): Coord[] {
 }
 
 /** 新しいポリゴン（Polygon の Placemark）。外周だけ（内側の輪なし）。地面に貼る（clampToGround・tessellate） */
-export function newPolygonPlacemark(name: string, description: string, points: PathPoint[], spec: PathStyleSpec): Placemark {
+export function newPolygonPlacemark(name: string, description: string, points: PathPoint[], spec: PathStyleSpec, alt: PathGeomAltitude = { ...DEFAULT_PATH_ALTITUDE(), altitude: null }): Placemark {
   return {
     kind: 'Placemark',
     name,
@@ -166,6 +177,6 @@ export function newPolygonPlacemark(name: string, description: string, points: P
     visibility: true,
     open: false,
     style: lineStyleFromSpec(spec, 'polygon'),
-    geometry: { type: 'Polygon', outer: closeRing(pointsToCoords(points)), inner: [], altitudeMode: 'clampToGround', extrude: false, tessellate: true },
+    geometry: { type: 'Polygon', outer: closeRing(pointsToCoords(points, alt.altitude)), inner: [], altitudeMode: alt.altitudeMode, extrude: alt.extrude, tessellate: alt.tessellate },
   }
 }

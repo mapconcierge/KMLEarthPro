@@ -847,3 +847,24 @@
   width: auto !important;
   margin: 0 !important;
 }
+
+/* 「高度」タブ: 高度モードのセレクトは幅いっぱい。無効（地表に固定のときの高度・extrude など）は、グレーで区別する */
+.placemark-dialog select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 5px 6px;
+  color: #e8e8f0;
+  background: #14141f;
+  border: 1px solid #3a3a55;
+  border-radius: 4px;
+}
+.placemark-dialog input:disabled,
+.placemark-dialog select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pm-check:has(input:disabled) {
+  color: #777;
+}

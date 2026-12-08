@@ -8,7 +8,7 @@ import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { usePlacemarkDraft, type DraftTarget, type PlacemarkDraft } from '../store/placemarkDraftStore'
 import { usePathDraft, type PathDraft, type PathTarget } from '../store/pathDraftStore'
-import { DEFAULT_PATH_NAME, DEFAULT_POLYGON_NAME, lineStyleFromSpec, minPoints, newPathPlacemark, newPolygonPlacemark, openRing, pathSpecFromStyle, pointsToCoords, type PathPoint, type PathShape } from './path'
+import { DEFAULT_PATH_NAME, DEFAULT_POLYGON_NAME, lineStyleFromSpec, minPoints, newPathPlacemark, newPolygonPlacemark, openRing, pathSpecFromStyle, pointsToCoords, type PathGeomAltitude, type PathPoint, type PathShape } from './path'
 import { parseKml } from './parse'
 import { mapFeature } from './merge'
 import { useClipboard } from '../store/clipboardStore'
@@ -252,11 +252,19 @@ export function commitPlacemarkDraft(draft: PlacemarkDraft): boolean {
       description: draft.description,
       ...(moved ? { position: { lng: draft.lng, lat: draft.lat } } : {}),
       ...(draft.styleTouched ? { style: styleFromSpec(draft.style) } : {}),
+      // 高度の指定（開いたときの値のままなら、変わらない）
+      altitudeMode: draft.altitudeMode,
+      altitude: draft.altitude,
+      extrude: draft.extrude,
     })
     if (ok) usePlacemarkDraft.getState().cancel()
     return ok
   }
-  const pm = newPlacemark(draft.name.trim() || '無題 - 目印', draft.description, draft.lng, draft.lat, draft.style)
+  const pm = newPlacemark(draft.name.trim() || '無題 - 目印', draft.description, draft.lng, draft.lat, draft.style, {
+    altitudeMode: draft.altitudeMode,
+    extrude: draft.extrude,
+    altitude: draft.altitude,
+  })
   let ok = false
   if (t.kind === 'doc') {
     const entry = useKmlStore.getState().entries.find((e) => e.id === t.entryId)
@@ -292,7 +300,17 @@ export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Pr
   usePathDraft.getState().cancel()
   usePlacemarkDraft.getState().startEdit(
     { kind: 'edit', entryId, path, origin: { lng, lat } },
-    { name: f.name ?? '', description: f.description ?? '', lng, lat, height, style: specFromStyle(f.style) ?? DEFAULT_STYLE_SPEC() },
+    {
+      name: f.name ?? '',
+      description: f.description ?? '',
+      lng,
+      lat,
+      height,
+      style: specFromStyle(f.style) ?? DEFAULT_STYLE_SPEC(),
+      altitudeMode: f.geometry.altitudeMode,
+      altitude: f.geometry.coordinates[2] ?? 0,
+      extrude: f.geometry.extrude,
+    },
   )
   return true
 }
@@ -317,13 +335,18 @@ export function commitPathDraft(draft: PathDraft): boolean {
   if (!canCommitPath(draft)) return false
   const t = draft.target
   const name = draft.name.trim() || (draft.shape === 'polygon' ? DEFAULT_POLYGON_NAME : DEFAULT_PATH_NAME)
-  const make = () => (draft.shape === 'polygon' ? newPolygonPlacemark : newPathPlacemark)(name, draft.description, draft.points, draft.style)
+  const make = () => (draft.shape === 'polygon' ? newPolygonPlacemark : newPathPlacemark)(name, draft.description, draft.points, draft.style, draft.geom)
   let ok = false
   if (t.kind === 'edit') {
     ok = applyPlacemarkEdit(t.entryId, t.path, {
       name: draft.name,
       description: draft.description,
       coordinates: pointsToCoords(draft.points),
+      // 高度の指定（開いたときの値のままなら、変わらない。altitude が null なら、各点の元の高度を保つ）
+      altitudeMode: draft.geom.altitudeMode,
+      extrude: draft.geom.extrude,
+      tessellate: draft.geom.tessellate,
+      ...(draft.geom.altitude === null ? {} : { altitude: draft.geom.altitude }),
       ...(draft.styleTouched ? { style: lineStyleFromSpec(draft.style, draft.shape) } : {}),
     })
   } else if (t.kind === 'doc') {
@@ -355,6 +378,14 @@ export async function startPathEdit(entryId: string, path: FeaturePath): Promise
   const heights = access?.groundHeight && coords.length <= 300 ? await Promise.all(coords.map(([lng, lat]) => access.groundHeight!(lng, lat))) : coords.map(() => 0)
   const points: PathPoint[] = coords.map(([lng, lat, altitude], i) => ({ lng, lat, height: heights[i] ?? 0, altitude }))
   usePlacemarkDraft.getState().cancel()
-  usePathDraft.getState().start({ kind: 'edit', entryId, path }, { shape, name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(f.style) ?? undefined })
+  // 高度の指定: 全点が同じ高度ならその値、点ごとに違うなら null（触らなければ、各点の元の高度を保つ）
+  const zs = new Set(coords.map((c) => c[2] ?? 0))
+  const geom: PathGeomAltitude = {
+    altitudeMode: f.geometry.altitudeMode,
+    extrude: f.geometry.extrude,
+    tessellate: f.geometry.tessellate,
+    altitude: zs.size === 1 ? [...zs][0] : null,
+  }
+  usePathDraft.getState().start({ kind: 'edit', entryId, path }, { shape, name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(f.style) ?? undefined, geom })
   return true
 }

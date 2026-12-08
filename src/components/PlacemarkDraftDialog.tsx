@@ -13,6 +13,8 @@ export default function PlacemarkDraftDialog() {
       title={draft.target.kind === 'edit' ? 'プレイスマークの編集' : '新しいプレイスマーク'}
       value={{ name: draft.name, description: draft.description, lng: draft.lng, lat: draft.lat, style: draft.style }}
       onChange={(p) => patch(p)}
+      altitude={{ altitudeMode: draft.altitudeMode, extrude: draft.extrude, tessellate: false, altitude: draft.altitude }}
+      onAltitudeChange={(p) => patch({ ...(p.altitudeMode !== undefined ? { altitudeMode: p.altitudeMode } : {}), ...(p.extrude !== undefined ? { extrude: p.extrude } : {}), ...(p.altitude != null ? { altitude: p.altitude } : {}) })}
       onOk={() => {
         if (!commitPlacemarkDraft(draft)) window.alert(draft.target.kind === 'edit' ? '目印を更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所には目印を追加できません（ネットワークリンクの先は編集できません）')
       }}

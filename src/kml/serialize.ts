@@ -1,3 +1,4 @@
+import { altModeTagName, isSeaFloor } from './altitude-mode'
 import { formatKmlColor } from './color'
 import type { AbstractView, Coord, Feature, Geometry, GroundOverlay, KmlDocument, Link, Region, ScreenOverlay, Style, Vec2 } from './types'
 
@@ -34,12 +35,12 @@ function style(s: Style, ind: string): string {
 function geometry(g: Geometry): string {
   switch (g.type) {
     case 'Point':
-      return `<Point>${tag('extrude', g.extrude ? 1 : undefined)}${tag('altitudeMode', g.altitudeMode)}${tag('coordinates', coords([g.coordinates]))}</Point>`
+      return `<Point>${tag('extrude', g.extrude ? 1 : undefined)}${tag(altModeTagName(g.altitudeMode), g.altitudeMode)}${tag('coordinates', coords([g.coordinates]))}</Point>`
     case 'LineString':
-      return `<LineString>${tag('extrude', g.extrude ? 1 : undefined)}${tag('tessellate', g.tessellate ? 1 : undefined)}${tag('altitudeMode', g.altitudeMode)}${tag('coordinates', coords(g.coordinates))}</LineString>`
+      return `<LineString>${tag('extrude', g.extrude ? 1 : undefined)}${tag('tessellate', g.tessellate ? 1 : undefined)}${tag(altModeTagName(g.altitudeMode), g.altitudeMode)}${tag('coordinates', coords(g.coordinates))}</LineString>`
     case 'Polygon': {
       const ring = (c: Coord[]) => `<LinearRing>${tag('coordinates', coords(c))}</LinearRing>`
-      return `<Polygon>${tag('extrude', g.extrude ? 1 : undefined)}${tag('tessellate', g.tessellate ? 1 : undefined)}${tag('altitudeMode', g.altitudeMode)}<outerBoundaryIs>${ring(g.outer)}</outerBoundaryIs>${g.inner.map((r) => `<innerBoundaryIs>${ring(r)}</innerBoundaryIs>`).join('')}</Polygon>`
+      return `<Polygon>${tag('extrude', g.extrude ? 1 : undefined)}${tag('tessellate', g.tessellate ? 1 : undefined)}${tag(altModeTagName(g.altitudeMode), g.altitudeMode)}<outerBoundaryIs>${ring(g.outer)}</outerBoundaryIs>${g.inner.map((r) => `<innerBoundaryIs>${ring(r)}</innerBoundaryIs>`).join('')}</Polygon>`
     }
     case 'MultiGeometry':
       return `<MultiGeometry>${g.geometries.map(geometry).join('')}</MultiGeometry>`
@@ -48,7 +49,7 @@ function geometry(g: Geometry): string {
 
 function view(v: AbstractView): string {
   const common = `${tag('longitude', v.longitude)}${tag('latitude', v.latitude)}${tag('altitude', v.altitude)}${tag('heading', v.heading)}${tag('tilt', v.tilt)}`
-  const mode = tag('altitudeMode', v.altitudeMode)
+  const mode = tag(altModeTagName(v.altitudeMode), v.altitudeMode)
   return v.kind === 'LookAt'
     ? `<LookAt>${common}${tag('range', v.range)}${mode}</LookAt>`
     : `<Camera>${common}${tag('roll', v.roll)}${mode}</Camera>`
@@ -60,7 +61,7 @@ function region(r: Region | undefined): string {
   const lod = r.lod
     ? `<Lod>${tag('minLodPixels', r.lod.minLodPixels)}${tag('maxLodPixels', r.lod.maxLodPixels)}${tag('minFadeExtent', r.lod.minFadeExtent)}${tag('maxFadeExtent', r.lod.maxFadeExtent)}</Lod>`
     : ''
-  return `<Region><LatLonAltBox>${tag('north', b.north)}${tag('south', b.south)}${tag('east', b.east)}${tag('west', b.west)}${tag('minAltitude', b.minAltitude)}${tag('maxAltitude', b.maxAltitude)}${b.altitudeMode === 'clampToGround' && b.minAltitude === undefined && b.maxAltitude === undefined ? '' : tag('altitudeMode', b.altitudeMode)}</LatLonAltBox>${lod}</Region>`
+  return `<Region><LatLonAltBox>${tag('north', b.north)}${tag('south', b.south)}${tag('east', b.east)}${tag('west', b.west)}${tag('minAltitude', b.minAltitude)}${tag('maxAltitude', b.maxAltitude)}${b.altitudeMode === 'clampToGround' && b.minAltitude === undefined && b.maxAltitude === undefined ? '' : tag(altModeTagName(b.altitudeMode), b.altitudeMode)}</LatLonAltBox>${lod}</Region>`
 }
 
 function link(l: Link | undefined): string {
@@ -95,7 +96,7 @@ function overlayBody(o: GroundOverlay): string {
     tag('drawOrder', o.drawOrder) +
     (o.href !== undefined ? `<Icon>${tag('href', o.href)}</Icon>` : '') +
     tag('altitude', o.altitude) +
-    tag('altitudeMode', o.altitudeMode) +
+    (o.altitudeMode ? tag(altModeTagName(o.altitudeMode), o.altitudeMode) : '') +
     box +
     quad
   )
@@ -122,9 +123,18 @@ function screenOverlayBody(o: ScreenOverlay): string {
   )
 }
 
-/** 文書中に gx:LatLonQuad が 1 つでもあるか（あれば gx の名前空間を宣言する） */
+/** ジオメトリ（MultiGeometry の中も）が、海底系の高度モード（gx:altitudeMode）を使うか */
+const geomUsesGx = (g: Geometry | undefined): boolean =>
+  !g ? false : g.type === 'MultiGeometry' ? g.geometries.some(geomUsesGx) : isSeaFloor(g.altitudeMode)
+
+/** 文書中に gx 拡張（gx:LatLonQuad・gx:altitudeMode）が 1 つでもあるか（あれば gx の名前空間を宣言する） */
 function usesGx(f: Feature): boolean {
-  return f.kind === 'GroundOverlay' ? !!f.quad : f.kind === 'Document' || f.kind === 'Folder' ? f.children.some(usesGx) : false
+  const own =
+    (f.view ? isSeaFloor(f.view.altitudeMode) : false) ||
+    (f.region ? isSeaFloor(f.region.box.altitudeMode) : false) ||
+    (f.kind === 'Placemark' && geomUsesGx(f.geometry)) ||
+    (f.kind === 'GroundOverlay' && (!!f.quad || (!!f.altitudeMode && isSeaFloor(f.altitudeMode))))
+  return own || ((f.kind === 'Document' || f.kind === 'Folder') && f.children.some(usesGx))
 }
 
 function feature(f: Feature, ind: string): string {

@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom'
 import { canCommitPath, commitPathDraft } from '../kml/entry-actions'
 import { formatArea, formatDistance, minPoints, PATH_WIDTH_MAX, PATH_WIDTH_MIN, pathLength, polygonArea } from '../kml/path'
 import { usePathDraft } from '../store/pathDraftStore'
+import AltitudeFields from './AltitudeFields'
 
-type Tab = 'general' | 'style'
+type Tab = 'general' | 'style' | 'altitude'
 
 const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
 /** 文字を入力する欄（Undo / Redo / Delete は、その欄の編集に任せる） */
@@ -96,8 +97,13 @@ export default function PathDialog() {
         <button type="button" role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>
           スタイル
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'altitude'} className={tab === 'altitude' ? 'active' : ''} onClick={() => setTab('altitude')}>
+          高度
+        </button>
       </div>
-      {tab === 'general' ? (
+      {tab === 'altitude' ? (
+        <AltitudeFields value={draft.geom} shape={polygon ? 'polygon' : 'line'} onChange={(p) => st.patch({ geom: { ...draft.geom, ...p } })} />
+      ) : tab === 'general' ? (
         <div className="pm-body">
           <label>
             名前

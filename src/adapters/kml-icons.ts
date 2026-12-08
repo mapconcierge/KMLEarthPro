@@ -39,6 +39,11 @@ interface IconProps {
  */
 export async function prepareIcons(fc: FeatureCollection): Promise<Map<string, IconGroup>> {
   const groups = new Map<string, IconGroup>()
+  // アイコンは点だけのもの。線・面の Placemark も Style の IconStyle（Google Earth の既定の押しピン）を持つが、
+  // それで iconGroup を付けると、面や線が「アイコン付きの点」のレイヤへ振り分けられて描かれなくなる（Issue #14）
+  for (const f of fc.features) {
+    if (f.geometry?.type !== 'Point' && f.geometry?.type !== 'MultiPoint') (f.properties as IconProps).iconHref = ''
+  }
   // IconStyle の color を画像へ乗算する。着色済み画像の URL に差し替える（取れなければ元画像のまま）
   await Promise.all(
     fc.features.map(async (f) => {

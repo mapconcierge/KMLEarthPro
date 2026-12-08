@@ -4,7 +4,7 @@ import { dropText, switchEngine } from './helpers'
 /**
  * Navara: 高度つき・押し出した（extrude + relativeToGround）面の、色と輪郭線（Issue #14）。
  * - 塗りの色は、陰影で暗くならず、地表に貼る面と同じ明るさで出る（赤 ff0000ff）
- * - 半透明でも、塗りの色が（薄くても）赤みを持つ
+ * - 半透明の実効の不透明度が、設定（0.5）に近い（Navara は設定より薄く出るので補正している。navara-opacity.ts）
  * - 輪郭線のみ（fill=0）でも、輪郭線（青）が描かれる。outline=0 なら描かれない
  */
 const P = (ox: number, fill: string, poly: string, alt = 'relativeToGround', ext = 1) =>
@@ -58,8 +58,10 @@ test('Navara: 押し出した高度つきの面の色・輪郭線', async ({ pag
   // A: 不透明の赤。陰影で暗くならない（R が十分高い）
   expect(A!.center[0]).toBeGreaterThan(190)
   expect(A!.center[1]).toBeLessThan(140)
-  // C: 半透明でも、背景より赤みがある（R - B が正）
-  expect(C!.center[0] - C!.center[2]).toBeGreaterThan(15)
+  // C: 半透明（0.5）の実効の不透明度が、設定に近い。背景の緑成分 ≒196、不透明の赤 ≒99 → 0.5 なら ≒ 148（補正前は ≒ 172）
+  expect(C!.center[0] - C!.center[2]).toBeGreaterThan(25)
+  expect(C!.center[1]).toBeGreaterThan(120)
+  expect(C!.center[1]).toBeLessThan(160)
   // B: 輪郭線（青）が描かれる。D（輪郭線なし）は描かれない
   expect(A!.blue).toBeLessThan(5)
   expect(B!.blue).toBeGreaterThan(30)

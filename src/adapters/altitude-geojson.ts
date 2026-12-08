@@ -3,7 +3,7 @@ import type { Coord, Geometry } from '../kml/types'
 import type { ResolvedExtra } from '../kml/altitude'
 
 /** 壁（LineString の extrude）や点の落とし線を、細い角柱で近似するときの幅（m） */
-const WALL_WIDTH_M = 2
+export const WALL_WIDTH_M = 2
 /** 線の高さを区間ごとの水平な線で近似するときの、高さの刻み（m）と、1 区間あたりの分割数の上限 */
 const LINE_HEIGHT_STEP_M = 5
 const MAX_PIECES_PER_SEGMENT = 50
@@ -18,7 +18,7 @@ export const isResolved = (g: Geometry): g is Resolved & Exclude<Geometry, { typ
 const pos = (c: Coord): Position => [c[0], c[1], c[2]]
 
 /** 点 (lng,lat) を中心とする、一辺 size m の正方形の外周 */
-function square(lng: number, lat: number, size: number): Position[] {
+export function square(lng: number, lat: number, size: number): Position[] {
   const dLat = size / 2 / M_PER_DEG_LAT
   const dLng = size / 2 / (M_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180))
   return [

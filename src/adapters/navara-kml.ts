@@ -4,6 +4,7 @@ import type { DefaultDescriptions } from '@navaramap/three-default-plugin'
 import type { FeatureCollection } from 'geojson'
 import { kmlToGeoJson } from './maplibre-kml'
 import { polygonOutlines } from './polygon-outlines'
+import { compensatePolygonOpacity } from './navara-opacity'
 import { addGroundOverlaysToNavara, removeNavaraOverlays, type NavaraOverlay } from './navara-overlay'
 import { prepareIcons } from './kml-icons'
 import { KML_ICON_BASE_PX } from '../kml/style'
@@ -173,7 +174,7 @@ export async function addKmlToNavara(
         case 'polygon': {
           // 塗り。fill=0 のときは fillOpacity=0 で、塗りだけが消える。輪郭線は、面のマテリアルでは、フィーチャごとの色・幅を当てられない
           // （FeatureEvaluator が、面の輪郭線の色・幅・表示を受けない）ので、輪郭線は別の線のフィーチャ（polygonOutlines）として描く
-          const base = { color: new Color().setStyle(str(props.fillColor, '#ffffff')), opacity: numv(props.fillOpacity, 1), show: inRegion,
+          const base = { color: new Color().setStyle(str(props.fillColor, '#ffffff')), opacity: compensatePolygonOpacity(numv(props.fillOpacity, 1)), show: inRegion,
             // 浮かせた面・角柱は、Lambert の陰影で暗くなる（地表に貼る面は陰影なし）。発光を塗り色に合わせて、色を保つ
             emissive: new Color().setStyle(str(props.fillColor, '#ffffff')),
             emissiveIntensity: 1,

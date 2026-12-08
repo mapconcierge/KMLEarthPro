@@ -43,11 +43,13 @@ describe('polygonOutlines（Navara: 面の輪郭線を、線のフィーチャ�
       ],
     }
     const out = polygonOutlines(fc)
-    expect(out).toHaveLength(2)
-    const [flat, prism] = out.map((f) => f.properties as Record<string, unknown>)
+    // 高度つきの面: 線 1 本。押し出した面: 上面・底面の線 2 本 + 頂点（3 つ）の縦線の細い角柱 3 つ
+    expect(out).toHaveLength(1 + 2 + 3)
+    expect(out.filter((f) => (f.properties as { thin?: boolean }).thin)).toHaveLength(3)
+    const [flat, prism, base] = out.filter((f) => f.geometry.type === 'LineString').map((f) => f.properties as Record<string, unknown>)
+    expect(base).toMatchObject({ elevated: true, lineHeight: 10 })
     expect(flat).toMatchObject({ elevated: true, lineHeight: 100, outlineOf: true })
     expect(prism).toMatchObject({ elevated: true, lineHeight: 2000, outlineOf: true })
     expect(prism.prism).toBeUndefined()
-    expect(out.every((f) => f.geometry.type === 'LineString')).toBe(true)
   })
 })

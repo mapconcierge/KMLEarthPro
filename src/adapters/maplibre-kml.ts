@@ -211,7 +211,8 @@ export async function addKmlToMap(
     id: n.line,
     type: 'line',
     source: n.src,
-    filter: ['any', ['==', ['geometry-type'], 'LineString'], ['==', ['geometry-type'], 'Polygon']],
+    // 面の輪郭線は、PolyStyle の outline が 0 のときは描かない
+    filter: ['any', ['==', ['geometry-type'], 'LineString'], ['all', ['==', ['geometry-type'], 'Polygon'], ['!=', ['get', 'outline'], false]]],
     paint: {
       'line-color': ['get', 'lineColor'],
       'line-opacity': ['get', 'lineOpacity'],

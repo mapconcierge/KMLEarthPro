@@ -1,0 +1,42 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest'
+import type { FeatureCollection } from 'geojson'
+import { polygonOutlines } from '../src/adapters/polygon-outlines'
+import { kmlToGeoJson } from '../src/adapters/maplibre-kml'
+import { parseKml } from '../src/kml/parse'
+
+const KML = (poly: string, extra = '') => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>d</name>
+<Placemark><name>area</name><Style><LineStyle><color>ff0000ff</color><width>6</width></LineStyle><PolyStyle><color>ffe5881e</color>${poly}</PolyStyle></Style>
+<Polygon><outerBoundaryIs><LinearRing><coordinates>0,0,0 1,0,0 1,1,0 0,1,0 0,0,0</coordinates></LinearRing></outerBoundaryIs>${extra}</Polygon></Placemark></Document></kml>`
+
+describe('polygonOutlines（Navara: 面の輪郭線を、線のフィーチャとして描く）', () => {
+  const fcOf = (poly: string, extra = '') => kmlToGeoJson(parseKml(KML(poly, extra)), undefined, { altitude: true })
+  it('PolyStyle の outline が有効なら、外周の線（LineStyle の色・幅）が 1 本。kmlPath は面と同じ。名前は空（ラベルを重ねない）', () => {
+    const fc = fcOf('<fill>1</fill><outline>1</outline>')
+    const out = polygonOutlines(fc)
+    expect(out).toHaveLength(1)
+    expect(out[0].geometry).toMatchObject({ type: 'LineString' })
+    expect((out[0].geometry as { coordinates: number[][] }).coordinates).toHaveLength(5)
+    expect(out[0].properties).toMatchObject({ kmlPath: '0', lineColor: '#ff0000', lineWidth: 6, name: '', outlineOf: true })
+    expect((fc.features[0].properties as { kmlPath: string }).kmlPath).toBe('0')
+  })
+  it('outline=0 なら線を作らない。fill=0 でも、輪郭線は作る（塗りだけが消える）', () => {
+    expect(polygonOutlines(fcOf('<fill>1</fill><outline>0</outline>'))).toHaveLength(0)
+    const fc = fcOf('<fill>0</fill><outline>1</outline>')
+    expect(polygonOutlines(fc)).toHaveLength(1)
+    expect((fc.features[0].properties as { fillOpacity: number }).fillOpacity).toBe(0)
+  })
+  it('内側の輪も、それぞれ 1 本。面でないフィーチャ・高度つきの面は対象外', () => {
+    const inner = '<innerBoundaryIs><LinearRing><coordinates>0.2,0.2,0 0.4,0.2,0 0.4,0.4,0 0.2,0.2,0</coordinates></LinearRing></innerBoundaryIs>'
+    expect(polygonOutlines(fcOf('<outline>1</outline>', inner))).toHaveLength(2)
+    const mixed: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [0, 0] } },
+        { type: 'Feature', properties: { elevated: true }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } },
+        { type: 'Feature', properties: { prism: true }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } },
+      ],
+    }
+    expect(polygonOutlines(mixed)).toHaveLength(0)
+  })
+})

@@ -3,6 +3,7 @@ import { Color, fetchFontFamilyFromCss, type FeatureEvaluator, type Source } fro
 import type { DefaultDescriptions } from '@navaramap/three-default-plugin'
 import type { FeatureCollection } from 'geojson'
 import { kmlToGeoJson } from './maplibre-kml'
+import { polygonOutlines } from './polygon-outlines'
 import { addGroundOverlaysToNavara, removeNavaraOverlays, type NavaraOverlay } from './navara-overlay'
 import { prepareIcons } from './kml-icons'
 import { KML_ICON_BASE_PX } from '../kml/style'
@@ -77,6 +78,7 @@ export async function addKmlToNavara(
   // GroundOverlay（地図画像）は、描画順が追加順なので、ベクターより先に足す（点・線・面の下に敷く）
   const overlays = await addGroundOverlaysToNavara(view, doc, resources, baseUrl)
   const fc = kmlToGeoJson(doc, resources, { altitude: true, baseUrl })
+  fc.features.push(...polygonOutlines(fc))
   const groups = await prepareIcons(fc)
 
   // Navara の billboard / text の center（アンカー）はレイヤ単位で、フィーチャごとには変えられない。
@@ -169,6 +171,8 @@ export async function addKmlToNavara(
       const inRegion = !keys || keys.has(str(props.kmlPath, ''))
       switch (meshGeomType) {
         case 'polygon': {
+          // 塗り。fill=0 のときは fillOpacity=0 で、塗りだけが消える。輪郭線は、面のマテリアルでは、フィーチャごとの色・幅を当てられない
+          // （FeatureEvaluator が、面の輪郭線の色・幅・表示を受けない）ので、輪郭線は別の線のフィーチャ（polygonOutlines）として描く
           const base = { color: new Color().setStyle(str(props.fillColor, '#ffffff')), opacity: numv(props.fillOpacity, 1), show: inRegion }
           // 角柱（extrude）は、底面と上面の楕円体高を当てる
           return props.prism === true ? { ...base, height: numv(props.baseHeight, 0), extrudedHeight: numv(props.topHeight, 0) } : base

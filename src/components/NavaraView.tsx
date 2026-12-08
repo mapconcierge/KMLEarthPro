@@ -15,6 +15,7 @@ import { useEngineStore } from '../store/engineStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
 import { unprojectByNewton } from '../kml/unproject'
+import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import './NavaraView.css'
@@ -376,6 +377,7 @@ export default function NavaraView({ visible }: Props) {
       viewTimer = setTimeout(onMoved, 1000) // 初回の表示範囲
       // 地図クリックで Placemark を選ぶ。プロパティの kmlPath と、レイヤ → 文書の対応で特定する
       view.on('featureClick', (info) => {
+        if (isGeometryEditing()) return // パスの編集中は、クリックは点の追加に使う（選択しない）
         const path = parseFeaturePath(info?.properties?.kmlPath)
         const id = Object.keys(rendered).find((k) => rendered[k].parts.some((p) => p.layerId === info?.layerId))
         useKmlStore.getState().select(path && id ? { id, path } : null)

@@ -65,3 +65,57 @@
   text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000;
   pointer-events: none;
 }
+
+/* パスの編集の層（線・点・中点。点・中点のハンドルだけが入力を受ける） */
+.map-area.path-editing canvas {
+  cursor: crosshair !important;
+}
+.path-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.path-vertex,
+.path-mid {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.path-vertex {
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border: 2px solid #1d3b6f;
+  cursor: grab;
+  z-index: 2;
+}
+.path-vertex.first {
+  background: #4caf50;
+}
+.path-vertex.last {
+  background: #ff9800;
+}
+.path-vertex.selected {
+  background: #29b6f6;
+  box-shadow: 0 0 0 3px rgba(41, 182, 246, 0.45);
+}
+.path-vertex:active {
+  cursor: grabbing;
+}
+.path-mid {
+  width: 10px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1.5px solid rgba(29, 59, 111, 0.8);
+  cursor: copy;
+  z-index: 1;
+}
+.path-mid:hover {
+  background: #fff;
+}

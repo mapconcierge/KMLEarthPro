@@ -781,3 +781,58 @@
   display: block;
   object-fit: contain;
 }
+
+/* パスのダイアログ */
+.path-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.path-toolbar button {
+  padding: 3px 8px;
+  background: #14141f;
+  color: #d0d0d0;
+  border: 1px solid #3a3a55;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.path-toolbar button:hover:not(:disabled) {
+  background: #23233a;
+}
+.path-toolbar button:disabled {
+  color: #666;
+  cursor: default;
+}
+.path-hint {
+  margin: 0 0 8px;
+  color: #8a8fa0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+.path-measure {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+  color: #b8b8c8;
+}
+.path-measure b {
+  color: #fff;
+  font-weight: 600;
+}
+.path-preview {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin-bottom: 8px;
+  background: #14141f;
+  border-radius: 4px;
+}
+.path-need {
+  margin-right: auto;
+  align-self: center;
+  color: #f0b45a;
+  font-size: 0.74rem;
+}

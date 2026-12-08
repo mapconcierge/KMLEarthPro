@@ -7,6 +7,8 @@ import { DEFAULT_STYLE_SPEC, newPlacemark, specFromStyle, styleFromSpec } from '
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { usePlacemarkDraft, type DraftTarget, type PlacemarkDraft } from '../store/placemarkDraftStore'
+import { usePathDraft, type PathDraft, type PathTarget } from '../store/pathDraftStore'
+import { lineStyleFromSpec, newPathPlacemark, pathSpecFromStyle, pointsToCoords, type PathPoint } from './path'
 import { parseKml } from './parse'
 import { mapFeature } from './merge'
 import { useClipboard } from '../store/clipboardStore'
@@ -232,6 +234,7 @@ export async function startPlacemarkDraft(target: DraftTarget): Promise<void> {
     const pose = access?.get()
     at = { lng: pose?.lng ?? 139.7671, lat: pose?.lat ?? 35.6812, height: 0 }
   }
+  usePathDraft.getState().cancel() // パスの編集とは、同時にしない
   usePlacemarkDraft.getState().start(target, at)
 }
 
@@ -286,9 +289,69 @@ export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Pr
   const [lng, lat] = f.geometry.coordinates
   const access = useCameraStore.getState().access[useEngineStore.getState().engine]
   const height = (await access?.groundHeight?.(lng, lat)) ?? 0
+  usePathDraft.getState().cancel()
   usePlacemarkDraft.getState().startEdit(
     { kind: 'edit', entryId, path, origin: { lng, lat } },
     { name: f.name ?? '', description: f.description ?? '', lng, lat, height, style: specFromStyle(f.style) ?? DEFAULT_STYLE_SPEC() },
   )
+  return true
+}
+
+/**
+ * 「追加 ▸ パス」: パスの下書きを始める（点は無い。Google Earth Pro 同様、地図をクリックして点を置く）。目印の下書きは破棄する
+ */
+export function startPathDraft(target: PathTarget): void {
+  usePlacemarkDraft.getState().cancel()
+  usePathDraft.getState().start(target)
+}
+
+/** パスの下書きの OK の条件: 点が 2 つ以上（線になる） */
+export const canCommitPath = (draft: Pick<PathDraft, 'points'>): boolean => draft.points.length >= 2
+
+/**
+ * パスの下書きを確定する（OK）。KML レイヤー／フォルダの末尾に、LineString の Placemark を入れる。パネルのフォルダなら、新しい KML レイヤーとして置く。
+ * 既存の LineString の編集は、その Placemark の座標・名前・説明・（触ったときだけ）スタイルを書き換える。
+ * 点が 2 つ未満・先が編集できない（NetworkLink の先）ときは false（下書きは残る）
+ */
+export function commitPathDraft(draft: PathDraft): boolean {
+  if (!canCommitPath(draft)) return false
+  const t = draft.target
+  const name = draft.name.trim() || '無題 - パス'
+  let ok = false
+  if (t.kind === 'edit') {
+    ok = applyPlacemarkEdit(t.entryId, t.path, {
+      name: draft.name,
+      description: draft.description,
+      coordinates: pointsToCoords(draft.points),
+      ...(draft.styleTouched ? { style: lineStyleFromSpec(draft.style) } : {}),
+    })
+  } else if (t.kind === 'doc') {
+    const entry = useKmlStore.getState().entries.find((e) => e.id === t.entryId)
+    const pm = newPathPlacemark(name, draft.description, draft.points, draft.style)
+    const next = entry?.doc && !entry.parent ? insertFeatureAt(entry.doc, t.folderPath, null, pm) : null
+    ok = !!entry && !!next && !!editEntryDoc(entry, next)
+  } else {
+    createLayerFromMoved({ feature: newPathPlacemark(name, draft.description, draft.points, draft.style), styles: {}, styleMaps: {}, files: {}, resources: {} }, t.folderId)
+    ok = true
+  }
+  if (ok) usePathDraft.getState().cancel()
+  return ok
+}
+
+/**
+ * 既存の LineString の Placemark のプロパティを開く（パスの編集）。同じダイアログ・同じ層で、点の追加・移動・挿入・削除ができる
+ * （元の線は、OK するまで元の位置に描かれたまま）。NetworkLink の先・LineString でないものは false
+ */
+export async function startPathEdit(entryId: string, path: FeaturePath): Promise<boolean> {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  const f = entry?.doc && !entry.parent ? featureAtPath(entry.doc, path) : undefined
+  if (!f || f.kind !== 'Placemark' || f.geometry?.type !== 'LineString') return false
+  const access = useCameraStore.getState().access[useEngineStore.getState().engine]
+  const coords = f.geometry.coordinates
+  // 画面位置（project）に使う、各点の地表の高さ。点が多いときは、先頭の点の高さで代用する（取得の負荷を抑える）
+  const heights = access?.groundHeight && coords.length <= 300 ? await Promise.all(coords.map(([lng, lat]) => access.groundHeight!(lng, lat))) : coords.map(() => 0)
+  const points: PathPoint[] = coords.map(([lng, lat, altitude], i) => ({ lng, lat, height: heights[i] ?? 0, altitude }))
+  usePlacemarkDraft.getState().cancel()
+  usePathDraft.getState().start({ kind: 'edit', entryId, path }, { name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(f.style) ?? undefined })
   return true
 }

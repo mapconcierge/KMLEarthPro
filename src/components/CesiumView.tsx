@@ -12,6 +12,7 @@ import { ingestDrop } from '../kml/ingest'
 import { normalizeHeading, useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
+import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
@@ -667,6 +668,11 @@ export default function CesiumView({ visible }: Props) {
       // KML の説明は共通の Balloon で出すので、Cesium 標準の情報パネルは KML のエンティティでは出さない
       // （PLATEAU など 3D Tiles のフィーチャは従来どおり標準パネル）
       viewer.selectedEntityChanged.addEventListener((entity) => {
+        // パスの編集中は、クリックは点の追加に使う。Cesium 標準の情報パネル（3D Tiles の建物など）も出さない
+        if (entity && isGeometryEditing()) {
+          viewer.selectedEntity = undefined
+          return
+        }
         if (entity && ([...sourcesRef.current.values()].some((d) => d.entities.contains(entity)) || highlightDs?.entities.contains(entity))) {
           viewer.selectedEntity = undefined
         }
@@ -700,6 +706,7 @@ export default function CesiumView({ visible }: Props) {
       })
       const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
       handler.setInputAction((ev: { position: import('cesium').Cartesian2 }) => {
+        if (isGeometryEditing()) return // パスの編集中は、クリックは点の追加に使う（選択しない）
         const entity = (viewer.scene.pick(ev.position) as { id?: import('cesium').Entity } | undefined)?.id
         const select = useKmlStore.getState().select
         if (entity && highlightDs?.entities.contains(entity)) return // 強調表示そのものは選択対象にしない

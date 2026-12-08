@@ -1,0 +1,160 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { canCommitPath, commitPathDraft } from '../kml/entry-actions'
+import { formatDistance, PATH_WIDTH_MAX, PATH_WIDTH_MIN, pathLength } from '../kml/path'
+import { usePathDraft } from '../store/pathDraftStore'
+
+type Tab = 'general' | 'style'
+
+const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
+/** 文字を入力する欄（Undo / Redo / Delete は、その欄の編集に任せる） */
+const isTextField = (t: EventTarget | null) => t instanceof HTMLInputElement ? !['color', 'range', 'checkbox', 'radio'].includes(t.type) : t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement
+
+/**
+ * パスの編集ダイアログ（Google Earth Pro の「新しいパス」）。モードレス（地図を操作できる。暗幕なし）。
+ * 上部に、編集のツールバー（元に戻す・やり直す・選択した点を削除・全消去）。タブ「全般」: 名前・距離（点を結んだ長さ）・説明、
+ * タブ「スタイル」: 線の色・不透明度・幅。OK は、点が 2 つ以上のときだけ。ショートカット: Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z（Ctrl+Y）、Delete、Esc
+ */
+export default function PathDialog() {
+  const draft = usePathDraft((s) => s.draft)
+  const [tab, setTab] = useState<Tab>('general')
+  const nameRef = useRef<HTMLInputElement>(null)
+  const active = !!draft
+
+  useEffect(() => {
+    if (!active) return
+    setTab('general')
+    nameRef.current?.focus()
+    nameRef.current?.select()
+  }, [active])
+
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      const st = usePathDraft.getState()
+      const mod = e.metaKey || e.ctrlKey
+      if (e.key === 'Escape') return st.cancel()
+      if (isTextField(e.target)) return // 文字入力の中では、その欄の元に戻す・削除に任せる
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        return e.shiftKey ? st.redo() : st.undo()
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault()
+        return st.redo()
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && st.draft?.selected !== null && st.draft?.selected !== undefined) {
+        e.preventDefault()
+        st.deletePoint(st.draft.selected)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active])
+
+  if (!draft) return null
+  const st = usePathDraft.getState()
+  const editing = draft.target.kind === 'edit'
+  const canOk = canCommitPath(draft)
+  const s = draft.style
+  const setStyle = (p: Partial<typeof s>) => st.patch({ style: { ...s, ...p } })
+  const length = pathLength(draft.points)
+
+  return createPortal(
+    <form
+      className="placemark-dialog path-dialog"
+      role="dialog"
+      aria-label="プロパティ"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (canOk && !commitPathDraft(draft)) window.alert(editing ? 'パスを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはパスを追加できません（ネットワークリンクの先は編集できません）')
+      }}
+    >
+      <h3>{editing ? 'パスの編集' : '新しいパス'}</h3>
+      <div className="path-toolbar" role="toolbar" aria-label="パスの編集">
+        <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title="元に戻す（Ctrl/Cmd+Z）" aria-label="元に戻す">
+          ↶ 元に戻す
+        </button>
+        <button type="button" onClick={() => st.redo()} disabled={draft.future.length === 0} title="やり直す（Ctrl/Cmd+Shift+Z）" aria-label="やり直す">
+          ↷ やり直す
+        </button>
+        <button type="button" onClick={() => draft.selected !== null && st.deletePoint(draft.selected)} disabled={draft.selected === null} title="選択した点を削除（Delete）" aria-label="選択した点を削除">
+          点を削除
+        </button>
+        <button type="button" onClick={() => st.clear()} disabled={draft.points.length === 0} title="すべての点を消す" aria-label="全消去">
+          全消去
+        </button>
+      </div>
+      <p className="path-hint">地図をクリックして点を追加／点をドラッグして移動（右クリックで削除）／線の中点をドラッグして点を挿入</p>
+      <div className="pm-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'general'} className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
+          全般
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>
+          スタイル
+        </button>
+      </div>
+      {tab === 'general' ? (
+        <div className="pm-body">
+          <label>
+            名前
+            <input ref={nameRef} value={draft.name} onChange={(e) => st.patch({ name: e.target.value })} />
+          </label>
+          <div className="path-measure" data-testid="path-measure">
+            <span>点の数 <b data-testid="path-count">{draft.points.length}</b></span>
+            <span>距離 <b data-testid="path-length">{formatDistance(length)}</b></span>
+          </div>
+          <label>
+            説明
+            <textarea value={draft.description} onChange={(e) => st.patch({ description: e.target.value })} rows={4} />
+          </label>
+        </div>
+      ) : (
+        <div className="pm-body">
+          <fieldset>
+            <legend>線</legend>
+            <svg className="path-preview" viewBox="0 0 200 24" aria-hidden="true">
+              <line x1="10" y1="12" x2="190" y2="12" stroke="#000" strokeOpacity={0.45} strokeWidth={s.width + 2} strokeLinecap="round" />
+              <line x1="10" y1="12" x2="190" y2="12" stroke={s.color} strokeOpacity={s.opacity} strokeWidth={s.width} strokeLinecap="round" />
+            </svg>
+            <div className="pm-row">
+              <label>
+                色
+                <input type="color" aria-label="線の色" value={hexOk(s.color) ? s.color : '#ffff00'} onChange={(e) => setStyle({ color: e.target.value })} />
+              </label>
+              <label>
+                不透明度
+                <input type="range" aria-label="線の不透明度" min={0} max={1} step={0.05} value={s.opacity} onChange={(e) => setStyle({ opacity: Number(e.target.value) })} />
+              </label>
+              <label>
+                幅
+                <input
+                  type="number"
+                  aria-label="線の幅"
+                  min={PATH_WIDTH_MIN}
+                  max={PATH_WIDTH_MAX}
+                  step={1}
+                  value={s.width}
+                  onChange={(e) => {
+                    const n = Number(e.target.value)
+                    if (n >= PATH_WIDTH_MIN && n <= PATH_WIDTH_MAX) setStyle({ width: n })
+                  }}
+                />
+              </label>
+            </div>
+          </fieldset>
+        </div>
+      )}
+      <div className="pm-buttons">
+        {!canOk && <span className="path-need">OK には、点が 2 つ以上必要です</span>}
+        <button type="button" onClick={() => st.cancel()}>
+          キャンセル
+        </button>
+        <button type="submit" className="primary" disabled={!canOk}>
+          OK
+        </button>
+      </div>
+    </form>,
+    document.body,
+  )
+}

@@ -4,6 +4,8 @@ import NavaraView from './components/NavaraView'
 import CesiumView from './components/CesiumView'
 import Balloon from './components/Balloon'
 import ScreenOverlays from './components/ScreenOverlays'
+import PathDialog from './components/PathDialog'
+import PathDraftLayer from './components/PathDraftLayer'
 import PlacemarkDraftDialog from './components/PlacemarkDraftDialog'
 import PlacemarkDraftLayer from './components/PlacemarkDraftLayer'
 import Sidebar from './components/Sidebar'
@@ -34,10 +36,12 @@ export default function App() {
         <CesiumView visible={engine === '3d-cesium'} />
         <ScreenOverlays />
         <PlacemarkDraftLayer />
+        <PathDraftLayer />
         <Balloon />
       </main>
       <Statusbar />
       <PlacemarkDraftDialog />
+      <PathDialog />
     </div>
   )
 }

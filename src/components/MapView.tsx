@@ -20,6 +20,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useLayerStore } from '../store/layerStore'
+import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import './MapView.css'
@@ -343,6 +344,7 @@ export default function MapView() {
       return layers.length ? map.queryRenderedFeatures([point.x, point.y], { layers }) : []
     }
     map.on('click', (e) => {
+      if (isGeometryEditing()) return // パスの編集中は、クリックは点の追加に使う（選択しない）
       for (const f of kmlFeaturesAt(e.point)) {
         const path = parseFeaturePath(f.properties?.kmlPath)
         const id = typeof f.source === 'string' ? f.source.replace(/^kml-/, '') : ''

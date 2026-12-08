@@ -1,6 +1,6 @@
 import { normalizeArchivePath } from './networkLink'
 import { featureAtPath, type FeaturePath } from './target'
-import { childrenOf, type Feature, type Folder, type KmlDocument, type Style } from './types'
+import { childrenOf, type Coord, type Feature, type Folder, type KmlDocument, type Style } from './types'
 
 // 文書モデル（KmlDocument）の編集と一部の取り出し。どれも元の文書は変えず、経路上のフィーチャだけ作り直した新しい文書を返す（純関数）。
 
@@ -68,6 +68,8 @@ export interface PlacemarkPatch {
   position?: { lng: number; lat: number }
   /** インライン Style。undefined なら変えない、null なら取り除く */
   style?: Style | null
+  /** LineString の座標を置き換える（パスの編集）。LineString でなければ無視 */
+  coordinates?: Coord[]
 }
 
 /** path の Placemark を編集する（空の名前は変えない・空の説明は取り除く）。Placemark でなければ null */
@@ -78,6 +80,7 @@ export function updatePlacemarkAt(doc: KmlDocument, path: FeaturePath, patch: Pl
   if (patch.position && geometry?.type === 'Point') {
     geometry = { ...geometry, coordinates: [patch.position.lng, patch.position.lat, geometry.coordinates[2] ?? 0] }
   }
+  if (patch.coordinates && geometry?.type === 'LineString') geometry = { ...geometry, coordinates: patch.coordinates }
   const next: Feature = {
     ...f,
     name: patch.name.trim() || f.name,

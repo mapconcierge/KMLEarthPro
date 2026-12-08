@@ -836,3 +836,14 @@
   color: #f0b45a;
   font-size: 0.74rem;
 }
+
+.pm-check {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.pm-check input {
+  width: auto !important;
+  margin: 0 !important;
+}

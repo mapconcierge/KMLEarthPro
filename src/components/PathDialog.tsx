@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canCommitPath, commitPathDraft } from '../kml/entry-actions'
-import { formatDistance, PATH_WIDTH_MAX, PATH_WIDTH_MIN, pathLength } from '../kml/path'
+import { formatArea, formatDistance, minPoints, PATH_WIDTH_MAX, PATH_WIDTH_MIN, pathLength, polygonArea } from '../kml/path'
 import { usePathDraft } from '../store/pathDraftStore'
 
 type Tab = 'general' | 'style'
@@ -58,7 +58,10 @@ export default function PathDialog() {
   const canOk = canCommitPath(draft)
   const s = draft.style
   const setStyle = (p: Partial<typeof s>) => st.patch({ style: { ...s, ...p } })
-  const length = pathLength(draft.points)
+  const polygon = draft.shape === 'polygon'
+  const need = minPoints(draft.shape)
+  const length = pathLength(draft.points, polygon)
+  const noun = polygon ? 'ポリゴン' : 'パス'
 
   return createPortal(
     <form
@@ -67,10 +70,10 @@ export default function PathDialog() {
       aria-label="プロパティ"
       onSubmit={(e) => {
         e.preventDefault()
-        if (canOk && !commitPathDraft(draft)) window.alert(editing ? 'パスを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはパスを追加できません（ネットワークリンクの先は編集できません）')
+        if (canOk && !commitPathDraft(draft)) window.alert(editing ? `${noun}を更新できませんでした（レイヤーが削除された可能性があります）` : `この場所には${noun}を追加できません（ネットワークリンクの先は編集できません）`)
       }}
     >
-      <h3>{editing ? 'パスの編集' : '新しいパス'}</h3>
+      <h3>{editing ? `${noun}の編集` : `新しい${noun}`}</h3>
       <div className="path-toolbar" role="toolbar" aria-label="パスの編集">
         <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title="元に戻す（Ctrl/Cmd+Z）" aria-label="元に戻す">
           ↶ 元に戻す
@@ -85,7 +88,7 @@ export default function PathDialog() {
           全消去
         </button>
       </div>
-      <p className="path-hint">地図をクリックして点を追加／点をドラッグして移動（右クリックで削除）／線の中点をドラッグして点を挿入</p>
+      <p className="path-hint">地図をクリックして点を追加／点をドラッグして移動（右クリックで削除）／{polygon ? '辺' : '線'}の中点をドラッグして点を挿入{polygon ? '（最後の点と最初の点は、自動でつながります）' : ''}</p>
       <div className="pm-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'general'} className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
           全般
@@ -102,7 +105,8 @@ export default function PathDialog() {
           </label>
           <div className="path-measure" data-testid="path-measure">
             <span>点の数 <b data-testid="path-count">{draft.points.length}</b></span>
-            <span>距離 <b data-testid="path-length">{formatDistance(length)}</b></span>
+            <span>{polygon ? '周囲' : '距離'} <b data-testid="path-length">{formatDistance(length)}</b></span>
+            {polygon && <span>面積 <b data-testid="path-area">{formatArea(polygonArea(draft.points))}</b></span>}
           </div>
           <label>
             説明
@@ -111,20 +115,44 @@ export default function PathDialog() {
         </div>
       ) : (
         <div className="pm-body">
+          {polygon && (
+            <fieldset>
+              <legend>塗りつぶし</legend>
+              <label className="pm-check">
+                <input type="checkbox" aria-label="塗りつぶす" checked={s.fill} onChange={(e) => setStyle({ fill: e.target.checked })} /> 塗りつぶす
+              </label>
+              <div className="pm-row">
+                <label>
+                  色
+                  <input type="color" aria-label="塗りの色" value={hexOk(s.fillColor) ? s.fillColor : '#ffff00'} disabled={!s.fill} onChange={(e) => setStyle({ fillColor: e.target.value })} />
+                </label>
+                <label>
+                  不透明度
+                  <input type="range" aria-label="塗りの不透明度" min={0} max={1} step={0.05} value={s.fillOpacity} disabled={!s.fill} onChange={(e) => setStyle({ fillOpacity: Number(e.target.value) })} />
+                </label>
+              </div>
+            </fieldset>
+          )}
           <fieldset>
-            <legend>線</legend>
+            <legend>{polygon ? '輪郭線' : '線'}</legend>
+            {polygon && (
+              <label className="pm-check">
+                <input type="checkbox" aria-label="輪郭線を描く" checked={s.outline} onChange={(e) => setStyle({ outline: e.target.checked })} /> 輪郭線を描く
+              </label>
+            )}
             <svg className="path-preview" viewBox="0 0 200 24" aria-hidden="true">
-              <line x1="10" y1="12" x2="190" y2="12" stroke="#000" strokeOpacity={0.45} strokeWidth={s.width + 2} strokeLinecap="round" />
-              <line x1="10" y1="12" x2="190" y2="12" stroke={s.color} strokeOpacity={s.opacity} strokeWidth={s.width} strokeLinecap="round" />
+              {polygon && s.fill && <rect x="10" y="3" width="180" height="18" fill={s.fillColor} fillOpacity={s.fillOpacity} />}
+              {(!polygon || s.outline) && <line x1="10" y1="12" x2="190" y2="12" stroke="#000" strokeOpacity={0.45} strokeWidth={s.width + 2} strokeLinecap="round" />}
+              {(!polygon || s.outline) && <line x1="10" y1="12" x2="190" y2="12" stroke={s.color} strokeOpacity={s.opacity} strokeWidth={s.width} strokeLinecap="round" />}
             </svg>
             <div className="pm-row">
               <label>
                 色
-                <input type="color" aria-label="線の色" value={hexOk(s.color) ? s.color : '#ffff00'} onChange={(e) => setStyle({ color: e.target.value })} />
+                <input type="color" aria-label="線の色" value={hexOk(s.color) ? s.color : '#ffff00'} disabled={polygon && !s.outline} onChange={(e) => setStyle({ color: e.target.value })} />
               </label>
               <label>
                 不透明度
-                <input type="range" aria-label="線の不透明度" min={0} max={1} step={0.05} value={s.opacity} onChange={(e) => setStyle({ opacity: Number(e.target.value) })} />
+                <input type="range" aria-label="線の不透明度" min={0} max={1} step={0.05} value={s.opacity} disabled={polygon && !s.outline} onChange={(e) => setStyle({ opacity: Number(e.target.value) })} />
               </label>
               <label>
                 幅
@@ -135,6 +163,7 @@ export default function PathDialog() {
                   max={PATH_WIDTH_MAX}
                   step={1}
                   value={s.width}
+                  disabled={polygon && !s.outline}
                   onChange={(e) => {
                     const n = Number(e.target.value)
                     if (n >= PATH_WIDTH_MIN && n <= PATH_WIDTH_MAX) setStyle({ width: n })
@@ -146,7 +175,7 @@ export default function PathDialog() {
         </div>
       )}
       <div className="pm-buttons">
-        {!canOk && <span className="path-need">OK には、点が 2 つ以上必要です</span>}
+        {!canOk && <span className="path-need">OK には、点が {need} つ以上必要です</span>}
         <button type="button" onClick={() => st.cancel()}>
           キャンセル
         </button>

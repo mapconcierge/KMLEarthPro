@@ -4,7 +4,7 @@ import { updatePlacemarkAt } from '../src/kml/doc-edit'
 import { canCommitPath, commitPathDraft, startPathDraft, startPathEdit } from '../src/kml/entry-actions'
 import { parseKml } from '../src/kml/parse'
 import {
-  DEFAULT_PATH_NAME, DEFAULT_PATH_STYLE, distanceBetween, formatDistance, HISTORY_LIMIT, lineStyleFromSpec, midpoint, newPathPlacemark, pathLength, pathSpecFromStyle, pointsToCoords, pushHistory,
+  closeRing, DEFAULT_PATH_NAME, DEFAULT_PATH_STYLE, DEFAULT_POLYGON_NAME, distanceBetween, formatArea, formatDistance, HISTORY_LIMIT, lineStyleFromSpec, midpoint, minPoints, newPathPlacemark, newPolygonPlacemark, openRing, pathLength, pathSpecFromStyle, pointsToCoords, polygonArea, pushHistory,
 } from '../src/kml/path'
 import { serializeKml } from '../src/kml/serialize'
 import { featureAtPath } from '../src/kml/target'
@@ -40,11 +40,13 @@ describe('距離・中点・スタイル（純関数）', () => {
     expect(midpoint({ lng: 179, lat: 0, height: 0 }, { lng: -179, lat: 0, height: 0 }).lng).toBeCloseTo(180, 6)
   })
   it('既定は黄色・幅 2。Style に出して読み戻せる', () => {
-    expect(DEFAULT_PATH_STYLE()).toEqual({ color: '#ffff00', opacity: 1, width: 2 })
+    expect(DEFAULT_PATH_STYLE()).toEqual({ color: '#ffff00', opacity: 1, width: 2, fillColor: '#ffff00', fillOpacity: 0.4, fill: true, outline: true })
     expect(DEFAULT_PATH_NAME).toBe('無題 - パス')
-    const st = lineStyleFromSpec({ color: '#00ff00', opacity: 0.5, width: 5 })
+    const spec = { ...DEFAULT_PATH_STYLE(), color: '#00ff00', opacity: 0.5, width: 5 }
+    const st = lineStyleFromSpec(spec)
     expect(st.line).toEqual({ color: { hex: '#00ff00', opacity: 0.5 }, width: 5 })
-    expect(pathSpecFromStyle(st)).toEqual({ color: '#00ff00', opacity: 0.5, width: 5 })
+    expect(st.poly).toBeUndefined() // 線には、塗りのスタイルは付かない
+    expect(pathSpecFromStyle(st)).toMatchObject({ color: '#00ff00', opacity: 0.5, width: 5 })
     expect(pathSpecFromStyle(undefined)).toBeNull()
     expect(pathSpecFromStyle({ icon: { href: 'x' } })).toBeNull()
   })
@@ -227,5 +229,103 @@ describe('確定・既存の編集（entry-actions）', () => {
     expect((featureAtPath(out, [0, 0]) as { geometry: { coordinates: number[][] } }).geometry.coordinates).toEqual([[1, 2, 3], [4, 5, 6]])
     const pointOut = updatePlacemarkAt(d, [0, 1], { name: 'p', description: '', coordinates: [[9, 9, 9]] })!
     expect((featureAtPath(pointOut, [0, 1]) as { geometry: { type: string; coordinates: number[] } }).geometry).toMatchObject({ type: 'Point', coordinates: [1, 2, 0] })
+  })
+})
+
+
+describe('ポリゴン（閉じた輪・面積・スタイル）', () => {
+  const SQ = [pt(0, 0), pt(1, 0), pt(1, 1), pt(0, 1)]
+  it('面積: 赤道付近の 1°×1° ≒ 12,300 km²。向きに依らず正。3 点未満は 0。日付変更線をまたいでも同じ', () => {
+    const km2 = polygonArea(SQ) / 1e6
+    expect(km2).toBeGreaterThan(12_200)
+    expect(km2).toBeLessThan(12_450)
+    expect(polygonArea([...SQ].reverse())).toBeCloseTo(polygonArea(SQ), 3)
+    expect(polygonArea([pt(0, 0), pt(1, 1)])).toBe(0)
+    expect(polygonArea([pt(179.5, 0), pt(-179.5, 0), pt(-179.5, 1), pt(179.5, 1)]) / 1e6).toBeCloseTo(km2, -1)
+    expect(formatArea(123.4)).toBe('123 m²')
+    expect(formatArea(12_345)).toBe('12,345 m²')
+    expect(formatArea(2_500_000)).toBe('2.500 km²')
+    expect(formatArea(250_000_000)).toBe('250.00 km²')
+  })
+  it('周囲長: closed なら、最後の点から最初の点へも結ぶ。3 点未満は閉じない', () => {
+    expect(pathLength(SQ, true)).toBeCloseTo(pathLength(SQ) + distanceBetween(SQ[3], SQ[0]), 6)
+    expect(pathLength([pt(0, 0), pt(1, 0)], true)).toBeCloseTo(pathLength([pt(0, 0), pt(1, 0)]), 6)
+  })
+  it('輪を閉じる・開く（KML の外周は、最初の点を最後にも置く）', () => {
+    const open = pointsToCoords(SQ)
+    const closed = closeRing(open)
+    expect(closed).toHaveLength(5)
+    expect(closed[4]).toEqual(closed[0])
+    expect(closeRing(closed)).toBe(closed) // すでに閉じていればそのまま
+    expect(openRing(closed)).toEqual(open)
+    expect(openRing(open)).toBe(open)
+    expect(closeRing([])).toEqual([])
+  })
+  it('最小の点の数: 線 2・ポリゴン 3。既定の名前', () => {
+    expect(minPoints('line')).toBe(2)
+    expect(minPoints('polygon')).toBe(3)
+    expect(DEFAULT_POLYGON_NAME).toBe('無題 - ポリゴン')
+  })
+  it('newPolygonPlacemark: 閉じた外周・内側なし・地面に貼る。Style は、線と poly（塗り・輪郭のオン/オフ）。KML に出して読み直せる', () => {
+    const spec = { ...DEFAULT_PATH_STYLE(), fillColor: '#00ff00', fillOpacity: 0.25, outline: false }
+    const pm = newPolygonPlacemark('面', '説明', [{ ...pt(0, 0), altitude: 5 }, pt(1, 0), pt(1, 1)], spec)
+    expect(pm.geometry).toEqual({ type: 'Polygon', outer: [[0, 0, 5], [1, 0, 0], [1, 1, 0], [0, 0, 5]], inner: [], altitudeMode: 'clampToGround', extrude: false, tessellate: true })
+    expect(pm.style).toMatchObject({ poly: { color: { hex: '#00ff00', opacity: 0.25 }, fill: true, outline: false }, line: { width: 2 } })
+    const doc = parseKml('<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>d</name></Document></kml>')
+    const f = featureAtPath(parseKml(serializeKml({ ...doc, root: { ...doc.root, children: [pm] } })), [0]) as { geometry: { type: string; outer: number[][] }; style: unknown }
+    expect(f.geometry.type).toBe('Polygon')
+    expect(f.geometry.outer).toHaveLength(4)
+    const back = pathSpecFromStyle(f.style as never)!
+    expect(back).toMatchObject({ fillColor: '#00ff00', fill: true, outline: false })
+    expect(back.fillOpacity).toBeCloseTo(0.25, 2) // KML の色は 8 ビットのアルファ（0.251）
+  })
+  it('下書き（ポリゴン）: 既定の名前・shape。3 点未満は確定不可、3 点で確定。KML フォルダの末尾に Polygon', () => {
+    usePathDraft.setState({ draft: null })
+    useKmlStore.setState({ entries: [{ id: 'A', name: 'A', status: 'loaded', doc: parseKml(KML) }], folders: [], selection: null })
+    startPathDraft({ kind: 'doc', entryId: 'A', folderPath: [0] }, 'polygon')
+    expect(S().draft).toMatchObject({ shape: 'polygon', name: '無題 - ポリゴン' })
+    S().addPoint(pt(1, 1))
+    S().addPoint(pt(2, 1))
+    expect(canCommitPath(S().draft!)).toBe(false)
+    expect(commitPathDraft(S().draft!)).toBe(false)
+    S().addPoint(pt(2, 2))
+    expect(canCommitPath(S().draft!)).toBe(true)
+    expect(commitPathDraft(S().draft!)).toBe(true)
+    const f = featureAtPath(useKmlStore.getState().entries[0].doc!, [0, 2]) as { name: string; geometry: { type: string; outer: number[][] } }
+    expect(f.name).toBe('無題 - ポリゴン')
+    expect(f.geometry.type).toBe('Polygon')
+    expect(f.geometry.outer).toEqual([[1, 1, 0], [2, 1, 0], [2, 2, 0], [1, 1, 0]])
+  })
+  it('パネルのフォルダへは、新しい KML レイヤー（ポリゴン）', () => {
+    usePathDraft.setState({ draft: null })
+    useKmlStore.setState({ entries: [], folders: [], selection: null })
+    startPathDraft({ kind: 'panel', folderId: PENDING_ID }, 'polygon')
+    S().addPoint(pt(1, 1))
+    S().addPoint(pt(2, 1))
+    S().addPoint(pt(2, 2))
+    expect(commitPathDraft(S().draft!)).toBe(true)
+    const e = useKmlStore.getState().entries[0]
+    expect(e.name).toBe('無題 - ポリゴン')
+    expect((featureAtPath(e.doc!, [0]) as { geometry: { type: string } }).geometry.type).toBe('Polygon')
+  })
+  it('既存の Polygon の編集: 外周は閉じた輪の重複点を除いて始まり、OK で閉じた輪に戻して書く。内側の輪・スタイルは保つ（触らなければ）', async () => {
+    const PK = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>doc</name><Placemark><name>area</name><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>0,0,1 10,0,2 10,10,3 0,10,4 0,0,1</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>2,2,0 4,2,0 4,4,0 2,2,0</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark></Document></kml>`
+    usePathDraft.setState({ draft: null })
+    useKmlStore.setState({ entries: [{ id: 'P', name: 'P', status: 'loaded', doc: parseKml(PK) }], folders: [], selection: null })
+    expect(await startPathEdit('P', [0])).toBe(true)
+    expect(S().draft).toMatchObject({ shape: 'polygon', name: 'area', styleTouched: false })
+    expect(S().draft!.points.map((p) => [p.lng, p.lat, p.altitude])).toEqual([[0, 0, 1], [10, 0, 2], [10, 10, 3], [0, 10, 4]]) // 閉じた輪の重複点は除く
+    S().movePoint(2, pt(12, 12))
+    S().addPoint(pt(5, 15))
+    expect(commitPathDraft(S().draft!)).toBe(true)
+    const f = featureAtPath(useKmlStore.getState().entries[0].doc!, [0]) as { geometry: { outer: number[][]; inner: number[][][] }; style?: unknown }
+    expect(f.geometry.outer).toEqual([[0, 0, 1], [10, 0, 2], [12, 12, 3], [0, 10, 4], [5, 15, 0], [0, 0, 1]])
+    expect(f.geometry.inner).toHaveLength(1) // 内側の輪は、そのまま
+    expect(f.style).toBeUndefined()
+  })
+  it('updatePlacemarkAt: Polygon の coordinates は、閉じた外周になる（閉じていなくてもよい）', () => {
+    const PK = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>doc</name><Placemark><name>a</name><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0,0 1,0,0 1,1,0 0,0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`
+    const out = updatePlacemarkAt(parseKml(PK), [0], { name: 'a', description: '', coordinates: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] })!
+    expect((featureAtPath(out, [0]) as { geometry: { outer: number[][] } }).geometry.outer).toEqual([[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0, 0, 0]])
   })
 })

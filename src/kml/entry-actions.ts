@@ -8,7 +8,7 @@ import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { usePlacemarkDraft, type DraftTarget, type PlacemarkDraft } from '../store/placemarkDraftStore'
 import { usePathDraft, type PathDraft, type PathTarget } from '../store/pathDraftStore'
-import { lineStyleFromSpec, newPathPlacemark, pathSpecFromStyle, pointsToCoords, type PathPoint } from './path'
+import { DEFAULT_PATH_NAME, DEFAULT_POLYGON_NAME, lineStyleFromSpec, minPoints, newPathPlacemark, newPolygonPlacemark, openRing, pathSpecFromStyle, pointsToCoords, type PathPoint, type PathShape } from './path'
 import { parseKml } from './parse'
 import { mapFeature } from './merge'
 import { useClipboard } from '../store/clipboardStore'
@@ -300,13 +300,13 @@ export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Pr
 /**
  * 「追加 ▸ パス」: パスの下書きを始める（点は無い。Google Earth Pro 同様、地図をクリックして点を置く）。目印の下書きは破棄する
  */
-export function startPathDraft(target: PathTarget): void {
+export function startPathDraft(target: PathTarget, shape: PathShape = 'line'): void {
   usePlacemarkDraft.getState().cancel()
-  usePathDraft.getState().start(target)
+  usePathDraft.getState().start(target, { shape })
 }
 
-/** パスの下書きの OK の条件: 点が 2 つ以上（線になる） */
-export const canCommitPath = (draft: Pick<PathDraft, 'points'>): boolean => draft.points.length >= 2
+/** パス・ポリゴンの下書きの OK の条件: 点が、線は 2 つ以上、ポリゴンは 3 つ以上 */
+export const canCommitPath = (draft: Pick<PathDraft, 'points' | 'shape'>): boolean => draft.points.length >= minPoints(draft.shape)
 
 /**
  * パスの下書きを確定する（OK）。KML レイヤー／フォルダの末尾に、LineString の Placemark を入れる。パネルのフォルダなら、新しい KML レイヤーとして置く。
@@ -316,22 +316,23 @@ export const canCommitPath = (draft: Pick<PathDraft, 'points'>): boolean => draf
 export function commitPathDraft(draft: PathDraft): boolean {
   if (!canCommitPath(draft)) return false
   const t = draft.target
-  const name = draft.name.trim() || '無題 - パス'
+  const name = draft.name.trim() || (draft.shape === 'polygon' ? DEFAULT_POLYGON_NAME : DEFAULT_PATH_NAME)
+  const make = () => (draft.shape === 'polygon' ? newPolygonPlacemark : newPathPlacemark)(name, draft.description, draft.points, draft.style)
   let ok = false
   if (t.kind === 'edit') {
     ok = applyPlacemarkEdit(t.entryId, t.path, {
       name: draft.name,
       description: draft.description,
       coordinates: pointsToCoords(draft.points),
-      ...(draft.styleTouched ? { style: lineStyleFromSpec(draft.style) } : {}),
+      ...(draft.styleTouched ? { style: lineStyleFromSpec(draft.style, draft.shape) } : {}),
     })
   } else if (t.kind === 'doc') {
     const entry = useKmlStore.getState().entries.find((e) => e.id === t.entryId)
-    const pm = newPathPlacemark(name, draft.description, draft.points, draft.style)
+    const pm = make()
     const next = entry?.doc && !entry.parent ? insertFeatureAt(entry.doc, t.folderPath, null, pm) : null
     ok = !!entry && !!next && !!editEntryDoc(entry, next)
   } else {
-    createLayerFromMoved({ feature: newPathPlacemark(name, draft.description, draft.points, draft.style), styles: {}, styleMaps: {}, files: {}, resources: {} }, t.folderId)
+    createLayerFromMoved({ feature: make(), styles: {}, styleMaps: {}, files: {}, resources: {} }, t.folderId)
     ok = true
   }
   if (ok) usePathDraft.getState().cancel()
@@ -339,19 +340,21 @@ export function commitPathDraft(draft: PathDraft): boolean {
 }
 
 /**
- * 既存の LineString の Placemark のプロパティを開く（パスの編集）。同じダイアログ・同じ層で、点の追加・移動・挿入・削除ができる
+ * 既存の LineString・Polygon の Placemark のプロパティを開く（パス・ポリゴンの編集）。同じダイアログ・同じ層で、点の追加・移動・挿入・削除ができる
  * （元の線は、OK するまで元の位置に描かれたまま）。NetworkLink の先・LineString でないものは false
  */
 export async function startPathEdit(entryId: string, path: FeaturePath): Promise<boolean> {
   const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
   const f = entry?.doc && !entry.parent ? featureAtPath(entry.doc, path) : undefined
-  if (!f || f.kind !== 'Placemark' || f.geometry?.type !== 'LineString') return false
+  if (!f || f.kind !== 'Placemark' || (f.geometry?.type !== 'LineString' && f.geometry?.type !== 'Polygon')) return false
   const access = useCameraStore.getState().access[useEngineStore.getState().engine]
-  const coords = f.geometry.coordinates
+  const shape: PathShape = f.geometry.type === 'Polygon' ? 'polygon' : 'line'
+  // ポリゴンは外周だけを編集する（閉じた輪の、最後の重複点は除く。内側の輪は、そのまま保つ）
+  const coords = f.geometry.type === 'Polygon' ? openRing(f.geometry.outer) : f.geometry.coordinates
   // 画面位置（project）に使う、各点の地表の高さ。点が多いときは、先頭の点の高さで代用する（取得の負荷を抑える）
   const heights = access?.groundHeight && coords.length <= 300 ? await Promise.all(coords.map(([lng, lat]) => access.groundHeight!(lng, lat))) : coords.map(() => 0)
   const points: PathPoint[] = coords.map(([lng, lat, altitude], i) => ({ lng, lat, height: heights[i] ?? 0, altitude }))
   usePlacemarkDraft.getState().cancel()
-  usePathDraft.getState().start({ kind: 'edit', entryId, path }, { name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(f.style) ?? undefined })
+  usePathDraft.getState().start({ kind: 'edit', entryId, path }, { shape, name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(f.style) ?? undefined })
   return true
 }

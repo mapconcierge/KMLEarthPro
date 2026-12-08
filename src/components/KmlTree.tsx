@@ -138,6 +138,7 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                       },
                       { label: '目印', onSelect: () => entry && void startPlacemarkDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                       { label: 'パス', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
+                      { label: 'ポリゴン', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }, 'polygon') },
                     ],
                   },
                 ]

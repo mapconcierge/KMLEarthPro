@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_PATH_NAME, DEFAULT_PATH_STYLE, pushHistory, type PathPoint, type PathSnapshot, type PathStyleSpec } from '../kml/path'
+import { DEFAULT_PATH_NAME, DEFAULT_PATH_STYLE, DEFAULT_POLYGON_NAME, pushHistory, type PathPoint, type PathShape, type PathSnapshot, type PathStyleSpec } from '../kml/path'
 import type { FeaturePath } from '../kml/target'
 
 /**
@@ -16,6 +16,8 @@ export type PathTarget =
   | { kind: 'edit'; entryId: string; path: FeaturePath }
 
 export interface PathDraft {
+  /** 描く形: 線（パス）か、ポリゴン（閉じた輪）。ポリゴンは、最後の点と最初の点が、自動でつながる */
+  shape: PathShape
   target: PathTarget
   name: string
   description: string
@@ -33,7 +35,7 @@ export interface PathDraft {
 interface PathDraftState {
   draft: PathDraft | null
   /** 下書きを始める（いまの下書きは破棄する）。既存の編集では、現在の値を渡す */
-  start: (target: PathTarget, initial?: Partial<Pick<PathDraft, 'name' | 'description' | 'points' | 'style'>>) => void
+  start: (target: PathTarget, initial?: Partial<Pick<PathDraft, 'shape' | 'name' | 'description' | 'points' | 'style'>>) => void
   /** 名前・説明・スタイルの変更（履歴の対象外） */
   patch: (p: Partial<Pick<PathDraft, 'name' | 'description' | 'style'>>) => void
   select: (i: number | null) => void
@@ -68,8 +70,9 @@ export const usePathDraft = create<PathDraftState>((set) => {
     start: (target, initial = {}) =>
       set({
         draft: {
+          shape: initial.shape ?? 'line',
           target,
-          name: initial.name ?? DEFAULT_PATH_NAME,
+          name: initial.name ?? (initial.shape === 'polygon' ? DEFAULT_POLYGON_NAME : DEFAULT_PATH_NAME),
           description: initial.description ?? '',
           points: initial.points ?? [],
           selected: null,

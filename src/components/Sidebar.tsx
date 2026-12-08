@@ -265,6 +265,7 @@ export default function Sidebar() {
                   },
                   { label: '目印', onSelect: () => void startPlacemarkDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
                   { label: 'パス', onSelect: () => startPathDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
+                  { label: 'ポリゴン', onSelect: () => startPathDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }, 'polygon') },
                 ],
               },
               { label: 'コピー', onSelect: () => copyToClipboard(clipFromLayer(menuEntry)) },

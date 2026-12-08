@@ -194,6 +194,7 @@ export default function PendingTree({ renderEntry }: Props) {
                 { label: 'フォルダを作成', onSelect: () => createFolder(menu.id) },
                 { label: '目印', onSelect: () => void startPlacemarkDraft({ kind: 'panel', folderId: menu.id }) },
                 { label: 'パス', onSelect: () => startPathDraft({ kind: 'panel', folderId: menu.id }) },
+                { label: 'ポリゴン', onSelect: () => startPathDraft({ kind: 'panel', folderId: menu.id }, 'polygon') },
               ],
             },
             { label: 'コピー', disabled: countLayers(menu.id, entries, folders) === 0, onSelect: () => copyToClipboard(clipFromPanelFolder(menu.id, nameOf(menu.id), entries, folders)) },

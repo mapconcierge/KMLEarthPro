@@ -1,4 +1,5 @@
 import { normalizeArchivePath } from './networkLink'
+import { closeRing } from './path'
 import { featureAtPath, type FeaturePath } from './target'
 import { childrenOf, type Coord, type Feature, type Folder, type KmlDocument, type Style } from './types'
 
@@ -68,7 +69,7 @@ export interface PlacemarkPatch {
   position?: { lng: number; lat: number }
   /** インライン Style。undefined なら変えない、null なら取り除く */
   style?: Style | null
-  /** LineString の座標を置き換える（パスの編集）。LineString でなければ無視 */
+  /** LineString の座標、または Polygon の外周（閉じていなくてもよい）を置き換える（パス・ポリゴンの編集）。ほかは無視 */
   coordinates?: Coord[]
 }
 
@@ -81,6 +82,8 @@ export function updatePlacemarkAt(doc: KmlDocument, path: FeaturePath, patch: Pl
     geometry = { ...geometry, coordinates: [patch.position.lng, patch.position.lat, geometry.coordinates[2] ?? 0] }
   }
   if (patch.coordinates && geometry?.type === 'LineString') geometry = { ...geometry, coordinates: patch.coordinates }
+  // ポリゴンは、外周を置き換える（閉じた輪にする。内側の輪は、そのまま）
+  if (patch.coordinates && geometry?.type === 'Polygon') geometry = { ...geometry, outer: closeRing(patch.coordinates) }
   const next: Feature = {
     ...f,
     name: patch.name.trim() || f.name,

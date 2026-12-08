@@ -117,17 +117,27 @@ export default function PathDraftLayer() {
   const style = draft.style
   const pts = pos.map((p, i) => (p ? ([i, p] as const) : null)).filter((x): x is readonly [number, [number, number]] => !!x)
   const poly = pts.map(([, p]) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
+  // ポリゴンは、3 点以上で閉じる（最後の点と最初の点がつながる）。塗りと輪郭は、スタイルのオン/オフに従う
+  const closed = draft.shape === 'polygon' && pts.length >= 3 && pts.length === draft.points.length
+  const n = draft.points.length
 
   return (
     <div ref={layerRef} className="draft-layer path-layer">
       <svg className="path-svg" aria-hidden="true">
-        {pts.length >= 2 && <polyline points={poly} fill="none" stroke="#000" strokeOpacity={0.45} strokeWidth={style.width + 2} strokeLinejoin="round" strokeLinecap="round" />}
-        {pts.length >= 2 && <polyline points={poly} fill="none" stroke={style.color} strokeOpacity={style.opacity} strokeWidth={style.width} strokeLinejoin="round" strokeLinecap="round" data-testid="path-line" />}
+        {closed && style.fill && <polygon points={poly} fill={style.fillColor} fillOpacity={style.fillOpacity} stroke="none" data-testid="path-fill" />}
+        {pts.length >= 2 && (closed ? (style.outline ? <polygon points={poly} fill="none" stroke="#000" strokeOpacity={0.45} strokeWidth={style.width + 2} strokeLinejoin="round" /> : null) : <polyline points={poly} fill="none" stroke="#000" strokeOpacity={0.45} strokeWidth={style.width + 2} strokeLinejoin="round" strokeLinecap="round" />)}
+        {pts.length >= 2 &&
+          (closed ? (
+            style.outline ? <polygon points={poly} fill="none" stroke={style.color} strokeOpacity={style.opacity} strokeWidth={style.width} strokeLinejoin="round" data-testid="path-line" /> : null
+          ) : (
+            <polyline points={poly} fill="none" stroke={style.color} strokeOpacity={style.opacity} strokeWidth={style.width} strokeLinejoin="round" strokeLinecap="round" data-testid="path-line" />
+          ))}
       </svg>
       {/* 中点（挿入のハンドル）。ドラッグ（またはクリック）で、そこに点を入れる */}
-      {draft.points.slice(0, -1).map((a, i) => {
+      {draft.points.slice(0, closed ? n : -1).map((a, i) => {
+        const next = (i + 1) % n // ポリゴンの最後の辺は、最後の点から最初の点へ（挿入は、末尾の位置）
         const p = pos[i]
-        const q = pos[i + 1]
+        const q = pos[next]
         if (!p || !q) return null
         return (
           <div
@@ -137,8 +147,9 @@ export default function PathDraftLayer() {
             title="ドラッグして点を挿入"
             style={{ left: (p[0] + q[0]) / 2, top: (p[1] + q[1]) / 2 }}
             onPointerDown={(e) => {
-              usePathDraft.getState().insertPoint(i + 1, midpoint(a, draft.points[i + 1]))
-              startDrag(e, i + 1, true)
+              const at = i + 1 // 次の点の手前（ポリゴンの最後の辺なら、末尾）
+              usePathDraft.getState().insertPoint(at, midpoint(a, draft.points[next]))
+              startDrag(e, at, true)
             }}
             onPointerMove={(e) => onMove(e)}
             onPointerUp={(e) => onUp(e)}
@@ -150,7 +161,7 @@ export default function PathDraftLayer() {
       {pts.map(([i, p]) => (
         <div
           key={`v${i}`}
-          className={`path-vertex${draft.selected === i ? ' selected' : ''}${i === 0 ? ' first' : ''}${i === draft.points.length - 1 && i > 0 ? ' last' : ''}`}
+          className={`path-vertex${draft.selected === i ? ' selected' : ''}${i === 0 ? ' first' : ''}${draft.shape === 'line' && i === draft.points.length - 1 && i > 0 ? ' last' : ''}`}
           data-testid="path-vertex"
           title={`点 ${i + 1}（ドラッグで移動・右クリックで削除）`}
           style={{ left: p[0], top: p[1] }}

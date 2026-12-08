@@ -3,6 +3,12 @@ import type { Coord, KmlColor, Placemark, Style } from './types'
 // パス（LineString の Placemark）の入力・編集に使う、純関数。Google Earth Pro の「パス」に合わせる（既定は、黄色・幅 2、地面に貼る）。
 
 export const DEFAULT_PATH_NAME = '無題 - パス'
+export const DEFAULT_POLYGON_NAME = '無題 - ポリゴン'
+
+/** 描く形: 線（パス。開いた折れ線）か、ポリゴン（閉じた輪） */
+export type PathShape = 'line' | 'polygon'
+/** 確定に必要な最小の点の数（線は 2、ポリゴンは 3） */
+export const minPoints = (shape: PathShape): number => (shape === 'polygon' ? 3 : 2)
 
 /** パスの点。height は、地表の楕円体高（m。画面位置〈project〉に使う）。altitude は、既存の線の元の高度（保存で保つ。新しい点は 0） */
 export interface PathPoint {
@@ -13,26 +19,42 @@ export interface PathPoint {
 }
 
 export interface PathStyleSpec {
+  /** 線（ポリゴンでは、輪郭線）の色・不透明度・幅（px） */
   color: string
   opacity: number
-  /** 線の幅（px） */
   width: number
+  /** ポリゴンだけ: 塗りつぶし（色・不透明度）と、塗りつぶし・輪郭線のオン/オフ */
+  fillColor: string
+  fillOpacity: number
+  fill: boolean
+  outline: boolean
 }
 
-export const DEFAULT_PATH_STYLE = (): PathStyleSpec => ({ color: '#ffff00', opacity: 1, width: 2 })
+export const DEFAULT_PATH_STYLE = (): PathStyleSpec => ({ color: '#ffff00', opacity: 1, width: 2, fillColor: '#ffff00', fillOpacity: 0.4, fill: true, outline: true })
 export const PATH_WIDTH_MIN = 1
 export const PATH_WIDTH_MAX = 20
 
 const color = (hex: string, opacity: number): KmlColor => ({ hex: hex.toLowerCase(), opacity })
 
-/** 線のスタイルの設定値から、Placemark のインライン Style を作る */
-export const lineStyleFromSpec = (spec: PathStyleSpec): Style => ({ line: { color: color(spec.color, spec.opacity), width: spec.width } })
+/** スタイルの設定値から、Placemark のインライン Style を作る（線は line。ポリゴンは、塗りと輪郭のオン/オフ〈poly〉も） */
+export const lineStyleFromSpec = (spec: PathStyleSpec, shape: PathShape = 'line'): Style => ({
+  line: { color: color(spec.color, spec.opacity), width: spec.width },
+  ...(shape === 'polygon' ? { poly: { color: color(spec.fillColor, spec.fillOpacity), fill: spec.fill, outline: spec.outline } } : {}),
+})
 
-/** Placemark のインライン Style から、設定値を読む（無い項目は既定。線のスタイルが無ければ null） */
+/** Placemark のインライン Style から、設定値を読む（無い項目は既定。線・ポリゴンのスタイルが無ければ null） */
 export function pathSpecFromStyle(style: Style | undefined): PathStyleSpec | null {
-  if (!style?.line) return null
+  if (!style?.line && !style?.poly) return null
   const d = DEFAULT_PATH_STYLE()
-  return { color: style.line.color?.hex ?? d.color, opacity: style.line.color?.opacity ?? 1, width: style.line.width ?? 1 }
+  return {
+    color: style.line?.color?.hex ?? d.color,
+    opacity: style.line?.color?.opacity ?? 1,
+    width: style.line?.width ?? 1,
+    fillColor: style.poly?.color?.hex ?? d.fillColor,
+    fillOpacity: style.poly?.color?.opacity ?? 1,
+    fill: style.poly?.fill !== false,
+    outline: style.poly?.outline !== false,
+  }
 }
 
 const R = 6_371_008.8 // 地球の平均半径（m）
@@ -46,11 +68,32 @@ export function distanceBetween(a: { lng: number; lat: number }, b: { lng: numbe
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
-/** 点を順に結んだ長さ（m）。0・1 点は 0 */
-export function pathLength(points: { lng: number; lat: number }[]): number {
+/** 点を順に結んだ長さ（m）。0・1 点は 0。closed なら、最後の点から最初の点へも結ぶ（ポリゴンの周囲長） */
+export function pathLength(points: { lng: number; lat: number }[], closed = false): number {
   let sum = 0
   for (let i = 1; i < points.length; i++) sum += distanceBetween(points[i - 1], points[i])
+  if (closed && points.length >= 3) sum += distanceBetween(points[points.length - 1], points[0])
   return sum
+}
+
+/** ポリゴンの面積（m²。球面上の多角形。3 点未満は 0）。Chamberlain–Duquette の式 */
+export function polygonArea(points: { lng: number; lat: number }[]): number {
+  if (points.length < 3) return 0
+  let sum = 0
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]
+    const b = points[(i + 1) % points.length]
+    let dLng = rad(b.lng - a.lng)
+    if (dLng > Math.PI) dLng -= 2 * Math.PI
+    else if (dLng < -Math.PI) dLng += 2 * Math.PI
+    sum += dLng * (2 + Math.sin(rad(a.lat)) + Math.sin(rad(b.lat)))
+  }
+  return Math.abs((sum * R * R) / 2)
+}
+
+/** 面積の表示（1 km² 未満は m²、以上は km²） */
+export function formatArea(m2: number): string {
+  return m2 < 1_000_000 ? `${Math.round(m2).toLocaleString('en-US')} m²` : `${(m2 / 1_000_000).toFixed(m2 < 10_000_000 ? 3 : 2)} km²`
 }
 
 /** 距離の表示（Google Earth Pro の計測に合わせ、1 km 未満は m、以上は km） */
@@ -98,3 +141,31 @@ export function newPathPlacemark(name: string, description: string, points: Path
 }
 
 export const pointsToCoords = (points: PathPoint[]): Coord[] => points.map((p) => [p.lng, p.lat, p.altitude ?? 0])
+
+/** ポリゴンの輪（KML は、最初の点を最後にも置いた閉じた輪）。すでに閉じていればそのまま */
+export function closeRing(coords: Coord[]): Coord[] {
+  if (coords.length === 0) return coords
+  const a = coords[0]
+  const b = coords[coords.length - 1]
+  return coords.length > 1 && a[0] === b[0] && a[1] === b[1] ? coords : [...coords, [a[0], a[1], a[2]]]
+}
+
+/** 閉じた輪から、編集用の点（最後の、最初と同じ点を除く） */
+export function openRing(coords: Coord[]): Coord[] {
+  const a = coords[0]
+  const b = coords[coords.length - 1]
+  return coords.length > 3 && a[0] === b[0] && a[1] === b[1] ? coords.slice(0, -1) : coords
+}
+
+/** 新しいポリゴン（Polygon の Placemark）。外周だけ（内側の輪なし）。地面に貼る（clampToGround・tessellate） */
+export function newPolygonPlacemark(name: string, description: string, points: PathPoint[], spec: PathStyleSpec): Placemark {
+  return {
+    kind: 'Placemark',
+    name,
+    description: description.trim() ? description : undefined,
+    visibility: true,
+    open: false,
+    style: lineStyleFromSpec(spec, 'polygon'),
+    geometry: { type: 'Polygon', outer: closeRing(pointsToCoords(points)), inner: [], altitudeMode: 'clampToGround', extrude: false, tessellate: true },
+  }
+}

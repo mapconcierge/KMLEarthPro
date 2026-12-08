@@ -283,29 +283,9 @@ export default function Sidebar() {
         )}
         {propsEntry && <KmlPropertiesDialog key={propsEntry.id} entry={propsEntry} onClose={() => setPropsId(null)} />}
         <section className="nav-section">
+          {/* リストの上ほど、重なりの上（下から 地形・EOxCloudless 2025・OpenFreeMap・建物（全世界）・PLATEAU 建築物） */}
           <h2>レイヤ</h2>
           <ul className="layer-list">
-            <li>
-              <label>
-                <input type="checkbox" checked={eoxVisible} onChange={(e) => setEoxVisible(e.target.checked)} /> EOxCloudless 2025
-              </label>
-              <span className="layer-note">
-                Sentinel-2 の雲なしモザイク画像（3 エンジン共通）。<a href="https://cloudless.eox.at" target="_blank" rel="noreferrer">EOxCloudless</a> by EOX IT Services GmbH
-                （Contains modified Copernicus Sentinel data 2025）。<b>非商用利用のみ（CC BY-NC-SA 4.0）</b>。OpenFreeMap と同時にオンのときは、OpenFreeMap が上に重なる
-              </span>
-            </li>
-            <li>
-              <label>
-                <input type="checkbox" checked={basemapVisible} onChange={(e) => setBasemapVisible(e.target.checked)} /> OpenFreeMap
-              </label>
-              <span className="layer-note">Navara は Papers（Re:Earth）のタイル。地形・KML は隠さない（MapLibre の建物は、このチェックでも隠れる）</span>
-            </li>
-            <li>
-              <label>
-                <input type="checkbox" checked={terrainVisible} onChange={(e) => setTerrainVisible(e.target.checked)} /> 地形
-              </label>
-              <span className="layer-note">Mapterhorn の標高を 3 次元で表示（3 エンジン共通）。オフにすると平らな地球になり、標高の取得（高度つきの KML・カメラ）も 0 m 扱い</span>
-            </li>
             <li>
               <label>
                 <input
@@ -327,6 +307,27 @@ export default function Sidebar() {
                 建物（全世界）
               </label>
               <span className="layer-note">3 エンジン共通（Re:Earth Buildings。MapLibre は OpenFreeMap の建物）。PLATEAU 範囲の除外は CesiumJS のみ</span>
+            </li>
+            <li>
+              <label>
+                <input type="checkbox" checked={basemapVisible} onChange={(e) => setBasemapVisible(e.target.checked)} /> OpenFreeMap
+              </label>
+              <span className="layer-note">Navara は Papers（Re:Earth）のタイル。地形・KML は隠さない（MapLibre の建物は、このチェックでも隠れる）</span>
+            </li>
+            <li>
+              <label>
+                <input type="checkbox" checked={eoxVisible} onChange={(e) => setEoxVisible(e.target.checked)} /> EOxCloudless 2025
+              </label>
+              <span className="layer-note">
+                Sentinel-2 の雲なしモザイク画像（3 エンジン共通）。<a href="https://cloudless.eox.at" target="_blank" rel="noreferrer">EOxCloudless</a> by EOX IT Services GmbH
+                （Contains modified Copernicus Sentinel data 2025）。<b>非商用利用のみ（CC BY-NC-SA 4.0）</b>。OpenFreeMap と同時にオンのときは、OpenFreeMap が上に重なる
+              </span>
+            </li>
+            <li>
+              <label>
+                <input type="checkbox" checked={terrainVisible} onChange={(e) => setTerrainVisible(e.target.checked)} /> 地形
+              </label>
+              <span className="layer-note">Mapterhorn の標高を 3 次元で表示（3 エンジン共通）。オフにすると平らな地球になり、標高の取得（高度つきの KML・カメラ）も 0 m 扱い</span>
             </li>
           </ul>
         </section>

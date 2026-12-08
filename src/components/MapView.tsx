@@ -19,6 +19,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useLayerStore } from '../store/layerStore'
+import { starfieldDataUrl } from '../adapters/starfield'
 import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILE_SIZE, EOX_TILES } from '../adapters/eox-cloudless'
 import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
@@ -45,6 +46,9 @@ export default function MapView() {
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
 
+    // 地球の外側（canvas は透明）は、黒（CSS）に星空を敷く。静的な背景画像なので、描画の負荷は無い
+    const stars = starfieldDataUrl()
+    if (stars) containerRef.current.style.backgroundImage = `url(${stars})`
     // 初期カメラは 3 エンジン共通のカメラ位置（日本の上空）から換算する（Issue #9）
     const initial = poseToCenterZoom(INITIAL_POSE, containerRef.current.clientHeight)
     const map = new Map({

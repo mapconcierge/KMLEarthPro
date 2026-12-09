@@ -211,6 +211,13 @@ export default function MapView() {
         map.jumpTo({ center: first.center, zoom: first.zoom, bearing: first.bearing, pitch: first.pitch })
         refineWhenIdle(pose, h, n, first)
       },
+      // アニメーションの途中のフレーム: 取得済みのジオイド高で、すぐに置く（待ち・置き直しをしない）
+      step: (pose) => {
+        const h = map.getContainer().clientHeight
+        if (!h) return
+        const v = poseToCenterZoom(pose, h, groundAt(lastGeoid), 85)
+        map.jumpTo({ center: v.center, zoom: v.zoom, bearing: v.bearing, pitch: v.pitch })
+      },
       project: (lng, lat) => {
         const p = map.project([lng, lat])
         return [p.x, p.y]

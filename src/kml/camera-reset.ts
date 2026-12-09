@@ -7,6 +7,7 @@ import type { CameraPose } from './camera'
  * - R: 北を上＆直下視
  * 見ている地点（画面の中心の地表）を軸に、カメラをその点の周りで回す（距離は保つ）。地点が求まらないときは、カメラの真下の地表の点を軸にする。
  * 球面（WGS84 の楕円体）で計算するので、地球全体が見えるような遠い視点でも正しい。
+ * アニメーション用に、計画（planReset）と、途中の姿勢（poseAt。t = 0..1）に分ける。resetPose は、終わりの姿勢（t = 1）
  */
 export type ResetMode = 'north' | 'down' | 'both'
 
@@ -79,36 +80,65 @@ function toHeadingPitch(b: ReturnType<typeof enuBasis>, d: Vec3, fallbackHeading
   return { heading: horizontal < 1e-7 ? fallbackHeading : (deg(Math.atan2(e, n)) + 360) % 360, pitch: deg(Math.asin(Math.max(-1, Math.min(1, up)))) }
 }
 
-/**
- * カメラの向きをリセットした新しいカメラ位置。target は、見ている地点（画面の中心の地表）。
- * カメラと target の距離は保ち、target の周りで、方位・伏角だけを変える
- */
-export function resetPose(pose: CameraPose, target: GeoPoint | null, mode: ResetMode): CameraPose {
+/** リセットの計画: 軸の点・距離・（その点で測った）方位と伏角の、いまと終わり */
+export interface ResetPlan {
+  target: GeoPoint
+  range: number
+  from: { heading: number; pitch: number }
+  to: { heading: number; pitch: number }
+}
+
+/** 計画を立てる。カメラが軸の点の上にある（距離が無い）ときは null（向きだけを即座に変える） */
+export function planReset(pose: CameraPose, target: GeoPoint | null, mode: ResetMode): ResetPlan | null {
   const C = geodeticToEcef({ lng: pose.lng, lat: pose.lat, height: pose.height })
   const t = target ?? { lng: pose.lng, lat: pose.lat, height: 0 } // 真下の地表（高さ 0 m）
-  const T = geodeticToEcef(t)
-  const diff = mix(T, C, -1)
+  const diff = mix(geodeticToEcef(t), C, -1)
   const range = Math.hypot(...diff)
-  const bT = enuBasis(t.lng, t.lat)
-  // 距離が無い（カメラが target の上）ときは、向きだけを変える
-  if (range < 1) {
-    return { ...pose, heading: mode === 'down' ? pose.heading : 0, pitch: mode === 'north' ? pose.pitch : -90, roll: 0 }
+  if (range < 1) return null
+  const cur = toHeadingPitch(enuBasis(t.lng, t.lat), scale(diff, 1 / range), pose.heading) // カメラから軸の点への向き
+  return {
+    target: t,
+    range,
+    from: cur,
+    to: { heading: mode === 'down' ? cur.heading : 0, pitch: mode === 'north' ? cur.pitch : -90 },
   }
-  const d = scale(diff, 1 / range) // カメラから target への向き
-  const cur = toHeadingPitch(bT, d, pose.heading)
-  const heading = mode === 'down' ? cur.heading : 0
-  const pitch = mode === 'north' ? cur.pitch : -90
+}
+
+/** 方位の差（from → to の、短いほうの回り方。-180..180） */
+export const headingDelta = (from: number, to: number): number => ((((to - from) % 360) + 540) % 360) - 180
+
+/** 途中の姿勢（t = 0..1 の進み具合。イージングは呼び出し側）。軸の点の周りを回る */
+export function poseAt(plan: ResetPlan, t: number): CameraPose {
+  const heading = plan.from.heading + headingDelta(plan.from.heading, plan.to.heading) * t
+  const pitch = plan.from.pitch + (plan.to.pitch - plan.from.pitch) * t
+  const bT = enuBasis(plan.target.lng, plan.target.lat)
   const dNew = direction(bT, heading, pitch)
-  const Cnew = mix(T, dNew, -range)
-  const g = ecefToGeodetic(Cnew)
-  // カメラの位置の ENU で表した、新しい向き（遠い視点では、target の ENU とは少しずれる）
+  const g = ecefToGeodetic(mix(geodeticToEcef(plan.target), dNew, -plan.range))
+  // カメラの位置の ENU で表した、向き（遠い視点では、軸の点の ENU とは少しずれる）
   const camera = toHeadingPitch(enuBasis(g.lng, g.lat), dNew, heading)
   return {
     lng: g.lng,
     lat: g.lat,
     height: g.height,
     heading: camera.heading,
-    pitch: pitch === -90 && camera.pitch < -89.9999 ? -90 : camera.pitch,
+    pitch: t >= 1 && plan.to.pitch === -90 && camera.pitch < -89.9999 ? -90 : camera.pitch,
     roll: 0,
   }
+}
+
+/** カメラの向きをリセットした新しいカメラ位置（アニメーションの終わり） */
+export function resetPose(pose: CameraPose, target: GeoPoint | null, mode: ResetMode): CameraPose {
+  const plan = planReset(pose, target, mode)
+  // 距離が無い（カメラが軸の点の上）ときは、向きだけを変える
+  if (!plan) return { ...pose, heading: mode === 'down' ? pose.heading : 0, pitch: mode === 'north' ? pose.pitch : -90, roll: 0 }
+  return poseAt(plan, 1)
+}
+
+/** 動きの緩急（ゆっくり始まり、ゆっくり止まる） */
+export const easeInOutCubic = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+
+/** アニメーションの長さ（ms）。回す角度が大きいほど長い（400〜900 ms） */
+export function resetDuration(plan: ResetPlan): number {
+  const angle = Math.max(Math.abs(headingDelta(plan.from.heading, plan.to.heading)), Math.abs(plan.to.pitch - plan.from.pitch))
+  return Math.min(900, Math.max(400, 300 + angle * 6))
 }

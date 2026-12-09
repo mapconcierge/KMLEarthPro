@@ -88,3 +88,75 @@ for (const eng of ENGINES) {
     expect(Math.abs(after.pitch - before.pitch)).toBeLessThan(1)
   })
 }
+
+/** カメラの方位・伏角の時系列（ms 間隔）。page 内で rAF ごとに読む */
+const record = (page: Page, id: string, ms: number) =>
+  page.evaluate(
+    ([e, duration]) =>
+      new Promise<{ t: number; heading: number; pitch: number }[]>((resolve) => {
+        const a = (window as any).__kmlEarthPro.camera.getState().access[e as string]
+        const out: { t: number; heading: number; pitch: number }[] = []
+        const t0 = performance.now()
+        const tick = () => {
+          const p = a.get()
+          if (p) out.push({ t: performance.now() - t0, heading: p.heading > 180 ? p.heading - 360 : p.heading, pitch: p.pitch })
+          if (performance.now() - t0 < (duration as number)) requestAnimationFrame(tick)
+          else resolve(out)
+        }
+        tick()
+      }),
+    [id, ms] as const,
+  )
+
+for (const eng of ENGINES) {
+  test(`${eng.label}: N・U は、カメラの向きを滑らかに（アニメーションで）動かす。途中のフレームがあり、行き過ぎない`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.goto('/')
+    await page.waitForTimeout(3000)
+    if (eng.id !== '2d-maplibre') await switchEngine(page, eng.id, eng.label, 2000)
+    await setPose(page, eng.id, POSE)
+    await page.waitForTimeout(8000)
+
+    // N: 方位 70° → 0°。途中の値が複数あり、単調に減る
+    const series = record(page, eng.id, 2500)
+    await page.waitForTimeout(100)
+    await page.keyboard.press('n')
+    const hs = (await series).map((s) => s.heading)
+    const middle = hs.filter((h) => h > 5 && h < 65)
+    expect(middle.length, `途中のフレーム（方位 5〜65°）: ${hs.map((h) => h.toFixed(0)).join(',')}`).toBeGreaterThanOrEqual(3)
+    expect(Math.abs(hs.at(-1)!)).toBeLessThan(1.5)
+    expect(Math.max(...hs), '方位は 70° を超えて回らない').toBeLessThan(72)
+    expect(Math.min(...hs), '0° を行き過ぎない').toBeGreaterThan(-3)
+
+    // U: 伏角 -40° → -90°。途中のフレームがある
+    await setPose(page, eng.id, POSE)
+    await page.waitForTimeout(6000)
+    const series2 = record(page, eng.id, 2500)
+    await page.waitForTimeout(100)
+    await page.keyboard.press('u')
+    const ps = (await series2).map((s) => s.pitch)
+    expect(ps.filter((p) => p < -45 && p > -85).length, `途中のフレーム（伏角 -45〜-85°）: ${ps.map((p) => p.toFixed(0)).join(',')}`).toBeGreaterThanOrEqual(3)
+    expect(ps.at(-1)!).toBeLessThan(-88.5)
+  })
+}
+
+test('MapLibre: アニメーションの途中でマウスを押すと、そこで止まる（操作と競合しない）。もう一度 N で続きから北へ', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await setPose(page, '2d-maplibre', POSE)
+  await page.waitForTimeout(6000)
+  await page.keyboard.press('n')
+  await page.waitForTimeout(250) // 動き出して、途中
+  await page.mouse.move(700, 500)
+  await page.mouse.down()
+  await page.mouse.up()
+  await page.waitForTimeout(300)
+  const stopped = (await poseOf(page, '2d-maplibre'))!
+  await page.waitForTimeout(1500)
+  const later = (await poseOf(page, '2d-maplibre'))!
+  expect(Math.abs(later.heading - stopped.heading), '止まったあとは動かない').toBeLessThan(1)
+  expect(northish(later.heading), '途中で止まっている（北まで行っていない）').toBeGreaterThan(3)
+  await page.keyboard.press('n')
+  await expect.poll(async () => northish((await poseOf(page, '2d-maplibre'))!.heading), { timeout: 20_000 }).toBeLessThan(1.5)
+})

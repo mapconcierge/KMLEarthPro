@@ -1,4 +1,5 @@
-import { resetPose, type ResetMode } from '../kml/camera-reset'
+import { easeInOutCubic, planReset, poseAt, resetDuration, resetPose, type ResetMode, type ResetPlan } from '../kml/camera-reset'
+import type { CameraPose } from '../kml/camera'
 import { useCameraStore } from './cameraStore'
 import { useEngineStore } from './engineStore'
 
@@ -13,19 +14,56 @@ export function isEditableTarget(t: EventTarget | null): boolean {
     : t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable
 }
 
+/** 動いているアニメーションの番号（新しい操作・利用者のマウス操作で、古いアニメーションを止める） */
+let animation = 0
+/** 実行中のアニメーションを止める（カメラは、いまの途中の位置のまま） */
+export function cancelCameraAnimation(): void {
+  animation++
+}
+
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** 計画どおりに、カメラを滑らかに動かす。途中は軽い step（あれば）、最後は通常の set で置く。止められたら false */
+async function animate(access: NonNullable<ReturnType<typeof accessOf>>, engine: string, plan: ResetPlan): Promise<boolean> {
+  const id = ++animation
+  const duration = resetDuration(plan)
+  const start = performance.now()
+  const alive = () => id === animation && useEngineStore.getState().engine === engine
+  for (;;) {
+    await new Promise<void>((r) => requestAnimationFrame(() => r()))
+    if (!alive()) return false
+    const t = Math.min((performance.now() - start) / duration, 1)
+    const pose = poseAt(plan, easeInOutCubic(t))
+    if (t >= 1) {
+      await access.set(pose)
+      return true
+    }
+    if (access.step) access.step(pose)
+    else await access.set(pose)
+  }
+}
+
+const accessOf = () => useCameraStore.getState().access[useEngineStore.getState().engine]
+
 /**
- * いまのエンジンのカメラの向きをリセットする。見ている地点（画面の中心の地表）を軸に回す（kml/camera-reset.ts）。
- * 地点が求まらない（空を指すなど）ときは、カメラの真下の地表を軸にする
+ * いまのエンジンのカメラの向きを、滑らかに（アニメーションで）リセットする。見ている地点（画面の中心の地表）を軸に回す（kml/camera-reset.ts）。
+ * 地点が求まらない（空を指すなど）ときは、カメラの真下の地表を軸にする。動きを減らす設定（prefers-reduced-motion）のときは、瞬時に切り替える
  */
-export async function resetCamera(mode: ResetMode): Promise<boolean> {
-  const access = useCameraStore.getState().access[useEngineStore.getState().engine]
+export async function resetCamera(mode: ResetMode, options: { animated?: boolean } = {}): Promise<boolean> {
+  const engine = useEngineStore.getState().engine
+  const access = accessOf()
   if (!access || !access.get()) return false
+  cancelCameraAnimation() // 動いている途中なら、いまの位置から新しい計画を立てる
   const area = document.querySelector('.map-area')?.getBoundingClientRect()
   const target = access.unproject && area ? await access.unproject(area.width / 2, area.height / 2).catch(() => null) : null
-  const pose = access.get() // 地点を求めている間に動いていても、いまの位置から
+  const pose: CameraPose | null = access.get() // 地点を求めている間に動いていても、いまの位置から
   if (!pose) return false
-  await access.set(resetPose(pose, target, mode))
-  return true
+  const plan = planReset(pose, target, mode)
+  if (!plan || options.animated === false || reducedMotion()) {
+    await access.set(resetPose(pose, target, mode))
+    return true
+  }
+  return animate(access, engine, plan)
 }
 
 /** キーボードのショートカットを登録する（App が 1 回）。戻り値は解除 */
@@ -37,6 +75,14 @@ export function installCameraShortcuts(): () => void {
     e.preventDefault()
     void resetCamera(mode)
   }
+  // 利用者が地図を操作したら（マウス・タッチ・ホイール）、アニメーションを止める（操作と競合しない）
+  const stop = () => cancelCameraAnimation()
   window.addEventListener('keydown', onKey)
-  return () => window.removeEventListener('keydown', onKey)
+  window.addEventListener('pointerdown', stop, true)
+  window.addEventListener('wheel', stop, { capture: true, passive: true })
+  return () => {
+    window.removeEventListener('keydown', onKey)
+    window.removeEventListener('pointerdown', stop, true)
+    window.removeEventListener('wheel', stop, true)
+  }
 }

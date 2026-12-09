@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { ecefToGeodetic, enuBasis, geodeticToEcef, resetPose, type GeoPoint } from '../src/kml/camera-reset'
+import { easeInOutCubic, ecefToGeodetic, enuBasis, geodeticToEcef, headingDelta, planReset, poseAt, resetDuration, resetPose, type GeoPoint } from '../src/kml/camera-reset'
 import type { CameraPose } from '../src/kml/camera'
 import { CAMERA_SHORTCUTS, isEditableTarget } from '../src/store/cameraShortcuts'
 
@@ -25,6 +25,22 @@ const miss = (p: CameraPose, t: GeoPoint): number => {
   const d = sub(geodeticToEcef(t), c)
   const along = dot(d, f)
   return len(sub(d, f.map((x) => x * along) as V))
+}
+
+
+/** カメラの向きの先の地表（高さ 0）の点（画面の中心の地表）。二分法で求める */
+function groundTarget(pose: CameraPose, far = 20000): GeoPoint {
+  const c = pos(pose)
+  const f = forward(pose)
+  let lo = 0
+  let hi = far
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2
+    const g = ecefToGeodetic(c.map((x, k) => x + f[k] * mid) as V)
+    if (g.height > 0) lo = mid
+    else hi = mid
+  }
+  return ecefToGeodetic(c.map((x, k) => x + f[k] * lo) as V)
 }
 
 describe('座標変換', () => {
@@ -170,5 +186,68 @@ describe('ショートカット', () => {
     expect(isEditableTarget(el('<input type="checkbox">'))).toBe(false)
     expect(isEditableTarget(el('<button>b</button>'))).toBe(false)
     expect(isEditableTarget(document.body)).toBe(false)
+  })
+})
+
+describe('アニメーション（planReset・poseAt）', () => {
+  const pose: CameraPose = { lng: 139.7454, lat: 35.6465, height: 1500, heading: 70, pitch: -35, roll: 0 }
+  const target = groundTarget(pose) // 画面の中心の地表（カメラの向きの先）
+  it('始め（t=0）は、いまの姿勢にほぼ一致。終わり（t=1）は resetPose と同じ', () => {
+    for (const mode of ['north', 'down', 'both'] as const) {
+      const plan = planReset(pose, target, mode)!
+      const a = poseAt(plan, 0)
+      expect(a.lng).toBeCloseTo(pose.lng, 6)
+      expect(a.lat).toBeCloseTo(pose.lat, 6)
+      expect(a.height).toBeCloseTo(pose.height, 1)
+      expect(a.heading).toBeCloseTo(pose.heading, 3)
+      expect(a.pitch).toBeCloseTo(pose.pitch, 3)
+      expect(poseAt(plan, 1)).toEqual(resetPose(pose, target, mode))
+    }
+  })
+  it('途中は滑らかに変わり、距離は保たれる（軸の点の周りを回る）', () => {
+    const plan = planReset(pose, target, 'both')!
+    let prevHeading = 360
+    let prevPitch = 0
+    const c = geodeticToEcef(target)
+    for (let i = 0; i <= 20; i++) {
+      const p = poseAt(plan, i / 20)
+      const d = Math.hypot(...(geodeticToEcef({ lng: p.lng, lat: p.lat, height: p.height }).map((x, k) => x - c[k]) as [number, number, number]))
+      expect(d).toBeCloseTo(plan.range, 1)
+      // 方位は 70° → 0° へ、伏角は -35° → -90° へ、単調に（行き過ぎない）
+      const h = p.heading > 180 ? p.heading - 360 : p.heading
+      expect(h).toBeLessThanOrEqual(prevHeading + 1e-6)
+      expect(p.pitch).toBeLessThanOrEqual(prevPitch + 1e-6 || 0)
+      prevHeading = h
+      prevPitch = p.pitch
+    }
+  })
+  it('方位は、短いほうの回り方（350° → 0° は +10°、10° → 350° は -20°）', () => {
+    expect(headingDelta(350, 0)).toBeCloseTo(10, 6)
+    expect(headingDelta(10, 350)).toBeCloseTo(-20, 6)
+    expect(headingDelta(90, 0)).toBeCloseTo(-90, 6)
+    expect(headingDelta(0, 180)).toBeCloseTo(-180, 6)
+    const p350 = { ...pose, heading: 350 }
+    const plan = planReset(p350, groundTarget(p350), 'north')!
+    const mid = poseAt(plan, 0.5)
+    expect(Math.abs(headingDelta(mid.heading, 355))).toBeLessThan(2) // 北をまたいで、短い側を回る
+  })
+  it('イージング: 両端は 0 と 1、中央は 0.5、単調増加。長さは、回す角度が大きいほど長い（400〜900 ms）', () => {
+    expect(easeInOutCubic(0)).toBe(0)
+    expect(easeInOutCubic(1)).toBe(1)
+    expect(easeInOutCubic(0.5)).toBeCloseTo(0.5, 9)
+    let prev = -1
+    for (let t = 0; t <= 1.0001; t += 0.05) {
+      const e = easeInOutCubic(Math.min(t, 1))
+      expect(e).toBeGreaterThanOrEqual(prev)
+      prev = e
+    }
+    const at = (p: CameraPose) => planReset(p, groundTarget(p), 'both')!
+    const small = resetDuration(at({ ...pose, heading: 5, pitch: -88 }))
+    const big = resetDuration(at({ ...pose, heading: 180, pitch: -10 }))
+    expect(small).toBe(400)
+    expect(big).toBe(900)
+  })
+  it('カメラが軸の点の上（距離なし）のときは、計画が無い（null）', () => {
+    expect(planReset({ ...pose, height: 0 }, { lng: pose.lng, lat: pose.lat, height: 0 }, 'north')).toBeNull()
   })
 })

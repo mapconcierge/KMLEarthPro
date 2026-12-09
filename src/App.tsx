@@ -13,6 +13,7 @@ import Statusbar from './components/Statusbar'
 import { useEngineStore } from './store/engineStore'
 import { startNetworkLinks } from './kml/linkManager'
 import { startCameraSync } from './store/cameraStore'
+import { installCameraShortcuts } from './store/cameraShortcuts'
 import './App.css'
 
 export default function App() {
@@ -21,6 +22,8 @@ export default function App() {
   useEffect(() => startNetworkLinks(), [])
   // エンジンを切り替えたとき、カメラ位置を引き継ぐ（Issue #9）
   useEffect(() => startCameraSync(), [])
+  // ショートカット N（北を上）・U（直下視）・R（北を上＆直下視）。3 エンジン共通
+  useEffect(() => installCameraShortcuts(), [])
 
   return (
     <div className="app-layout">

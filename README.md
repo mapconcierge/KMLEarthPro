@@ -27,6 +27,7 @@ KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブ
    - 座標と KML の名前はブラウザ内だけで検索します
    - 地名は [Nominatim](https://nominatim.org/)（OpenStreetMap の公開ジオコーダ）で検索します。**Enter を押したときだけ、入力した文字列が Nominatim へ送られます**（自動補完なし）。広域の結果は 500 km の高さまでの表示に丸めます
 5. 左サイドバーの「レイヤ」で、EOxCloudless 2025（Sentinel-2 の雲なしモザイク画像。既定でオン。3 エンジン共通）、地形（Mapterhorn の標高の 3 次元表示。既定でオン。オフにすると平らな地球になり、高度つきの KML・カメラの標高も 0 m 扱い）、ベースマップ（MapLibre・CesiumJS は OpenFreeMap、Navara は Papers）、PLATEAU 建築物〈CesiumJS のみ〉・建物（全世界）〈3 エンジン共通。Navara・CesiumJS は Re:Earth Buildings、MapLibre は OpenFreeMap の建物〉の表示を切り替えます。ベースマップを隠しても、地形と KML は隠れません（MapLibre の建物はベースマップの一部なので、一緒に隠れます）
+6. ショートカットキー（3 エンジン共通。入力欄の中では使いません）: **N** = 北を上に向ける、**U** = カメラを直下視にする、**R** = 北を上＆直下視。見ている地点（画面の中心の地表）を軸にカメラを回します
 
 ## ローカル開発 / Local Development
 

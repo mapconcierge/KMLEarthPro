@@ -18,6 +18,9 @@ export default function Statusbar() {
       <span className="status-item">緯度: —</span>
       <span className="status-item">標高: —</span>
       <span className="status-sep" />
+      <span className="status-item status-keys" title="ショートカットキー（3 エンジン共通）: N = 北を上に向ける、U = カメラを直下視にする、R = 北を上＆直下視">
+        <kbd>N</kbd> 北 <kbd>U</kbd> 直下 <kbd>R</kbd> リセット
+      </span>
       <span className="status-item engine-label">{ENGINE_LABELS[engine]}</span>
       <a
         className="status-github"

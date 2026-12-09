@@ -83,7 +83,8 @@ for (const eng of ENGINES) {
     // B: 塗りだけ（輪郭線なし）
     expect(r.B.fill, 'B の塗り').toBeGreaterThan(200)
     // C: 輪郭線だけ（塗りなし）。Cesium は輪郭線を描けない
-    expect(r.C.fill, 'C の塗り（fill=0）').toBeLessThan(40)
+    // 背景に青っぽい画素が混じる（Cesium は実時刻の太陽光で陰影がつくので、時間帯で背景の色が変わる）ため、塗りありの 10% 未満（下限 40）で判定する
+    expect(r.C.fill, 'C の塗り（fill=0）').toBeLessThan(Math.max(40, Math.min(r.A.fill, r.B.fill) * 0.1))
     if (eng.outlines) {
       expect(r.A.outline, 'A の輪郭線').toBeGreaterThan(15)
       expect(r.B.outline, 'B の輪郭線（outline=0）').toBeLessThan(5)

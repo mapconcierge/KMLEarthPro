@@ -8,8 +8,15 @@
 .map-view-canvas {
   width: 100%;
   height: 100%;
-  /* 地球の外側（MapLibre の canvas は透明）は黒。星空は MapView が背景画像（静的）として足す */
+  /* 地球の外側（MapLibre の canvas は透明）は黒。星空は、その後ろの canvas（.map-starfield）に MapView が描く */
   background-color: #000000;
+}
+.map-starfield {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 .map-drophint {
   position: absolute;

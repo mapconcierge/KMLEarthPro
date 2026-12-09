@@ -50,10 +50,12 @@ describe('MapLibre のベースマップの表示切替', () => {
       setBasemapVisible(m, layers, true, true)
       expect(Object.values(vis(m)).every((v) => v === 'visible')).toBe(true)
     })
-    it('ベースマップがオフなら、建物がオンでも建物は隠れる（建物はベースマップの一部）', () => {
+    it('ベースマップがオフでも、建物がオンなら建物だけが出る（建物はベースマップと独立）。建物もオフならすべて隠れる', () => {
       const m = fakeMap(style)
       const layers = captureBaseLayers(m)
       setBasemapVisible(m, layers, false, true)
+      expect(vis(m)).toEqual({ background: 'none', water: 'none', building: 'visible', 'building-3d': 'visible' })
+      setBasemapVisible(m, layers, false, false)
       expect(Object.values(vis(m)).every((v) => v === 'none')).toBe(true)
       // ベースマップを戻すとき、建物がオフなら建物は隠れたまま
       setBasemapVisible(m, layers, true, false)

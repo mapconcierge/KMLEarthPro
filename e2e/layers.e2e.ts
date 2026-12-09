@@ -88,8 +88,13 @@ test('MapLibre: OpenFreeMap のチェックで、ベースマップ（スタイ�
   const visibleAtStart = on.base.filter((v: string) => v === 'visible').length
   const brightOn = await cornerBrightness(page)
 
+  // ベースマップをオフ: 建物以外のスタイルのレイヤーがすべて隠れる（建物は、「建物（全世界）」のチェックで決まる独立のレイヤー）
   await basemapBox(page).uncheck()
-  await expect.poll(async () => (await debug(page, 'maplibre')).base.every((v: string) => v === 'none')).toBe(true)
+  const onlyBuildingsVisible = async () => {
+    const d = await debug(page, 'maplibre')
+    return d.base.filter((v: string) => v === 'visible').length === d.buildings.filter((v: string) => v === 'visible').length
+  }
+  await expect.poll(onlyBuildingsVisible).toBe(true)
   const off = await debug(page, 'maplibre')
   expect(off.hillshade, '地形の陰影は残る').toBe('visible')
   expect(off.terrain, '地形は残る').toBe(true)
@@ -171,7 +176,13 @@ test('チェックの状態は、エンジンの切替をまたいで保たれ�
   await page.getByText('CesiumJS', { exact: false }).first().click()
   await expect.poll(() => debug(page, 'cesium-imagery'), { timeout: 60_000 }).toEqual([false, false])
   await page.getByText('MapLibre GL JS', { exact: false }).first().click()
-  await expect.poll(async () => (await debug(page, 'maplibre'))?.base?.every((v: string) => v === 'none') === true).toBe(true)
+  // 建物以外のスタイルのレイヤーは隠れたまま（建物は、独立のチェックで決まる）
+  await expect
+    .poll(async () => {
+      const d = await debug(page, 'maplibre')
+      return !!d?.base && d.base.filter((v: string) => v === 'visible').length === d.buildings.filter((v: string) => v === 'visible').length
+    })
+    .toBe(true)
   await expect(basemapBox(page)).not.toBeChecked()
 })
 
@@ -244,7 +255,7 @@ async function grayBuildingPixels(page: Page): Promise<number> {
   }, shot)
 }
 
-test('MapLibre: 建物（全世界）のチェックで、スタイルの建物のレイヤーだけが隠れる。ベースマップとの組み合わせも正しい', async ({ page }) => {
+test('MapLibre: 建物（全世界）のチェックで、スタイルの建物のレイヤーだけが隠れる。ベースマップがオフでも、建物だけが出せる', async ({ page }) => {
   test.setTimeout(180_000)
   await page.goto('')
   await page.locator('.map-view').waitFor()
@@ -269,9 +280,12 @@ test('MapLibre: 建物（全世界）のチェックで、スタイルの建物�
   await buildingsBox(page).check()
   await expect.poll(async () => (await dbg()).base.filter((v) => v === 'visible').length).toBe(baseVisible)
 
-  // 建物がオンでもベースマップがオフなら、建物は隠れる（建物はベースマップの一部）
+  // ベースマップがオフでも、建物がオンなら建物（3 次元）だけが出る（建物はベースマップと独立）。建物もオフならすべて隠れる
   await basemapBox(page).uncheck()
-  await expect.poll(async () => (await dbg()).buildings.every((v) => v === 'none')).toBe(true)
+  await expect.poll(async () => (await dbg()).base.filter((v) => v === 'visible').length).toBe(2)
+  expect((await dbg()).buildings.every((v) => v === 'visible')).toBe(true)
+  await buildingsBox(page).uncheck()
+  await expect.poll(async () => (await dbg()).base.every((v) => v === 'none')).toBe(true)
   expect((await dbg()).hillshade, '地形の陰影は残る').toBe('visible')
 })
 

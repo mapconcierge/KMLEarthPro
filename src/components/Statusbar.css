@@ -29,3 +29,17 @@
 .status-github:focus-visible {
   color: #7eb8f7;
 }
+
+/* ショートカットキーのヒント（N・U・R） */
+.status-keys {
+  color: #8a8fa0;
+}
+.status-keys kbd {
+  margin-left: 4px;
+  padding: 0 4px;
+  color: #c8c8d8;
+  font: inherit;
+  font-size: 0.7rem;
+  border: 1px solid #3a3a55;
+  border-radius: 3px;
+}

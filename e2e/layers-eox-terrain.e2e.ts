@@ -43,15 +43,21 @@ plain('既定: 見出しは「レイヤ」。EOxCloudless 2025 と地形だけ�
   // 並び: 上から PLATEAU・建物（全世界）・OpenFreeMap・EOxCloudless 2025・地形（下から 地形・EOx・OpenFreeMap・建物・PLATEAU の重なり）
   await expect(page.locator('.layer-list > li label')).toHaveText([/PLATEAU 建築物/, /建物（全世界）/, /OpenFreeMap/, /EOxCloudless 2025/, /地形/])
   await expect(page.locator('.layer-note', { hasText: 'CC BY-NC-SA 4.0' })).toHaveCount(1)
-  // MapLibre の背景（地球の外側）は黒 #000000。星空の背景画像が敷かれる
-  const bg = await page.locator('.map-view-canvas').evaluate((el) => ({ color: getComputedStyle(el).backgroundColor, image: getComputedStyle(el).backgroundImage }))
-  expect(bg.color).toBe('rgb(0, 0, 0)')
-  expect(bg.image).toContain('data:image/png')
+  // MapLibre の背景（地球の外側）は黒 #000000。その後ろに、星の canvas が敷かれる
+  expect(await page.locator('.map-view-canvas').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)')
+  await expect(page.locator('.map-starfield')).toHaveCount(1)
   await expect.poll(async () => (await debug(page, 'maplibre'))?.eox, { timeout: 60_000 }).toBe('visible')
   const ml = await debug(page, 'maplibre')
   expect(ml.base.every((v: string) => v === 'none')).toBe(true) // OpenFreeMap のレイヤは、すべて隠れている
   expect(ml.terrain).toBe(true)
   expect(ml.hillshade).toBe('visible')
+  // 建物（全世界）をオンにすると、OpenFreeMap がオフのままでも、MapLibre の 3 次元の建物（building・building-3d）だけが出る
+  await box(page, /建物（全世界）/).check()
+  await expect.poll(async () => (await debug(page, 'maplibre')).buildings.every((v: string) => v === 'visible')).toBe(true)
+  const withBuildings = await debug(page, 'maplibre')
+  expect(withBuildings.base.filter((v: string) => v === 'visible')).toHaveLength(withBuildings.buildings.length)
+  await box(page, /建物（全世界）/).uncheck()
+  await expect.poll(async () => (await debug(page, 'maplibre')).base.every((v: string) => v === 'none')).toBe(true)
 })
 
 for (const eng of ENGINES) {

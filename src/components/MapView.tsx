@@ -19,7 +19,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useLayerStore } from '../store/layerStore'
-import { starfieldDataUrl } from '../adapters/starfield'
+import { drawStars, makeStars, projectStars } from '../adapters/starfield'
 import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILE_SIZE, EOX_TILES } from '../adapters/eox-cloudless'
 import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
@@ -46,9 +46,6 @@ export default function MapView() {
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
 
-    // 地球の外側（canvas は透明）は、黒（CSS）に星空を敷く。静的な背景画像なので、描画の負荷は無い
-    const stars = starfieldDataUrl()
-    if (stars) containerRef.current.style.backgroundImage = `url(${stars})`
     // 初期カメラは 3 エンジン共通のカメラ位置（日本の上空）から換算する（Issue #9）
     const initial = poseToCenterZoom(INITIAL_POSE, containerRef.current.clientHeight)
     const map = new Map({
@@ -62,6 +59,34 @@ export default function MapView() {
     // 縦画角を Navara / Cesium と同じ 50° にそろえる（既定は 36.87°）
     map.setVerticalFieldOfView(VERTICAL_FOV_DEG)
     mapRef.current = map
+
+    // 星空: 地球の外側（地図の canvas は透明）は黒（CSS）で、その後ろに星の canvas を敷く。
+    // 星は天球上の方向で持ち、地図のカメラ（中心・方位・伏角）が変わるたびに投影し直すので、マウス操作に合わせて動く
+    const starCanvas = document.createElement('canvas')
+    starCanvas.className = 'map-starfield'
+    starCanvas.setAttribute('aria-hidden', 'true')
+    containerRef.current.prepend(starCanvas)
+    const stars = makeStars()
+    let starFrame = 0
+    const drawStarfield = () => {
+      starFrame = 0
+      const w = starCanvas.clientWidth
+      const h = starCanvas.clientHeight
+      if (w === 0 || h === 0) return
+      const dpr = window.devicePixelRatio || 1
+      if (starCanvas.width !== Math.round(w * dpr) || starCanvas.height !== Math.round(h * dpr)) {
+        starCanvas.width = Math.round(w * dpr)
+        starCanvas.height = Math.round(h * dpr)
+      }
+      const c = map.getCenter()
+      drawStars(starCanvas, projectStars(stars, { lng: c.lng, lat: c.lat, bearing: map.getBearing(), pitch: map.getPitch() }, w, h, VERTICAL_FOV_DEG), dpr)
+    }
+    const scheduleStarfield = () => {
+      if (!starFrame) starFrame = requestAnimationFrame(drawStarfield)
+    }
+    map.on('move', scheduleStarfield)
+    map.on('resize', scheduleStarfield)
+    scheduleStarfield()
 
     // ベースマップ（スタイルのレイヤー）の表示切替。アプリが足すレイヤー（地形の陰影・KML）は対象外にするため、
     // 読み込み直後（それらを足す前）のレイヤーを控える
@@ -388,6 +413,8 @@ export default function MapView() {
     resizeObserver.observe(containerRef.current)
 
     return () => {
+      cancelAnimationFrame(starFrame)
+      starCanvas.remove()
       resizeObserver.disconnect()
       unsubscribeKml()
       unsubscribeLayers()

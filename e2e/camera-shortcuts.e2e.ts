@@ -160,3 +160,38 @@ test('MapLibre: アニメーションの途中でマウスを押すと、そこ�
   await page.keyboard.press('n')
   await expect.poll(async () => northish((await poseOf(page, '2d-maplibre'))!.heading), { timeout: 20_000 }).toBeLessThan(1.5)
 })
+
+// マウスで動かしたあと（Navara は、標高の取得が完了しなくなる）でも、N・U・R が効く。
+// setPose だけで動かすテストでは、この状態にならず、見逃していた（本番で Navara のみショートカットが効かなかった）
+for (const eng of ENGINES) {
+  test(`${eng.label}: 地図をマウスでドラッグして動かしたあとでも、N・U・R が効く`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.goto('/')
+    await page.waitForTimeout(3000)
+    if (eng.id !== '2d-maplibre') await switchEngine(page, eng.id, eng.label, 2000)
+    await setPose(page, eng.id, POSE)
+    await page.waitForTimeout(8000)
+    // 実際のマウス操作（左ドラッグ）
+    await page.mouse.move(700, 450)
+    await page.mouse.down()
+    for (let i = 0; i < 12; i++) await page.mouse.move(700 + i * 12, 450, { steps: 2 })
+    await page.mouse.up()
+    await page.waitForTimeout(1500)
+    const heading = (await poseOf(page, eng.id))!.heading
+    expect(northish(heading), 'ドラッグのあとも、方位は北向きではない').toBeGreaterThan(20)
+
+    await page.keyboard.press('n')
+    await expect.poll(async () => northish((await poseOf(page, eng.id))!.heading), { timeout: 25_000, message: 'N: 北を上' }).toBeLessThan(1.5)
+    await setPose(page, eng.id, POSE)
+    await page.waitForTimeout(3000)
+    await page.mouse.move(700, 450)
+    await page.mouse.down()
+    for (let i = 0; i < 6; i++) await page.mouse.move(700 + i * 10, 450, { steps: 2 })
+    await page.mouse.up()
+    await page.waitForTimeout(1000)
+    await page.keyboard.press('u')
+    await expect.poll(async () => (await poseOf(page, eng.id))!.pitch, { timeout: 25_000, message: 'U: 直下視' }).toBeLessThan(-88.5)
+    await page.keyboard.press('r')
+    await expect.poll(async () => northish((await poseOf(page, eng.id))!.heading), { timeout: 25_000, message: 'R: 北を上' }).toBeLessThan(1.5)
+  })
+}

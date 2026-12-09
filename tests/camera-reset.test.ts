@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { easeInOutCubic, ecefToGeodetic, enuBasis, geodeticToEcef, headingDelta, planReset, poseAt, resetDuration, resetPose, type GeoPoint } from '../src/kml/camera-reset'
+import { easeInOutCubic, ecefToGeodetic, pivotFromPose, enuBasis, geodeticToEcef, headingDelta, planReset, poseAt, resetDuration, resetPose, type GeoPoint } from '../src/kml/camera-reset'
 import type { CameraPose } from '../src/kml/camera'
-import { CAMERA_SHORTCUTS, isEditableTarget } from '../src/store/cameraShortcuts'
+import { CAMERA_SHORTCUTS, isEditableTarget, withTimeout } from '../src/store/cameraShortcuts'
 
 type V = [number, number, number]
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -249,5 +249,47 @@ describe('アニメーション（planReset・poseAt）', () => {
   })
   it('カメラが軸の点の上（距離なし）のときは、計画が無い（null）', () => {
     expect(planReset({ ...pose, height: 0 }, { lng: pose.lng, lat: pose.lat, height: 0 }, 'north')).toBeNull()
+  })
+})
+
+describe('画面の中心の地表を、姿勢だけから求める（pivotFromPose）', () => {
+  it('視線の先の地表（高さ 0）に一致する。標高を渡すと、その高さの面との交点', () => {
+    const pose: CameraPose = { lng: 139.7454, lat: 35.6465, height: 1500, heading: 70, pitch: -40, roll: 0 }
+    const t = pivotFromPose(pose)
+    const ref = groundTarget(pose)
+    expect(t.lng).toBeCloseTo(ref.lng, 5)
+    expect(t.lat).toBeCloseTo(ref.lat, 5)
+    expect(t.height).toBe(0)
+    // 地表が 500 m の高さなら、交点はカメラに近づく（手前）
+    const high = pivotFromPose(pose, 500)
+    expect(high.height).toBe(500)
+    const d = (p: GeoPoint) => len(sub(geodeticToEcef(p), pos(pose)))
+    expect(d(high)).toBeLessThan(d(t))
+  })
+  it('真下を向けば、カメラの真下。視線が地表に当たらない（水平・空向き）ときも、カメラの真下', () => {
+    const down = pivotFromPose({ lng: 10, lat: 20, height: 3000, heading: 30, pitch: -90, roll: 0 })
+    expect(down.lng).toBeCloseTo(10, 6)
+    expect(down.lat).toBeCloseTo(20, 6)
+    const sky = pivotFromPose({ lng: 10, lat: 20, height: 3000, heading: 30, pitch: 10, roll: 0 })
+    expect(sky).toEqual({ lng: 10, lat: 20, height: 0 })
+  })
+  it('地球全体が見える遠い視点でも、視線が地球に当たる点（視線の上で、高さ 0）を返す。当たらなければ、カメラの真下', () => {
+    // 高さ 20,000 km から地球を見込む角度は、真下から約 14°。真下から 10° なら当たる
+    const far: CameraPose = { lng: 100, lat: -20, height: 20_000_000, heading: 120, pitch: -80, roll: 0 }
+    const t = pivotFromPose(far)
+    expect(t.height).toBe(0)
+    expect(miss(far, t)).toBeLessThan(1)
+    expect(t.lng === far.lng && t.lat === far.lat).toBe(false)
+    // 真下から 30°（地球の外を向く）は、当たらない
+    const off = pivotFromPose({ ...far, pitch: -60 })
+    expect(off).toEqual({ lng: 100, lat: -20, height: 0 })
+  })
+})
+
+describe('withTimeout', () => {
+  it('時間内なら値、超えたら null、拒否されたら null', async () => {
+    expect(await withTimeout(Promise.resolve(5), 50)).toBe(5)
+    expect(await withTimeout(new Promise<number>(() => {}), 20)).toBeNull() // 完了しない promise でも待ち続けない
+    expect(await withTimeout(Promise.reject(new Error('x')), 50)).toBeNull()
   })
 })

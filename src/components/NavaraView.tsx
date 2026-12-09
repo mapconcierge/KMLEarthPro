@@ -54,6 +54,9 @@ const BUILDINGS_TILESET = 'https://buildings.reearth.land/tileset.json'
 // 標高データの値自体に異常が無いことは確認済みだが、メッシュ側の原因は未特定。閾値に幅を持たせて付け外しの往復を防ぐ
 const TERRAIN_ADD_ZOOM = 10
 const TERRAIN_REMOVE_ZOOM = 9
+/** 標高の取得を待つ上限（ms）と、超えたあとに取りに行かない時間（ms） */
+const SAMPLE_TIMEOUT_MS = 1500
+const SAMPLE_PAUSE_MS = 4000
 const BUILDINGS_ADD_ZOOM = 14
 const BUILDINGS_REMOVE_ZOOM = 12
 // 夜側で建物が黒く潰れないように足す環境光の強さ
@@ -110,6 +113,34 @@ export default function NavaraView({ visible }: Props) {
       // （高度つきの KML・カメラの換算・groundHeight が、見えている地球と一致する）。取得できなければ undefined（呼び出し側が 0 m 扱い）
       const heightsAt = async (points: { lat: number; lng: number }[]): Promise<(number | undefined)[]> =>
         useLayerStore.getState().terrain ? (await view.sampleTerrainMostDetailed(dem, points)).map((r) => r.height) : points.map(() => 0)
+      // 画面操作・カメラ用の標高（unproject・groundHeight・飛行）。sampleTerrainMostDetailed は、マウスで動かしたあとなどに**完了しない**ことがある
+      // （Navara 0.3.1 で確認。待ち続けると、画面の点から地表を求める処理・ショートカットが止まる）。そこで、待つのは SAMPLE_TIMEOUT_MS までにして、
+      // 超えたら、しばらく（SAMPLE_PAUSE_MS）は標高を取りに行かず、直近に取れた標高（なければ 0 m）を返す。
+      // KML の高度の解決（描画）は、正確さが要るので、待つ（heightsAt のまま）
+      const sampleCache = new Map<string, number>()
+      const cacheKey = (p: { lat: number; lng: number }) => `${p.lng.toFixed(3)},${p.lat.toFixed(3)}`
+      let lastSampled = 0
+      let samplePausedUntil = 0
+      const quickHeightsAt = async (points: { lat: number; lng: number }[]): Promise<(number | undefined)[]> => {
+        if (!useLayerStore.getState().terrain) return points.map(() => 0)
+        const fallback = () => points.map((p) => sampleCache.get(cacheKey(p)) ?? lastSampled)
+        if (Date.now() < samplePausedUntil) return fallback()
+        const result = await Promise.race([
+          heightsAt(points).catch(() => null),
+          new Promise<null>((r) => setTimeout(() => r(null), SAMPLE_TIMEOUT_MS)),
+        ])
+        if (!result) {
+          samplePausedUntil = Date.now() + SAMPLE_PAUSE_MS
+          return fallback()
+        }
+        result.forEach((h, i) => {
+          if (typeof h === 'number' && Number.isFinite(h)) {
+            sampleCache.set(cacheKey(points[i]), h)
+            lastSampled = h
+          }
+        })
+        return result
+      }
       // エンジン切替でカメラ位置を引き継ぐための窓口（登録時に、保留されていたカメラがあれば適用される）
       useCameraStore.getState().register('3d-navara', {
         get: () => {
@@ -147,14 +178,14 @@ export default function NavaraView({ visible }: Props) {
             const k = `${lng.toFixed(5)},${lat.toFixed(5)}`
             let h = heights.get(k)
             if (h === undefined) {
-              h = (await heightsAt([{ lat, lng }]))[0] ?? 0
+              h = (await quickHeightsAt([{ lat, lng }]))[0] ?? 0
               heights.set(k, h)
             }
             return h
           }
           return unprojectByNewton(project, [x, y], g, ground)
         },
-        groundHeight: async (lng, lat) => (await heightsAt([{ lat, lng }]))[0] ?? 0,
+        groundHeight: async (lng, lat) => (await quickHeightsAt([{ lat, lng }]))[0] ?? 0,
       })
 
       // 標高タイルを地球表面として描画する
@@ -277,7 +308,7 @@ export default function NavaraView({ visible }: Props) {
       // kmlStore の文書を購読して描画する（エンジン切替で Navara が後から初期化されても
       // 読み込み済みの KML がここで描かれる）
       // 地形（DEM ソース）の標高。取得できなければ undefined（呼び出し側が 0 m 扱い）
-      const sampleTerrain = async (lng: number, lat: number) => (await heightsAt([{ lat, lng }]))[0]
+      const sampleTerrain = async (lng: number, lat: number) => (await quickHeightsAt([{ lat, lng }]))[0]
       const pending: NavaraKml = { parts: [] }
       const rendered: Record<string, NavaraKml> = {}
       registerDebug('rendered-navara', () => Object.keys(rendered).filter((id) => rendered[id] !== pending))

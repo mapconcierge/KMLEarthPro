@@ -1,4 +1,4 @@
-import { easeInOutCubic, planReset, poseAt, resetDuration, resetPose, type ResetMode, type ResetPlan } from '../kml/camera-reset'
+import { easeInOutCubic, pivotFromPose, planReset, poseAt, resetDuration, resetPose, type ResetMode, type ResetPlan } from '../kml/camera-reset'
 import type { CameraPose } from '../kml/camera'
 import { useCameraStore } from './cameraStore'
 import { useEngineStore } from './engineStore'
@@ -12,6 +12,26 @@ export function isEditableTarget(t: EventTarget | null): boolean {
   return t instanceof HTMLInputElement
     ? !['checkbox', 'radio', 'button', 'range', 'color'].includes(t.type)
     : t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable
+}
+
+/** 画面の中心の地表を、地図エンジンに問い合わせて待つ時間（ms）。これを超えたら、姿勢から求める */
+export const PIVOT_TIMEOUT_MS = 600
+
+/** promise を待つ。ms を超えたら null（元の promise は、そのまま続く） */
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms)
+    p.then(
+      (v) => {
+        clearTimeout(timer)
+        resolve(v)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(null)
+      },
+    )
+  })
 }
 
 /** 動いているアニメーションの番号（新しい操作・利用者のマウス操作で、古いアニメーションを止める） */
@@ -55,9 +75,17 @@ export async function resetCamera(mode: ResetMode, options: { animated?: boolean
   if (!access || !access.get()) return false
   cancelCameraAnimation() // 動いている途中なら、いまの位置から新しい計画を立てる
   const area = document.querySelector('.map-area')?.getBoundingClientRect()
-  const target = access.unproject && area ? await access.unproject(area.width / 2, area.height / 2).catch(() => null) : null
+  // 画面の中心の地表を、地図エンジンに問い合わせる。Navara は、標高の取得が終わらないことがある（マウスで動かしたあと）ので、
+  // 待たない: 一定時間で諦め、カメラの姿勢だけから求めた点（pivotFromPose）を使う
+  const asked =
+    access.unproject && area
+      ? await withTimeout(access.unproject(area.width / 2, area.height / 2).catch(() => null), PIVOT_TIMEOUT_MS)
+      : null
   const pose: CameraPose | null = access.get() // 地点を求めている間に動いていても、いまの位置から
   if (!pose) return false
+  // 求められなかったときは、カメラの真下の標高（これも待たない）を地表の高さとして、視線との交点を軸にする
+  const below = asked || !access.groundHeight ? null : await withTimeout(access.groundHeight(pose.lng, pose.lat), PIVOT_TIMEOUT_MS / 2)
+  const target = asked ?? pivotFromPose(pose, below ?? 0)
   const plan = planReset(pose, target, mode)
   if (!plan || options.animated === false || reducedMotion()) {
     await access.set(resetPose(pose, target, mode))

@@ -80,6 +80,40 @@ function toHeadingPitch(b: ReturnType<typeof enuBasis>, d: Vec3, fallbackHeading
   return { heading: horizontal < 1e-7 ? fallbackHeading : (deg(Math.atan2(e, n)) + 360) % 360, pitch: deg(Math.asin(Math.max(-1, Math.min(1, up)))) }
 }
 
+/**
+ * カメラの向きの先の地表の点（画面の中心の地表）を、カメラの姿勢だけから求める。標高データに頼らない（高さ groundHeight の面との交点）。
+ * 画面の中心の地表を地図エンジンに問い合わせる（unproject）のが、標高の取得待ちなどで終わらないときの代わりにする。
+ * 視線が地表に当たらない（空・水平線を向いている）ときは、カメラの真下の地表
+ */
+export function pivotFromPose(pose: CameraPose, groundHeight = 0): GeoPoint {
+  const c = geodeticToEcef({ lng: pose.lng, lat: pose.lat, height: pose.height })
+  const f = direction(enuBasis(pose.lng, pose.lat), pose.heading, pose.pitch)
+  const nadir: GeoPoint = { lng: pose.lng, lat: pose.lat, height: groundHeight }
+  if (pose.height <= groundHeight) return nadir
+  const heightAt = (s: number) => ecefToGeodetic(mix(c, f, s)).height - groundHeight
+  // 視線に沿って、高さが groundHeight を下回る最初の点を探す（粗い刻みで挟んで、二分法）。上限は、地球の直径の 2 倍
+  const max = 2 * 2 * 6_371_000 + pose.height
+  const steps = 400
+  let lo = 0
+  let hi = -1
+  for (let i = 1; i <= steps; i++) {
+    const s = (max * i) / steps
+    if (heightAt(s) <= 0) {
+      hi = s
+      break
+    }
+    lo = s
+  }
+  if (hi < 0) return nadir
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2
+    if (heightAt(mid) > 0) lo = mid
+    else hi = mid
+  }
+  const g = ecefToGeodetic(mix(c, f, (lo + hi) / 2))
+  return { lng: g.lng, lat: g.lat, height: groundHeight }
+}
+
 /** リセットの計画: 軸の点・距離・（その点で測った）方位と伏角の、いまと終わり */
 export interface ResetPlan {
   target: GeoPoint

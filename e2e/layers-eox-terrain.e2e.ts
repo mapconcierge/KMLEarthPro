@@ -26,6 +26,9 @@ const groundAt = (page: Page, id: string, lng: number, lat: number) =>
     [id, lng, lat] as const,
   ) as Promise<number>
 
+/** MapLibre の地図が読み込まれ、debug の窓口が登録されるまで待つ（外部のスタイル・タイルの読み込みが遅いと、3 秒では足りない） */
+const waitForMapLibre = (page: Page) => expect.poll(async () => !!(await debug(page, 'maplibre-map')), { timeout: 90_000, intervals: [1000] }).toBe(true)
+
 /** EOx の表示状態（エンジンごとの debug フック） */
 const eoxShown = async (page: Page, id: string) =>
   id === '2d-maplibre' ? (await debug(page, 'maplibre')).eox === 'visible' : id === '3d-navara' ? await debug(page, 'navara-eox') : await debug(page, 'cesium-eox')
@@ -66,6 +69,7 @@ for (const eng of ENGINES) {
     await page.goto('/')
     await page.waitForTimeout(3000)
     if (eng.id !== '2d-maplibre') await switchEngine(page, eng.id, eng.label, 2000)
+    else await waitForMapLibre(page)
     await expect.poll(() => eoxShown(page, eng.id), { timeout: 60_000 }).toBe(false) // 従来の既定（fixtures）では、オフ
     await box(page, /EOxCloudless 2025/).check()
     await expect.poll(() => eoxShown(page, eng.id)).toBe(true)
@@ -80,6 +84,7 @@ for (const eng of ENGINES) {
     await page.goto('/')
     await page.waitForTimeout(3000)
     if (eng.id !== '2d-maplibre') await switchEngine(page, eng.id, eng.label, 2000)
+    else await waitForMapLibre(page)
     await setPose(page, eng.id, { lng: 138.73, lat: 35.36, height: 30000, heading: 0, pitch: -89.9 })
     // 富士山の山頂付近（標高 3,700 m 級）。地形が読み込まれるのを待つ
     await expect.poll(() => groundAt(page, eng.id, 138.7278, 35.3606), { timeout: 90_000 }).toBeGreaterThan(2500)

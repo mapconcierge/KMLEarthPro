@@ -181,6 +181,9 @@ function watchBuildings(viewer: Viewer) {
     loaded.clear()
   }
 
+  /** PLATEAU を載せるべきか（チェックがオンで、建物が意味を持つ高さ）。読み込みの途中でも、確かめ直す */
+  const plateauWanted = () => useLayerStore.getState().plateau && viewer.camera.positionCartographic.height <= BUILDINGS_MAX_HEIGHT
+
   const update = async () => {
     if (updating) return
     updating = true
@@ -217,7 +220,15 @@ function watchBuildings(viewer: Viewer) {
       if (!index) {
         if (indexPending) return
         indexPending = true
-        index = (await fetch(PLATEAU_INDEX_URL).then((r) => r.json())) as PlateauEntry[]
+        try {
+          index = (await fetch(PLATEAU_INDEX_URL).then((r) => r.json())) as PlateauEntry[]
+        } catch (err) {
+          // 一時的な失敗で、二度と読み込めなくならないようにする（次の更新で取り直す）
+          console.error('[PLATEAU] 索引の読み込みに失敗:', err)
+          return
+        } finally {
+          indexPending = false
+        }
       }
 
       // 保持範囲から外れたものを先に外し、上限の枠を空ける
@@ -230,11 +241,21 @@ function watchBuildings(viewer: Viewer) {
 
       const wanted = index.filter((e) => intersects(e, loadArea) && !loaded.has(e.url))
       for (const entry of wanted.slice(0, PLATEAU_MAX_TILESETS - loaded.size)) {
+        // 読み込み中（ネットワーク待ち）にチェックが外された・遠く離れたら、残りは読み込まない。
+        // 1 件ごとに数秒かかる回線では、確認しないと、外したあとも読み込みが続いて建物が増え続けた
+        if (!plateauWanted()) break
         try {
           const tileset = await Cesium.Cesium3DTileset.fromUrl(entry.url, BUILDINGS_TILESET_OPTIONS)
           await styleBuildings(tileset)
-          // 読み込み中に範囲から外れていたら捨てる
-          if (!intersects(entry, keepArea)) continue
+          // 読み込み中にオフにされた・範囲から外れていたら捨てる
+          if (!plateauWanted()) {
+            tileset.destroy()
+            break
+          }
+          if (!intersects(entry, keepArea)) {
+            tileset.destroy()
+            continue
+          }
           viewer.scene.primitives.add(tileset)
           loaded.set(entry.url, { tileset, entry })
           if (!creditShown) {
@@ -307,6 +328,12 @@ function watchBuildings(viewer: Viewer) {
           clippingPolygons: clipping,
         })
         await styleBuildings(tileset)
+        // 読み込み中にオフにされた（高さが離れた）ら、載せずに捨てる
+        if (!(useLayerStore.getState().globalBuildings && viewer.camera.positionCartographic.height <= BUILDINGS_MAX_HEIGHT)) {
+          tileset.destroy()
+          clipping.destroy()
+          return
+        }
         viewer.scene.primitives.add(tileset)
         viewer.creditDisplay.addStaticCredit(new Cesium.Credit(GLOBAL_BUILDINGS_CREDIT, true))
         globalTileset = tileset

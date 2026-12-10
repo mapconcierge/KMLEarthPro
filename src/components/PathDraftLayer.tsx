@@ -87,6 +87,9 @@ export default function PathDraftLayer() {
   const dragIndex = useRef(0)
   const busy = useRef(false)
   const latest = useRef<[number, number] | null>(null)
+  // 離したあとに、正確な位置へ直す（ドラッグ中は、標高の取得を待たない fast で追従する）
+  const lastTarget = useRef<[number, number] | null>(null)
+  const needSettle = useRef(false)
   const run = async () => {
     if (busy.current) return
     busy.current = true
@@ -97,8 +100,16 @@ export default function PathDraftLayer() {
         const d = usePathDraft.getState().draft
         const i = dragIndex.current
         const p = d?.points[i]
-        const hit = p ? await accessOf()?.unproject?.(target[0], target[1], [p.lng, p.lat]) : null
+        const hit = p ? await accessOf()?.unproject?.(target[0], target[1], [p.lng, p.lat], { fast: true }) : null
         if (hit) usePathDraft.getState().movePoint(i, { lng: hit.lng, lat: hit.lat, height: hit.height })
+      }
+      // 離したあと: 最後の位置を、標高の取得を待って正確に直す（動かし直されていたら、やめる）
+      if (!drag.current && needSettle.current && lastTarget.current) {
+        needSettle.current = false
+        const i = dragIndex.current
+        const p = usePathDraft.getState().draft?.points[i]
+        const hit = p ? await accessOf()?.unproject?.(lastTarget.current[0], lastTarget.current[1], [p.lng, p.lat]) : null
+        if (hit && !drag.current && !latest.current) usePathDraft.getState().movePoint(i, { lng: hit.lng, lat: hit.lat, height: hit.height })
       }
     } finally {
       busy.current = false
@@ -189,6 +200,8 @@ export default function PathDraftLayer() {
     if (!d.moved) return
     const r = layerRef.current!.getBoundingClientRect()
     latest.current = [e.clientX - r.left - d.dx, e.clientY - r.top - d.dy]
+    lastTarget.current = latest.current
+    needSettle.current = true
     void run()
   }
 
@@ -198,5 +211,6 @@ export default function PathDraftLayer() {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
     // 点のつかみ（begun=false）は、動かさなかったら、積んだ 1 手を取り消す（クリックで選択しただけ）。中点の挿入は、挿入の 1 手を残す
     if (d && !d.begun) usePathDraft.getState().endMove(d.moved)
+    if (d?.moved) void run() // 離したあと、正確な位置へ直す（処理中なら、終わったあとに）
   }
 }

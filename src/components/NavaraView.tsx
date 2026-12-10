@@ -141,6 +141,19 @@ export default function NavaraView({ visible }: Props) {
         })
         return result
       }
+      // 手元の標高（待たない）: 近く（約 100 m）で取れた標高、なければ直近に取れた標高。未取得なら、裏で取りに行く（重複して取らない）
+      const warming = new Set<string>()
+      const fastGroundAt = (lng: number, lat: number): number => {
+        if (!useLayerStore.getState().terrain) return 0
+        const p = { lng, lat }
+        const k = cacheKey(p)
+        const cached = sampleCache.get(k)
+        if (cached === undefined && !warming.has(k) && warming.size < 8) {
+          warming.add(k)
+          void quickHeightsAt([p]).finally(() => warming.delete(k))
+        }
+        return cached ?? lastSampled
+      }
       // エンジン切替でカメラ位置を引き継ぐための窓口（登録時に、保留されていたカメラがあれば適用される）
       useCameraStore.getState().register('3d-navara', {
         get: () => {
@@ -163,7 +176,7 @@ export default function NavaraView({ visible }: Props) {
         },
         // project の逆引き（ニュートン法）。地形の標高（DEM）は、反復の中で地点ごとに引き直す。
         // 初期値は guess（ドラッグ中は直前の位置）、無ければカメラの真下
-        unproject: async (x, y, guess) => {
+        unproject: async (x, y, guess, options) => {
           const project = (lng: number, lat: number, height: number): [number, number] | null => {
             const r = view.canvas.getBoundingClientRect()
             const ndc = geodeticToVector3({ lng, lat, height }).project(view.camera.raw)
@@ -183,7 +196,9 @@ export default function NavaraView({ visible }: Props) {
             }
             return h
           }
-          return unprojectByNewton(project, [x, y], g, ground)
+          // ドラッグ中（fast）は、標高の取得を待たない。標高タイルが未取得の場所へ動かすと、取得を待つ間、ピン・点が引きずられて遅れるため。
+          // 手元の標高（近くで取れたもの）で求め、取得は裏で進める（次の動きから効く）。離したあとは、正確な位置に直す
+          return unprojectByNewton(project, [x, y], g, options?.fast ? async (lng, lat) => fastGroundAt(lng, lat) : ground)
         },
         groundHeight: async (lng, lat) => (await quickHeightsAt([{ lat, lng }]))[0] ?? 0,
       })

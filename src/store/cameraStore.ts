@@ -27,7 +27,13 @@ export interface CameraAccess {
    * 画面の点（キャンバス左上からの CSS px）が指す地表の点（経度・緯度・地表の楕円体高）。空を指す等で求まらないときは null。
    * 目印のドラッグ・画面中心への仮置きに使う。guess は、求め方の初期値（ドラッグ中は直前の位置）。project と必ず一致する
    */
-  unproject?: (x: number, y: number, guess?: [number, number]) => Promise<{ lng: number; lat: number; height: number } | null>
+  unproject?: (
+    x: number,
+    y: number,
+    guess?: [number, number],
+    /** fast: ドラッグ中の追従用。標高の取得を待たず、手元にある標高で求める（Navara。ほかのエンジンは、もともと待たないので同じ）。離したあとは、fast なしで正確な位置に直す */
+    options?: { fast?: boolean },
+  ) => Promise<{ lng: number; lat: number; height: number } | null>
   /** 経緯度の地表の楕円体高（m）。既存の目印を編集するときに、ピンを地表に置く（project の高さ）ために使う。分からなければ 0 */
   groundHeight?: (lng: number, lat: number) => Promise<number>
 }

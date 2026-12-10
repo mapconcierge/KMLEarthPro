@@ -27,6 +27,20 @@ const tip = (page: Page, hot = { x: 20 / 64, y: 2 / 64 }) =>
     const r = el.getBoundingClientRect()
     return { x: r.left + h.x * r.width, y: r.bottom - h.y * r.height }
   }, hot)
+/** ピンの先端が止まる（0.3 秒おきの 3 回が同じ位置）まで待って、その位置を返す（Navara は、離したあとに標高を取って、位置を正確に直す） */
+async function settledTip(page: Page, timeout = 20_000) {
+  let prev = await tip(page)
+  let same = 0
+  const t0 = Date.now()
+  while (Date.now() - t0 < timeout) {
+    await page.waitForTimeout(300)
+    const cur = await tip(page)
+    same = Math.hypot(cur.x - prev.x, cur.y - prev.y) < 0.5 ? same + 1 : 0
+    prev = cur
+    if (same >= 3) break
+  }
+  return prev
+}
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'プロパティ' })
 const addMarker = async (page: Page) => {
   await page.locator('.kml-name').first().click({ button: 'right' })
@@ -70,8 +84,7 @@ for (const eng of ENGINES) {
     await page.mouse.move(from.x + 120, from.y + 60, { steps: 6 })
     await page.mouse.up()
     await expect.poll(async () => Number(await dlg.getByLabel('経度').inputValue()), { timeout: 10_000 }).not.toBe(lng0)
-    await page.waitForTimeout(500)
-    const t1 = await tip(page)
+    const t1 = await settledTip(page)
     expect(Math.abs(t1.x - (t0.x + 120))).toBeLessThan(3)
     expect(Math.abs(t1.y - (t0.y + 60))).toBeLessThan(3)
     const lng1 = Number(await dlg.getByLabel('経度').inputValue())
@@ -486,3 +499,38 @@ for (const eng of ENGINES) {
     expect(kept.c[1]).toBeCloseTo(after.c[1], 7)
   })
 }
+
+// 標高タイルの応答が遅くても、ドラッグ中のピンは、標高の取得を待たずに追従する（Navara）。
+// 以前は、動かした先の標高タイルの取得を 1 回ごとに待ったので、ピンがポインターに大きく遅れた（E2E が回線の状況で不安定だった原因）
+test('Navara 3D: 標高タイルの応答が遅くても、ドラッグ中のピンはポインターに追従し、離したあと正確な位置に落ち着く', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.route(/terrain\.reearth\.land/, async (r) => {
+    await new Promise((x) => setTimeout(x, 800))
+    await r.continue()
+  })
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await switchEngine(page, '3d-navara', 'Navara 3D', 2000)
+  await dropText(page, 'A.kml', A)
+  await expect.poll(() => rendered(page, 'rendered-navara').then((r) => r.length), { timeout: 60_000 }).toBeGreaterThan(0)
+  await page.waitForTimeout(6000)
+  await addMarker(page)
+  await expect(page.getByTestId('draft-pin')).toBeVisible()
+  const t0 = await settledTip(page)
+  const pin = page.getByTestId('draft-pin')
+  const box = (await pin.boundingBox())!
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 3 }
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 60, from.y + 30, { steps: 6 })
+  await page.mouse.move(from.x + 120, from.y + 60, { steps: 6 })
+  // 離す前（ドラッグ中）。ポインターを止めて 0.4 秒後に、ピンはほぼ追従している（標高の取得待ちで引きずられない）
+  await page.waitForTimeout(400)
+  const during = await tip(page)
+  expect(Math.hypot(during.x - (t0.x + 120), during.y - (t0.y + 60)), 'ドラッグ中、ピンはポインターに追従する').toBeLessThan(25)
+  await page.mouse.up()
+  // 離したあと、正確な位置に落ち着く
+  const settled = await settledTip(page)
+  expect(Math.abs(settled.x - (t0.x + 120))).toBeLessThan(3)
+  expect(Math.abs(settled.y - (t0.y + 60))).toBeLessThan(3)
+})

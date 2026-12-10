@@ -18,6 +18,9 @@ export default function PlacemarkDraftLayer() {
   const grab = useRef<{ dx: number; dy: number } | null>(null)
   const busy = useRef(false)
   const latest = useRef<[number, number] | null>(null)
+  // 離したあとに、正確な位置へ直す（ドラッグ中は、標高の取得を待たない fast で追従する）
+  const lastTarget = useRef<[number, number] | null>(null)
+  const needSettle = useRef(false)
 
   // ドラフトがある間、毎フレーム、画面位置を更新する（カメラの移動・エンジンの切替に追従）
   const active = !!draft
@@ -61,8 +64,16 @@ export default function PlacemarkDraftLayer() {
         latest.current = null
         const d = usePlacemarkDraft.getState().draft
         const access = useCameraStore.getState().access[useEngineStore.getState().engine]
-        const hit = d && access?.unproject ? await access.unproject(target[0], target[1], [d.lng, d.lat]) : null
+        const hit = d && access?.unproject ? await access.unproject(target[0], target[1], [d.lng, d.lat], { fast: true }) : null
         if (hit) usePlacemarkDraft.getState().patch({ lng: hit.lng, lat: hit.lat, height: hit.height })
+      }
+      // 離したあと: 最後の位置を、標高の取得を待って正確に直す（動かし直されていたら、やめる）
+      if (!grab.current && needSettle.current && lastTarget.current) {
+        needSettle.current = false
+        const d = usePlacemarkDraft.getState().draft
+        const access = useCameraStore.getState().access[useEngineStore.getState().engine]
+        const hit = d && access?.unproject ? await access.unproject(lastTarget.current[0], lastTarget.current[1], [d.lng, d.lat]) : null
+        if (hit && !grab.current && !latest.current) usePlacemarkDraft.getState().patch({ lng: hit.lng, lat: hit.lat, height: hit.height })
       }
     } finally {
       busy.current = false
@@ -85,11 +96,14 @@ export default function PlacemarkDraftLayer() {
           if (!grab.current) return
           const r = layerRef.current!.getBoundingClientRect()
           latest.current = [e.clientX - r.left - grab.current.dx, e.clientY - r.top - grab.current.dy]
+          lastTarget.current = latest.current
+          needSettle.current = true
           void run()
         }}
         onPointerUp={(e) => {
           grab.current = null
           e.currentTarget.releasePointerCapture(e.pointerId)
+          void run() // 処理中なら、終わったあとに、正確な位置へ直す。処理していなければ、すぐに直す
         }}
         onPointerCancel={() => (grab.current = null)}
       >

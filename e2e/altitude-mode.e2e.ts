@@ -186,63 +186,96 @@ const POLY = (i: number, mode: string, gx: boolean) => {
 const MODES: [string, boolean][] = [['clampToGround', false], ['relativeToGround', false], ['relativeToSeaFloor', true], ['clampToSeaFloor', true]]
 const KML = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document><name>H</name><LookAt><longitude>139.745</longitude><latitude>35.69</latitude><range>12000</range></LookAt>${MODES.map(([m, gx], i) => POLY(i, m, gx)).join('')}</Document></kml>`
 
+/** 4 つの面（地表に固定・地表からの高さ・海底からの高さ・海底に固定）の、赤い画素の重心の y（画面の上ほど小さい）。画素が少ない（描かれていない）面は null */
+async function measureYs(page: Page, id: string): Promise<(number | null)[]> {
+  const shot = (await page.screenshot()).toString('base64')
+  return page.evaluate(
+    async ([shot, id]) => {
+      const a = (window as any).__kmlEarthPro.camera.getState().access[id as string]
+      const rect = document.querySelector('.map-area')!.getBoundingClientRect()
+      const img = new Image()
+      img.src = 'data:image/png;base64,' + shot
+      await img.decode()
+      const c = document.createElement('canvas')
+      c.width = img.width
+      c.height = img.height
+      const g = c.getContext('2d')!
+      g.drawImage(img, 0, 0)
+      const k = img.width / window.innerWidth
+      const d = g.getImageData(Math.round(rect.left * k), Math.round(rect.top * k), Math.round(rect.width * k), Math.round(rect.height * k)).data
+      const w = Math.round(rect.width * k)
+      const xs = [0, 1, 2, 3].map((i) => a.project(139.71 + i * 0.03, 35.69, 40)?.[0] as number)
+      return xs.map((x) => {
+        let sum = 0
+        let n = 0
+        for (let py = 0; py < Math.round(rect.height * k); py++)
+          for (let px = Math.max(0, Math.round((x - 40) * k)); px < Math.min(w, Math.round((x + 40) * k)); px++) {
+            const o = (py * w + px) * 4
+            if (d[o] > 170 && d[o + 1] < 120 && d[o + 2] < 120) {
+              sum += py / k
+              n++
+            }
+          }
+        return n > 50 ? sum / n : null
+      })
+    },
+    [shot, id] as const,
+  )
+}
+
+/**
+ * 面の描画を確かめる。Navara は、標高タイル（terrain.reearth.land）が届くまで地球の表面を描かず、地表に貼る面（draped）も出ない
+ * （浮かせた面だけが宙に出る）。標高タイルの応答が遅い時間帯に、固定の待ち（8 秒）では足りず、地表に貼る面の画素が 0 になって失敗していた。
+ * そこで、4 つの面がそろって描かれるまで待つ（最大 120 秒）
+ */
+async function ysWhenDrawn(page: Page, id: string): Promise<(number | null)[]> {
+  let ys: (number | null)[] = []
+  await expect
+    .poll(async () => ((ys = await measureYs(page, id)), ys.every((y) => y !== null)), { timeout: 120_000, intervals: [3000], message: '4 つの面がそろって描かれる' })
+    .toBe(true)
+  return ys
+}
+
+function checkHeights(ys: (number | null)[]) {
+  const [clamp, rel, seaRel, seaClamp] = ys as number[]
+  // 浮いた面は、画面の上にずれる
+  expect(clamp - rel).toBeGreaterThan(25)
+  // 海底系は、対応する地表系と同じ高さ
+  expect(Math.abs(seaRel - rel)).toBeLessThan(8)
+  expect(Math.abs(seaClamp - clamp)).toBeLessThan(8)
+}
+
 for (const eng of [
   { id: '3d-navara', label: 'Navara 3D' },
   { id: '3d-cesium', label: 'CesiumJS' },
 ] as const) {
   test(`${eng.label}: 地表に固定は高さ 1500 m を無視し、地表からの高さ・海底からの高さは 1500 m 浮く。海底系は地表系と同じ高さ`, async ({ page }) => {
-    test.setTimeout(240_000)
+    test.setTimeout(300_000)
     await page.goto('/')
     await page.waitForTimeout(3000)
     await switchEngine(page, eng.id, eng.label, 2000)
     await dropText(page, 'H.kml', KML)
     await page.waitForTimeout(12_000)
     await setPose(page, eng.id, { lng: 139.745, lat: 35.62, height: 9000, heading: 0, pitch: -35 })
-    await page.waitForTimeout(8000)
-    const shot = (await page.screenshot()).toString('base64')
-    const ys = await page.evaluate(
-      async ([shot, id]) => {
-        const a = (window as any).__kmlEarthPro.camera.getState().access[id as string]
-        const rect = document.querySelector('.map-area')!.getBoundingClientRect()
-        const img = new Image()
-        img.src = 'data:image/png;base64,' + shot
-        await img.decode()
-        const c = document.createElement('canvas')
-        c.width = img.width
-        c.height = img.height
-        const g = c.getContext('2d')!
-        g.drawImage(img, 0, 0)
-        const k = img.width / window.innerWidth
-        const d = g.getImageData(Math.round(rect.left * k), Math.round(rect.top * k), Math.round(rect.width * k), Math.round(rect.height * k)).data
-        const w = Math.round(rect.width * k)
-        const xs = [0, 1, 2, 3].map((i) => a.project(139.71 + i * 0.03, 35.69, 40)?.[0] as number)
-        // 各面（x の帯: 中心の左右 半分）の、赤い画素の重心の y（画面の上ほど小さい）
-        return xs.map((x) => {
-          let sum = 0
-          let n = 0
-          for (let py = 0; py < Math.round(rect.height * k); py++)
-            for (let px = Math.max(0, Math.round((x - 40) * k)); px < Math.min(w, Math.round((x + 40) * k)); px++) {
-              const o = (py * w + px) * 4
-              if (d[o] > 170 && d[o + 1] < 120 && d[o + 2] < 120) {
-                sum += py / k
-                n++
-              }
-            }
-          return n > 50 ? sum / n : null
-        })
-      },
-      [shot, eng.id] as const,
-    )
-    console.log(eng.id, JSON.stringify(ys))
-    const [clamp, rel, seaRel, seaClamp] = ys
-    expect(clamp).not.toBeNull()
-    expect(rel).not.toBeNull()
-    expect(seaRel).not.toBeNull()
-    expect(seaClamp).not.toBeNull()
-    // 浮いた面は、画面の上にずれる
-    expect(clamp! - rel!).toBeGreaterThan(25)
-    // 海底系は、対応する地表系と同じ高さ
-    expect(Math.abs(seaRel! - rel!)).toBeLessThan(8)
-    expect(Math.abs(seaClamp! - clamp!)).toBeLessThan(8)
+    await page.waitForTimeout(4000)
+    checkHeights(await ysWhenDrawn(page, eng.id))
   })
 }
+
+// 標高タイルの応答が遅い（1 件 6 秒）と、Navara は、届くまで地球の表面を描かない。固定の待ちでは足りないことを、再現して確かめる
+test('Navara 3D: 標高タイルの応答が遅くても、届けば、地表に貼る面も描かれ、高さの関係が保たれる', async ({ page }) => {
+  test.setTimeout(300_000)
+  await page.route(/terrain\.reearth\.land/, async (r) => {
+    await new Promise((x) => setTimeout(x, 6000))
+    await r.continue()
+  })
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await switchEngine(page, '3d-navara', 'Navara 3D', 2000)
+  await dropText(page, 'H.kml', KML)
+  await page.waitForTimeout(12_000)
+  await setPose(page, '3d-navara', { lng: 139.745, lat: 35.62, height: 9000, heading: 0, pitch: -35 })
+  await page.waitForTimeout(3000)
+  // 届くまでは、地表に貼る面（1・4 番目）は描かれず、浮かせた面（2・3 番目）だけが描かれる状態になりうる。届けば、4 つがそろう
+  checkHeights(await ysWhenDrawn(page, '3d-navara'))
+})

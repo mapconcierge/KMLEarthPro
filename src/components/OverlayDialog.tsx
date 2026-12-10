@@ -9,6 +9,9 @@ import { fitOf, useOverlayDraft } from '../store/overlayDraftStore'
 type Tab = 'general' | 'display' | 'position'
 const DEFAULT_NAME = '無題 - イメージ オーバーレイ'
 
+/** 読み込み中を示す、くるくる回るアイコン（読み込みが終わると、描かれなくなる） */
+const Spinner = () => <span className="ov-spinner" role="status" aria-label="読み込み中" data-testid="overlay-loading" />
+
 /** 文字を入力する欄（Undo / Redo は、その欄の編集に任せる） */
 const isTextField = (t: EventTarget | null) => (t instanceof HTMLInputElement ? !['color', 'range', 'checkbox', 'radio', 'file'].includes(t.type) : t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement)
 
@@ -58,6 +61,8 @@ export default function OverlayDialog() {
   const [urlText, setUrlText] = useState('')
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<string[]>([])
+  /** 読み込み中の、ファイル選択（どの欄の右端に、くるくるを出すか） */
+  const [loading, setLoading] = useState<'file' | 'sidecar' | null>(null)
   const [busy, setBusy] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
   const active = !!draft
@@ -108,8 +113,9 @@ export default function OverlayDialog() {
     if (cur && image?.kind === 'file' && image.name && (cur.name === DEFAULT_NAME || cur.name === '')) useOverlayDraft.getState().patch({ name: image.name.replace(/\.[^.]+$/, '') })
   }
   /** 画像・ワールドファイル・.prj をまとめて取り込む */
-  const setFiles = async (files: File[]) => {
+  const setFiles = async (files: File[], from: 'file' | 'sidecar') => {
     setBusy(true)
+    setLoading(from)
     setError('')
     setNotes([])
     try {
@@ -119,6 +125,7 @@ export default function OverlayDialog() {
       nameFromImage(r.image)
     } finally {
       setBusy(false)
+      setLoading(null) // 完了（成功も失敗も）で、くるくるを止める
     }
   }
   const setUrlImage = async (url: string) => {
@@ -194,34 +201,40 @@ export default function OverlayDialog() {
             <legend>画像</legend>
             <label className="ov-file">
               画像ファイル（png・jpeg・webp・gif・TIFF / GeoTIFF。KMZ に同梱して保存）。ワールドファイル（.pgw・.jgw・.tfw・.wld など）と座標系の .prj も、一緒に選べます
-              <input
-                type="file"
-                multiple
-                aria-label="画像ファイル"
-                data-testid="overlay-file"
-                accept={IMAGE_ACCEPT}
-                onChange={(e) => {
-                  const files = [...(e.target.files ?? [])]
-                  e.target.value = '' // 同じファイルを選び直せるように
-                  if (files.length) void setFiles(files)
-                }}
-              />
+              <span className="ov-file-row">
+                <input
+                  type="file"
+                  multiple
+                  aria-label="画像ファイル"
+                  data-testid="overlay-file"
+                  accept={IMAGE_ACCEPT}
+                  onChange={(e) => {
+                    const files = [...(e.target.files ?? [])]
+                    e.target.value = '' // 同じファイルを選び直せるように
+                    if (files.length) void setFiles(files, 'file')
+                  }}
+                />
+                {loading === 'file' && <Spinner />}
+              </span>
             </label>
             {img && (
               <label className="ov-file">
                 ワールドファイル・.prj を追加（この画像の座標情報。画像と同じ名前のものを、まとめて選べます）
-                <input
-                  type="file"
-                  multiple
-                  aria-label="ワールドファイル・.prj を追加"
-                  data-testid="overlay-sidecar"
-                  accept=".wld,.pgw,.pngw,.jgw,.jpgw,.jpegw,.gfw,.gifw,.tfw,.tifw,.tiffw,.wpw,.webpw,.prj"
-                  onChange={(e) => {
-                    const files = [...(e.target.files ?? [])]
-                    e.target.value = ''
-                    if (files.length) void setFiles(files)
-                  }}
-                />
+                <span className="ov-file-row">
+                  <input
+                    type="file"
+                    multiple
+                    aria-label="ワールドファイル・.prj を追加"
+                    data-testid="overlay-sidecar"
+                    accept=".wld,.pgw,.pngw,.jgw,.jpgw,.jpegw,.gfw,.gifw,.tfw,.tifw,.tiffw,.wpw,.webpw,.prj"
+                    onChange={(e) => {
+                      const files = [...(e.target.files ?? [])]
+                      e.target.value = ''
+                      if (files.length) void setFiles(files, 'sidecar')
+                    }}
+                  />
+                  {loading === 'sidecar' && <Spinner />}
+                </span>
               </label>
             )}
             <div className="ov-url">

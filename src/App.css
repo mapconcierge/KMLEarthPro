@@ -351,3 +351,34 @@
   border: none;
   cursor: pointer;
 }
+
+/* イメージ オーバーレイ: ファイル選択の右端の、読み込み中のくるくる */
+.ov-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ov-file-row input[type='file'] {
+  flex: 1;
+  min-width: 0;
+}
+.ov-spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #6aa3ff;
+  border-radius: 50%;
+  animation: ov-spin 0.8s linear infinite;
+}
+@keyframes ov-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-spinner {
+    animation-duration: 2.4s;
+  }
+}

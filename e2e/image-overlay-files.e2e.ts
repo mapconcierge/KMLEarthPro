@@ -174,3 +174,33 @@ test('標高の TIFF・大きすぎる TIFF・対応しないファイルは、�
   await expect(dlg.getByRole('alert')).toContainText('読み込めるのは')
   await expect(dlg.getByRole('button', { name: 'OK' })).toBeDisabled()
 })
+
+test('読み込み中は、ファイル選択の右端に、くるくる回るアイコンが出て、完了すると消える（失敗のときも消える）', async ({ page }) => {
+  test.setTimeout(180_000)
+  await open(page)
+  const dlg = dialog(page)
+  const spinner = dlg.getByTestId('overlay-loading')
+  await expect(spinner).toHaveCount(0) // 何もしていないときは、無い
+  // 大きめの TIFF（3000 × 3000 px ≒ 27 MB。デコード・PNG 化に、数秒かかる）
+  const n = 3000
+  const px = new Uint8Array(n * n * 3)
+  for (let i = 0; i < px.length; i++) px[i] = (i * 7) % 251
+  const big = Buffer.from(writeArrayBuffer(px as never, { width: n, height: n, PhotometricInterpretation: 2, SamplesPerPixel: 3, BitsPerSample: [8, 8, 8], ModelPixelScale: [0.0001, 0.0001, 0], ModelTiepoint: [0, 0, 0, 139.7, 35.7, 0], GeographicTypeGeoKey: 4326 } as never) as ArrayBuffer)
+  await dlg.getByTestId('overlay-file').setInputFiles({ name: 'big.tif', mimeType: 'image/tiff', buffer: big })
+  await expect(spinner).toBeVisible({ timeout: 5000 })
+  // ファイル選択ボタンと同じ行の、右端
+  const input = (await dlg.getByTestId('overlay-file').boundingBox())!
+  const sp = (await spinner.boundingBox())!
+  expect(sp.x).toBeGreaterThanOrEqual(input.x + input.width - 1)
+  expect(Math.abs(sp.y + sp.height / 2 - (input.y + input.height / 2))).toBeLessThan(input.height)
+  // 回っている（アニメーションが動いている）
+  expect(await spinner.evaluate((el) => getComputedStyle(el).animationName)).toBe('ov-spin')
+  await page.screenshot({ path: 'test-results/ov-spinner.png' })
+  // 完了: プレビューが出て、くるくるは消える
+  await expect(page.getByTestId('overlay-preview')).toBeVisible({ timeout: 90_000 })
+  await expect(spinner).toHaveCount(0)
+  // 失敗のときも消える
+  await dlg.getByTestId('overlay-file').setInputFiles(text('memo.txt', 'x'))
+  await expect(dlg.getByRole('alert')).toContainText('読み込めるのは')
+  await expect(spinner).toHaveCount(0)
+})

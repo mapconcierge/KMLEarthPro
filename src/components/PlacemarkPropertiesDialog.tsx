@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { applyPlacemarkEdit } from '../kml/entry-actions'
 import { DEFAULT_STYLE_SPEC, specFromStyle, styleFromSpec, type PlacemarkStyleSpec } from '../kml/placemark-style'
+import { resolveStyle } from '../kml/style'
 import type { FeaturePath } from '../kml/target'
+import { useKmlStore } from '../store/kmlStore'
 import type { Placemark } from '../kml/types'
 import PlacemarkDialog, { type PlacemarkValue } from './PlacemarkDialog'
 
@@ -19,7 +21,9 @@ interface Props {
  */
 export default function PlacemarkPropertiesDialog({ entryId, path, feature, readOnly, onClose }: Props) {
   const point = feature.geometry?.type === 'Point' ? feature.geometry : null
-  const initialStyle = specFromStyle(feature.style)
+  // 共有スタイル（styleUrl・StyleMap の normal）も含めて読む。インラインの Style だけだと、Google Earth などの KML は既定値に戻る
+  const doc = useKmlStore.getState().entries.find((e) => e.id === entryId)?.doc
+  const initialStyle = specFromStyle(doc ? resolveStyle(doc, feature) : feature.style)
   const [value, setValue] = useState<PlacemarkValue>({
     name: feature.name ?? '',
     description: feature.description ?? '',

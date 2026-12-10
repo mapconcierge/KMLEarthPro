@@ -13,6 +13,7 @@ import { parseKml } from './parse'
 import { mapFeature } from './merge'
 import { useClipboard } from '../store/clipboardStore'
 import { featureAtPath } from './target'
+import { resolveStyle } from './style'
 import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
 import type { FeaturePath } from './target'
@@ -306,7 +307,8 @@ export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Pr
       lng,
       lat,
       height,
-      style: specFromStyle(f.style) ?? DEFAULT_STYLE_SPEC(),
+      // 共有スタイル（styleUrl・StyleMap の normal）も含めて読む。インラインの Style だけだと、Google Earth などの KML は既定値に戻る
+      style: specFromStyle(entry?.doc ? resolveStyle(entry.doc, f) : f.style) ?? DEFAULT_STYLE_SPEC(),
       altitudeMode: f.geometry.altitudeMode,
       altitude: f.geometry.coordinates[2] ?? 0,
       extrude: f.geometry.extrude,
@@ -386,6 +388,6 @@ export async function startPathEdit(entryId: string, path: FeaturePath): Promise
     tessellate: f.geometry.tessellate,
     altitude: zs.size === 1 ? [...zs][0] : null,
   }
-  usePathDraft.getState().start({ kind: 'edit', entryId, path }, { shape, name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(f.style) ?? undefined, geom })
+  usePathDraft.getState().start({ kind: 'edit', entryId, path }, { shape, name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(resolveStyle(entry!.doc!, f)) ?? undefined, geom })
   return true
 }

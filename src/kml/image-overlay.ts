@@ -63,8 +63,12 @@ export function newGroundOverlay(i: NewOverlayInput): GroundOverlay {
 
 // ---- 画像ファイル ----
 
-/** ブラウザが読める、貼れる画像の形式（TIFF は読めない） */
-export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif'
+/**
+ * 選べるファイル: ブラウザが読める画像（png・jpeg・webp・gif）・TIFF / GeoTIFF（PNG にして貼る）、
+ * 画像と一緒に選べる、ワールドファイル（.wld・.pgw・.jgw・.tfw・.gfw など）と座標系の .prj
+ */
+export const IMAGE_ACCEPT =
+  'image/png,image/jpeg,image/webp,image/gif,image/tiff,.png,.jpg,.jpeg,.webp,.gif,.tif,.tiff,.wld,.pgw,.pngw,.jgw,.jpgw,.jpegw,.gfw,.gifw,.tfw,.tifw,.tiffw,.wpw,.webpw,.prj'
 const EXT_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }
 
 /** ファイル名（と MIME）から、対応する画像の拡張子と MIME。対応しなければ null */

@@ -16,7 +16,11 @@ import { featureAtPath } from './target'
 import { resolveIconHref, resolveStyle } from './style'
 import { loadIconSize } from './icon'
 import { initialBox } from './georef'
-import { colorToOpacity, geomFromOverlay, imageKind, newGroundOverlay, uniqueImagePath } from './image-overlay'
+import { colorToOpacity, geomFromOverlay, geomQuad, imageKind, newGroundOverlay, uniqueImagePath, type OverlayGeom } from './image-overlay'
+import { crsName, epsgFromPrj } from './crs'
+import { defaultCrs, georefGeom, type Georef } from './georef-source'
+import { isTiffName, parseWorldFile, sortFiles } from './worldfile'
+import { MAX_TIFF_BYTES, TiffError, tiffToPng, type TiffGeo } from './tiff-image'
 import { releaseImage, useOverlayDraft, type OverlayImage, type OverlayTarget } from '../store/overlayDraftStore'
 import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
@@ -417,6 +421,148 @@ export async function overlayImageFromFile(file: File): Promise<OverlayImage | n
 export async function overlayImageFromUrl(url: string): Promise<OverlayImage | null> {
   const size = await loadIconSize(url)
   return size ? { kind: 'url', url, width: size.width, height: size.height } : null
+}
+
+export interface OverlayFilesResult {
+  /** 新しく選ばれた画像（無ければ null） */
+  image: OverlayImage | null
+  /** 利用者に伝える、うまくいったこと・次にすること */
+  messages: string[]
+  /** 利用者に伝える、読み込めなかったこと */
+  errors: string[]
+}
+
+const UNSUPPORTED_FILES =
+  '読み込めるのは、画像（png・jpeg・webp・gif・TIFF / GeoTIFF）、ワールドファイル（.wld・.pgw・.jgw・.tfw・.gfw など）、座標系の .prj です。URL の画像は、取得が許可されていない場合も読み込めません。'
+
+/**
+ * 選んだファイル（画像・ワールドファイル・.prj をまとめて）を、下書きに取り込む。
+ * - 画像: png・jpeg・webp・gif はそのまま。TIFF / GeoTIFF は、PNG にして同梱する（GeoTIFF の座標情報も読む）
+ * - ワールドファイル: 画像（いま選んでいるもの・同時に選んだもの）の座標情報になる。座標系は、.prj（WKT）から。無ければ、値が度に見えるときだけ 4326、
+ *   そうでなければ、利用者が選ぶ（誤った座標系で、遠くに置かない）
+ * 座標系が決まると、位置を自動で合わせる（履歴に 1 手）
+ */
+export async function addOverlayFiles(files: File[]): Promise<OverlayFilesResult> {
+  const out: OverlayFilesResult = { image: null, messages: [], errors: [] }
+  const draft0 = useOverlayDraft.getState().draft
+  if (!draft0 || files.length === 0) return out
+  const cur0 = draft0.image
+  const sorted = sortFiles(files, cur0?.kind === 'file' ? cur0.name : undefined)
+  if (!sorted.image && !sorted.world && !sorted.prj) {
+    out.errors.push(UNSUPPORTED_FILES)
+    return out
+  }
+
+  // 画像
+  let image: OverlayImage | null = null
+  let tiffGeo: { geo: TiffGeo | null; geoNote?: string } | null = null
+  if (sorted.image) {
+    const f = sorted.image
+    if (isTiffName(f.name)) {
+      try {
+        if (f.size > MAX_TIFF_BYTES) throw new TiffError(`ファイルが大きすぎます（${(f.size / 1024 / 1024).toFixed(1)} MB。上限は ${MAX_TIFF_BYTES / 1024 / 1024} MB）`)
+        const t = await tiffToPng(await f.arrayBuffer())
+        const url = URL.createObjectURL(new Blob([t.png as BlobPart], { type: 'image/png' }))
+        image = { kind: 'file', name: `${f.name.replace(/\.[^.]+$/, '')}.png`, mime: 'image/png', bytes: t.png, url, width: t.width, height: t.height }
+        tiffGeo = { geo: t.geo, geoNote: t.geoNote }
+        out.messages.push(`${f.name} を PNG に変換しました（${t.width} × ${t.height} px）`)
+      } catch (e) {
+        out.errors.push(e instanceof TiffError ? `${f.name}: ${e.message}` : `${f.name} を読み込めません`)
+      }
+    } else {
+      image = await overlayImageFromFile(f)
+      if (!image) out.errors.push(`${f.name} を読み込めません。${UNSUPPORTED_FILES}`)
+    }
+    if (!image) return out // 画像が読めないときは、ほかのファイルも使わない
+    chooseOverlayImage(image)
+    out.image = image
+  }
+  const draft = useOverlayDraft.getState().draft
+  const img = draft?.image
+  if (!draft) return out
+
+  // 座標情報。新しい画像を選んだら、前の画像の座標情報は捨てる
+  let georef: Georef | null = image ? null : draft.georef
+  if (image && tiffGeo?.geo) {
+    const g = tiffGeo.geo
+    georef = { source: 'geotiff', fileName: sorted.image!.name, params: g.params, crs: g.epsg, width: image.width, height: image.height, note: g.note }
+  } else if (tiffGeo?.geoNote) out.messages.push(tiffGeo.geoNote)
+  let freshWorld = false
+  if (sorted.world) {
+    if (!img) out.errors.push(`${sorted.world.name}: 先に画像を選んでください`)
+    else {
+      const params = parseWorldFile(await sorted.world.text())
+      if (!params) out.errors.push(`${sorted.world.name} を読めません（ワールドファイルは、6 行の数値です）`)
+      else {
+        georef = { source: 'worldfile', fileName: sorted.world.name, params, crs: null, width: img.width, height: img.height }
+        freshWorld = true
+      }
+    }
+  }
+  if (sorted.prj) {
+    if (!georef) out.errors.push(`${sorted.prj.name}: 座標系は、ワールドファイルか GeoTIFF の座標情報があるときに使えます`)
+    else {
+      const epsg = epsgFromPrj(await sorted.prj.text())
+      if (epsg != null) {
+        georef = { ...georef, crs: epsg, note: undefined }
+        out.messages.push(`${sorted.prj.name} の座標系: ${crsName(epsg)}`)
+      } else {
+        georef = { ...georef, crs: null, note: `${sorted.prj.name} の座標系は、内蔵の一覧にありません。近い座標系を選んでください` }
+        freshWorld = false
+      }
+    }
+  } else if (freshWorld && georef) {
+    // .prj が無いワールドファイル: 値が度に見えるときだけ 4326
+    const crs = defaultCrs(georef.params, georef.width, georef.height)
+    georef = { ...georef, crs, note: crs == null ? '座標系の情報（.prj）がありません。座標系を選んでください' : undefined }
+  }
+  useOverlayDraft.getState().patch({ georef })
+  if (georef) {
+    if (georef.crs != null) {
+      if (await applyGeoref()) out.messages.push(`${georef.fileName} の座標情報で、位置を合わせました（${crsName(georef.crs)}）`)
+      else out.errors.push(`${georef.fileName} の座標情報から、位置を求められません（座標系 ${crsName(georef.crs)} に合わない値です。座標系を選び直してください）`)
+    } else out.messages.push(`${georef.fileName}: ${georef.note ?? '座標系を選ぶと、位置が決まります'}（「位置」タブ）`)
+  }
+  return out
+}
+
+/** 範囲が収まるように、いまのエンジンのカメラを、真上から、その中心へ */
+function flyToGeom(geom: OverlayGeom): void {
+  const q = geomQuad(geom)
+  const lngs = q.map((c) => c[0])
+  const lats = q.map((c) => c[1])
+  const lng = (Math.min(...lngs) + Math.max(...lngs)) / 2
+  const lat = (Math.min(...lats) + Math.max(...lats)) / 2
+  const wM = (Math.max(...lngs) - Math.min(...lngs)) * 111_320 * Math.cos((lat * Math.PI) / 180)
+  const hM = (Math.max(...lats) - Math.min(...lats)) * 110_540
+  const access = useCameraStore.getState().access[useEngineStore.getState().engine]
+  void access?.set({ lng, lat, height: Math.max(wM, hM, 50) * 1.6, heading: 0, pitch: -90, roll: 0 })
+}
+
+/**
+ * 座標情報から、位置を合わせる（履歴に 1 手）。座標系が未定・求められないときは false。合わせたら、その範囲へカメラを動かす
+ * （座標情報の位置は、いまの画面から遠いことが多い）
+ */
+export async function applyGeoref(): Promise<boolean> {
+  const d = useOverlayDraft.getState().draft
+  if (!d?.georef) return false
+  const geom = await georefGeom(d.georef)
+  const cur = useOverlayDraft.getState().draft
+  if (!geom || !cur || cur.georef !== d.georef) return false // 求められない・待つ間に閉じた／座標情報が変わった
+  const st = useOverlayDraft.getState()
+  if (cur.mode === 'control-points') st.patch({ mode: 'handles' })
+  st.setGeom(geom)
+  st.patch({ free: geom.kind === 'quad' })
+  flyToGeom(geom)
+  return true
+}
+
+/** 座標系を選ぶ（座標情報の座標系を決め、位置を合わせる）。合わなければ false */
+export async function setGeorefCrs(epsg: number): Promise<boolean> {
+  const d = useOverlayDraft.getState().draft
+  if (!d?.georef) return false
+  useOverlayDraft.getState().patch({ georef: { ...d.georef, crs: epsg, note: undefined } })
+  return applyGeoref()
 }
 
 /**

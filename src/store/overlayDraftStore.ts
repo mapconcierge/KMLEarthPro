@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { Georef } from '../kml/georef-source'
 import { fitControlPoints, minControlPoints, type ControlPoint, type FitModel, type FitResult } from '../kml/georef'
 import { geomFromQuad, geomQuad, type OverlayGeom } from '../kml/image-overlay'
 import type { FeaturePath } from '../kml/target'
@@ -47,6 +48,8 @@ export interface OverlayDraft {
   free: boolean
   gcps: Gcp[]
   gcpModel: FitModel
+  /** 座標情報（ワールドファイル・GeoTIFF）。無ければ null。座標系が決まると、位置を自動で合わせる */
+  georef: Georef | null
   /** 画像を選んだとき、初期位置を決めるための、画面の中心（経緯度）と、画面の幅の約 60% の経度の幅（度） */
   anchor: { lng: number; lat: number; widthDeg: number }
   /** プレビューの 4 隅の地表の高さ（左下・右下・右上・左上。楕円体高 m。project 用） */
@@ -68,7 +71,7 @@ interface OverlayDraftState {
   draft: OverlayDraft | null
   start: (target: OverlayTarget, anchor: OverlayDraft['anchor'], initial?: Partial<Pick<OverlayDraft, 'name' | 'description' | 'image' | 'opacity' | 'geom'>>) => void
   /** 名前・説明・不透明度・画像・モードなど（位置以外。履歴の対象外） */
-  patch: (p: Partial<Pick<OverlayDraft, 'name' | 'description' | 'image' | 'opacity' | 'mode' | 'lockAspect' | 'free' | 'gcpModel' | 'heights'>>) => void
+  patch: (p: Partial<Pick<OverlayDraft, 'name' | 'description' | 'image' | 'opacity' | 'mode' | 'lockAspect' | 'free' | 'gcpModel' | 'heights' | 'georef'>>) => void
   /** 範囲を置き換える（履歴に積む。新しい編集で、Redo は捨てる） */
   setGeom: (g: OverlayGeom) => void
   /** ドラッグの開始（いまの範囲を履歴に 1 手積む。ドラッグ中の動きは積まない）・中・終わり（動かなければ取り消す） */
@@ -123,6 +126,7 @@ export const useOverlayDraft = create<OverlayDraftState>((set, get) => {
           free: initial.geom?.kind === 'quad',
           gcps: [],
           gcpModel: 'affine',
+          georef: null,
           anchor,
           heights: [0, 0, 0, 0],
           past: [],

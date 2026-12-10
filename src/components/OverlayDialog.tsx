@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { canCommitOverlay, chooseOverlayImage, commitOverlayDraft, fitOverlayToScreen, overlayImageFromFile, overlayImageFromUrl } from '../kml/entry-actions'
+import { addOverlayFiles, applyGeoref, canCommitOverlay, chooseOverlayImage, commitOverlayDraft, fitOverlayToScreen, overlayImageFromUrl, setGeorefCrs } from '../kml/entry-actions'
+import { CRS_LIST, crsName } from '../kml/crs'
 import { M_PER_DEG, minControlPoints, quadFitBox, type BoxSpec, type LngLat, type Quad } from '../kml/georef'
 import { geomQuad, IMAGE_ACCEPT, LARGE_IMAGE_PX, type OverlayGeom } from '../kml/image-overlay'
 import { fitOf, useOverlayDraft } from '../store/overlayDraftStore'
@@ -56,6 +57,7 @@ export default function OverlayDialog() {
   const [tab, setTab] = useState<Tab>('general')
   const [urlText, setUrlText] = useState('')
   const [error, setError] = useState('')
+  const [notes, setNotes] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
   const active = !!draft
@@ -100,19 +102,37 @@ export default function OverlayDialog() {
   const complete = draft.gcps.filter((g) => g.lng !== undefined)
   const need = minControlPoints(draft.gcpModel)
 
-  const setImage = async (make: () => Promise<ReturnType<typeof overlayImageFromFile> extends Promise<infer T> ? T : never>) => {
+  const nameFromImage = (image: { kind: string; name?: string } | null) => {
+    // 名前が既定のままなら、画像のファイル名にする
+    const cur = useOverlayDraft.getState().draft
+    if (cur && image?.kind === 'file' && image.name && (cur.name === DEFAULT_NAME || cur.name === '')) useOverlayDraft.getState().patch({ name: image.name.replace(/\.[^.]+$/, '') })
+  }
+  /** 画像・ワールドファイル・.prj をまとめて取り込む */
+  const setFiles = async (files: File[]) => {
     setBusy(true)
     setError('')
+    setNotes([])
     try {
-      const image = await make()
+      const r = await addOverlayFiles(files)
+      setError(r.errors.join('\n'))
+      setNotes(r.messages)
+      nameFromImage(r.image)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const setUrlImage = async (url: string) => {
+    setBusy(true)
+    setError('')
+    setNotes([])
+    try {
+      const image = await overlayImageFromUrl(url)
       if (!image) {
-        setError('画像を読み込めません。対応する形式は png・jpeg・webp・gif です（TIFF は、ブラウザが読めないため対象外）。URL の画像は、取得が許可されていない場合も読み込めません。')
+        setError('画像を読み込めません。URL の画像は、取得が許可されていない場合は読み込めません（画像ファイルを選ぶと、確実です）。')
         return
       }
       chooseOverlayImage(image)
-      // 名前が既定のままなら、画像のファイル名にする
-      const cur = useOverlayDraft.getState().draft
-      if (cur && image.kind === 'file' && (cur.name === DEFAULT_NAME || cur.name === '')) useOverlayDraft.getState().patch({ name: image.name.replace(/\.[^.]+$/, '') })
+      useOverlayDraft.getState().patch({ georef: null })
     } finally {
       setBusy(false)
     }
@@ -173,25 +193,43 @@ export default function OverlayDialog() {
           <fieldset>
             <legend>画像</legend>
             <label className="ov-file">
-              画像ファイル（png・jpeg・webp・gif。KMZ に同梱して保存）
+              画像ファイル（png・jpeg・webp・gif・TIFF / GeoTIFF。KMZ に同梱して保存）。ワールドファイル（.pgw・.jgw・.tfw・.wld など）と座標系の .prj も、一緒に選べます
               <input
                 type="file"
+                multiple
                 aria-label="画像ファイル"
                 data-testid="overlay-file"
                 accept={IMAGE_ACCEPT}
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
+                  const files = [...(e.target.files ?? [])]
                   e.target.value = '' // 同じファイルを選び直せるように
-                  if (file) void setImage(() => overlayImageFromFile(file))
+                  if (files.length) void setFiles(files)
                 }}
               />
             </label>
+            {img && (
+              <label className="ov-file">
+                ワールドファイル・.prj を追加（この画像の座標情報。画像と同じ名前のものを、まとめて選べます）
+                <input
+                  type="file"
+                  multiple
+                  aria-label="ワールドファイル・.prj を追加"
+                  data-testid="overlay-sidecar"
+                  accept=".wld,.pgw,.pngw,.jgw,.jpgw,.jpegw,.gfw,.gifw,.tfw,.tifw,.tiffw,.wpw,.webpw,.prj"
+                  onChange={(e) => {
+                    const files = [...(e.target.files ?? [])]
+                    e.target.value = ''
+                    if (files.length) void setFiles(files)
+                  }}
+                />
+              </label>
+            )}
             <div className="ov-url">
               <label>
                 または 画像の URL
                 <input aria-label="画像の URL" placeholder="https://…/map.png" value={urlText} onChange={(e) => setUrlText(e.target.value)} />
               </label>
-              <button type="button" disabled={!/^https?:\/\//i.test(urlText.trim()) || busy} onClick={() => void setImage(() => overlayImageFromUrl(urlText.trim()))}>
+              <button type="button" disabled={!/^https?:\/\//i.test(urlText.trim()) || busy} onClick={() => void setUrlImage(urlText.trim())}>
                 読み込む
               </button>
             </div>
@@ -200,6 +238,16 @@ export default function OverlayDialog() {
                 {img.kind === 'file' ? img.name : img.kind === 'url' ? img.url : img.href}（{img.width} × {img.height} px）
               </p>
             )}
+            {draft.georef && (
+              <p className="path-hint" data-testid="overlay-georef-info">
+                座標情報: {draft.georef.source === 'geotiff' ? 'GeoTIFF' : 'ワールドファイル'}（{draft.georef.fileName}）／ 座標系: {crsName(draft.georef.crs)}
+              </p>
+            )}
+            {notes.map((n, i) => (
+              <p key={i} className="path-hint" data-testid="overlay-note">
+                {n}
+              </p>
+            ))}
             {img && Math.max(img.width, img.height) > LARGE_IMAGE_PX && <p className="path-need">大きな画像（{LARGE_IMAGE_PX} px 超）は、描画が重くなることがあります</p>}
             {error && (
               <p className="path-need" role="alert">
@@ -234,6 +282,57 @@ export default function OverlayDialog() {
               コントロールポイントで合わせる
             </button>
           </div>
+          {draft.georef && (
+            <fieldset className="ov-georef" data-testid="overlay-georef">
+              <legend>座標情報</legend>
+              <p className="path-hint">
+                {draft.georef.source === 'geotiff' ? 'GeoTIFF' : 'ワールドファイル'}（{draft.georef.fileName}）の座標情報があります。座標系を選ぶと、その座標で、位置を合わせます。
+              </p>
+              <label>
+                座標系
+                <select
+                  aria-label="座標系"
+                  data-testid="overlay-crs"
+                  value={draft.georef.crs ?? ''}
+                  onChange={(e) => {
+                    if (!e.target.value) return
+                    setError('')
+                    void setGeorefCrs(Number(e.target.value)).then((ok) => !ok && setError('この座標系では、位置を求められません（値が範囲外です）。座標系を選び直してください'))
+                  }}
+                >
+                  <option value="">（選んでください）</option>
+                  {[...new Set(CRS_LIST.map((c) => c.group))].map((g) => (
+                    <optgroup key={g} label={g}>
+                      {CRS_LIST.filter((c) => c.group === g).map((c) => (
+                        <option key={c.epsg} value={c.epsg}>
+                          {c.name}（EPSG:{c.epsg}）
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              {draft.georef.note && <p className="path-need">{draft.georef.note}</p>}
+              {draft.georef.crs == null && <p className="path-need">座標系を選ぶと、位置が決まります</p>}
+              <div className="ov-actions">
+                <button
+                  type="button"
+                  disabled={draft.georef.crs == null}
+                  onClick={() => {
+                    setError('')
+                    void applyGeoref().then((ok) => !ok && setError('座標情報から、位置を求められません（座標系を選び直してください）'))
+                  }}
+                >
+                  座標情報から位置を合わせる
+                </button>
+              </div>
+              {error && (
+                <p className="path-need" role="alert">
+                  {error}
+                </p>
+              )}
+            </fieldset>
+          )}
           {!geom && <p className="path-need">先に、「全般」タブで画像を選んでください</p>}
 
           {geom && draft.mode === 'handles' && (

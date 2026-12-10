@@ -1,6 +1,6 @@
 {
   "name": "kml-earth-pro",
-  "version": "0.8.28",
+  "version": "0.8.29",
   "description": "Google Earth Pro の代替 Digital Earth Browser — OGC KML 2.3 対応 OSS Web アプリ",
   "type": "module",
   "scripts": {
@@ -24,9 +24,11 @@
     "@navaramap/three-default-plugin": "0.3.1",
     "cesium": "^1.147.0",
     "fflate": "^0.8.3",
+    "geotiff": "^3.0.5",
     "maplibre-gl": "^6.19.0",
     "pbf": "^5.1.2",
     "postprocessing": "^6.39.5",
+    "proj4": "^2.23.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "three": "^0.183.2",
@@ -38,6 +40,7 @@
     "@rapideditor/temaki": "^5.13.0",
     "@types/geojson": "^7946.0.16",
     "@types/pbf": "^3.0.5",
+    "@types/proj4": "^2.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",

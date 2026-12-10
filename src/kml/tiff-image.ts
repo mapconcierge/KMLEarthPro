@@ -11,7 +11,7 @@ import type { WorldParams } from './worldfile'
 
 /** 上限。デコードの負荷・メモリのため */
 export const MAX_TIFF_BYTES = 30 * 1024 * 1024
-export const MAX_TIFF_PIXELS = 50_000_000
+export const MAX_TIFF_PIXELS = 100_000_000
 
 /** 利用者に見せる理由つきの拒否 */
 export class TiffError extends Error {}

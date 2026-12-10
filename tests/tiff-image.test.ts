@@ -81,8 +81,8 @@ describe('TIFF / GeoTIFF', () => {
   })
   it('上限: 画素数が多すぎる TIFF は、デコード前に拒否する', async () => {
     // 幅 × 高さ だけを大きく宣言した（実データは無い）TIFF。ヘッダーの時点で拒否され、画素は読まない
-    const w = 10000
-    const h = 6000
+    const w = 12000
+    const h = 10000
     const buf = await makeTiff(new Uint8Array(3), { width: w, height: h, PhotometricInterpretation: 2, SamplesPerPixel: 3, BitsPerSample: [8, 8, 8], StripByteCounts: [3] }).catch(() => null)
     if (!buf) return // 書き出し側が、不整合を許さない場合は、この確認を省く
     await expect(decodeTiff(buf)).rejects.toThrow(/画像が大きすぎます/)

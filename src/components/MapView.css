@@ -30,3 +30,61 @@
   pointer-events: none;
   z-index: 5;
 }
+
+/* 高度つきの地物の重ねる層（maplibre-elevated.ts）。地図の上・コントロールの下。入力は、アイコン・ラベル・線だけが受ける */
+.map-elevated {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.map-elevated-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.map-elevated-svg .elev-line {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.elev-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+.elev-icon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+}
+.elev-dot {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid #000;
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.elev-label {
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+}

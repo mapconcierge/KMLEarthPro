@@ -9,6 +9,7 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { registerDebug } from '../debug'
 import { captureBaseLayers, setBasemapVisible, type BaseLayers } from '../adapters/maplibre-basemap'
+import { createElevatedLayer } from '../adapters/maplibre-elevated'
 import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisibleKeys } from '../adapters/maplibre-kml'
 import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
 import { centerZoomToPose, poseToCenterZoom, resolveAbsoluteView, VERTICAL_FOV_DEG, viewToCenterZoom } from '../kml/camera'
@@ -231,6 +232,31 @@ export default function MapView() {
     })
     map.on('moveend', prefetchGeoid)
 
+    // 高度つきの Point・LineString・Polygon の輪郭線（重ねる層）。MapLibre は点・線を空中に置けないので、地図の上に重ねて描く
+    const terrainMslAt = (lng: number, lat: number): number | null => {
+      try {
+        return map.queryTerrainElevation([lng, lat]) ?? null
+      } catch {
+        return null
+      }
+    }
+    const elevated = createElevatedLayer(map, containerRef.current, {
+      pose: () => {
+        const h = map.getContainer().clientHeight
+        if (!h) return null
+        const c = map.getCenter()
+        return centerZoomToPose({ center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }, h, groundAt(geoidHeightCached(c.lng, c.lat) ?? lastGeoid))
+      },
+      terrainMsl: terrainMslAt,
+      geoid: () => lastGeoid,
+      onSelect: (id, key) => {
+        if (isGeometryEditing()) return // パスの編集中は、クリックは点の追加に使う（選択しない）
+        const path = parseFeaturePath(key)
+        if (path) useKmlStore.getState().select({ id, path })
+      },
+    })
+    registerDebug('maplibre-elevated', () => ({ count: elevated.count() }))
+
     usePlaceStore.getState().registerFlier('2d-maplibre', async (place) => {
       const pose = placeToPose(place)
       const [h, n] = await Promise.all([waitForSize(), geoidOrZero(pose.lng, pose.lat)])
@@ -315,6 +341,7 @@ export default function MapView() {
         if (prev && prev.size === keys.size && [...keys].every((k) => prev.has(k))) continue
         lastKeys[id] = keys
         setKmlVisibleKeys(map, id, full, keys)
+        elevated.setVisibleKeys(id, keys)
       }
     }
     // 他のコンポーネント（NetworkLink の更新）が参照する表示範囲。2D を表示しているときだけ公開する。
@@ -352,10 +379,12 @@ export default function MapView() {
           // アイコン読み込み中の重複登録を防ぐため先に印を付ける
           rendered[e.id] = true
           const entryId = e.id
+          void elevated.set(entryId, e.doc, e.resources, e.base?.url)
           void addKmlToMap(map, entryId, e.doc, e.resources, e.base?.url).then((fc) => {
             // 読み込み中に削除されていたら後始末する
             if (!visibleEntries(useKmlStore.getState().entries).some((x) => x.id === entryId)) {
               removeKmlFromMap(map, entryId)
+              elevated.remove(entryId)
               delete rendered[entryId]
               return
             }
@@ -371,6 +400,7 @@ export default function MapView() {
       for (const id of Object.keys(rendered)) {
         if (!entries.some((e) => e.id === id)) {
           removeKmlFromMap(map, id)
+          elevated.remove(id)
           delete rendered[id]
           delete fullData[id]
           delete lastKeys[id]
@@ -401,7 +431,7 @@ export default function MapView() {
       if (isGeometryEditing()) return // パスの編集中は、クリックは点の追加に使う（選択しない）
       for (const f of kmlFeaturesAt(e.point)) {
         const path = parseFeaturePath(f.properties?.kmlPath)
-        const id = typeof f.source === 'string' ? f.source.replace(/^kml-/, '') : ''
+        const id = typeof f.source === 'string' ? f.source.replace(/^kml-/, '').replace(/-ext$/, '') : ''
         if (path && id in rendered) {
           useKmlStore.getState().select({ id, path })
           return
@@ -421,6 +451,7 @@ export default function MapView() {
 
     return () => {
       cancelAnimationFrame(starFrame)
+      elevated.dispose()
       starCanvas.remove()
       resizeObserver.disconnect()
       unsubscribeKml()

@@ -3,10 +3,12 @@ import type { FilterSpecification, Map as MlMap } from 'maplibre-gl'
 import { resolveIconHref, resolveStyle, upgradeInsecureUrl } from '../kml/style'
 import { prepareIcons } from './kml-icons'
 import { elevatedFeatures, isResolved } from './altitude-geojson'
+import { isClamp } from '../kml/altitude-mode'
+import { collectElevated, heightAboveGround, type ElevatedItem } from '../kml/elevated'
 import { addMapLibreOverlays, removeMapLibreOverlays, setOverlayBeforeId } from './maplibre-overlay'
 import { childrenOf, type Feature, type Geometry, type KmlDocument, type Style } from '../kml/types'
 
-// 2D(MapLibre) では高度を無視する。アイコンは画像（取れなければ円）、hotSpot とラベル位置に対応。
+// 2D(MapLibre) の地表のレイヤーは高度を使わない（高度つきの部品は、重ねる層 maplibre-elevated.ts と fill-extrusion が描く）。アイコンは画像（取れなければ円）、hotSpot とラベル位置に対応。
 const DEFAULT_LINE = '#ffffff'
 const DEFAULT_FILL = '#ffffff'
 
@@ -32,7 +34,7 @@ function luminance(hex: string): number {
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
 }
 
-function props(name: string | undefined, s: Style | undefined, resources: Record<string, string> | undefined, kmlPath: string, baseUrl?: string) {
+export function featureProps(name: string | undefined, s: Style | undefined, resources: Record<string, string> | undefined, kmlPath: string, baseUrl?: string) {
   return {
     // 地図クリックでどの Placemark かを特定するための文書内の位置（FeaturePath を '/' で連結）
     kmlPath,
@@ -66,9 +68,9 @@ function props(name: string | undefined, s: Style | undefined, resources: Record
 /**
  * 文書モデルを GeoJSON へ。visibility=0 のフィーチャと、その配下は含めない。
  * altitude を true にすると、resolveAltitudes で高さを解決したジオメトリを、地表に貼らないフィーチャ
- * （Z は楕円体高。properties.elevated = true）として出す（Navara 用。MapLibre は高度を使わない）
+ * （Z は楕円体高。properties.elevated = true）として出す（Navara 用）。drop3d を true にすると、高度つきの部品を除く（MapLibre 用。重ねる層と fill-extrusion が描く）
  */
-export function kmlToGeoJson(doc: KmlDocument, resources?: Record<string, string>, opts: { altitude?: boolean; baseUrl?: string } = {}): FeatureCollection {
+export function kmlToGeoJson(doc: KmlDocument, resources?: Record<string, string>, opts: { altitude?: boolean; baseUrl?: string; drop3d?: boolean } = {}): FeatureCollection {
   const features: GjFeature[] = []
   const hasResolved = (g: Geometry): boolean => (g.type === 'MultiGeometry' ? g.geometries.some(hasResolved) : isResolved(g))
   const leaves = (g: Geometry): Geometry[] => (g.type === 'MultiGeometry' ? g.geometries.flatMap(leaves) : [g])
@@ -76,7 +78,12 @@ export function kmlToGeoJson(doc: KmlDocument, resources?: Record<string, string
     if (!f.visibility) return
     if (f.kind === 'Placemark') {
       if (!f.geometry) return
-      const p = props(f.name, resolveStyle(doc, f), resources, path.join('/'), opts.baseUrl)
+      const p = featureProps(f.name, resolveStyle(doc, f), resources, path.join('/'), opts.baseUrl)
+      // MapLibre 用: 高度つきの部品（clamp 系以外）は、地表のレイヤーから外す（重ねる層・fill-extrusion が描く。maplibre-elevated.ts）
+      if (opts.drop3d && leaves(f.geometry).some((g) => g.type !== 'MultiGeometry' && !isClamp(g.altitudeMode))) {
+        for (const g of leaves(f.geometry)) if (g.type !== 'MultiGeometry' && isClamp(g.altitudeMode)) features.push({ type: 'Feature', geometry: toGeoJsonGeometry(g), properties: p })
+        return
+      }
       if (opts.altitude && hasResolved(f.geometry)) {
         // 地表に貼るものと貼らないものが混ざりうるので、MultiGeometry は部品ごとのフィーチャにする
         for (const g of leaves(f.geometry)) {
@@ -101,6 +108,8 @@ const ids = (id: string) => ({
   point: `kml-${id}-point`,
   icon: `kml-${id}-icon`,
   label: `kml-${id}-label`,
+  ext: `kml-${id}-ext`,
+  extrude: `kml-${id}-extrude`,
   hlFill: `kml-${id}-hl-fill`,
   hlLine: `kml-${id}-hl-line`,
   hlPoint: `kml-${id}-hl-point`,
@@ -138,6 +147,34 @@ const LABEL_GAP_PX = 4
 /** アイコンの無い点のラベル（円の半径 6px + すき間）の ems */
 const LABEL_OFFSET_EM_NO_ICON = 1.2
 
+
+/**
+ * 高度つきの Polygon を、fill-extrusion 用のフィーチャにする（base / height は、地面からの高さ。MapLibre は地形に沿って立てる）。
+ * extrude=1: 地面から上面まで（base 0・height 上面の高さ）。extrude なし: 高度の位置の薄い板（base = 高さ・height = 高さ + 1 m）。
+ * 上面の高さは、外周の頂点の最大（Navara と同じ近似）。fill=0（塗りなし）は描かない。terrainMsl は、地点の地表の標高（海抜。absolute の換算用）
+ */
+export function extrusionFeatures(items: ElevatedItem[], terrainMsl: (lng: number, lat: number) => number, resources?: Record<string, string>, baseUrl?: string): FeatureCollection {
+  const features: GjFeature[] = []
+  for (const it of items) {
+    if (it.kind !== 'polygon') continue
+    const p = featureProps(it.name, it.style, resources, it.key, baseUrl)
+    if (p.fillOpacity <= 0) continue
+    const outer = it.rings[0]
+    const cx = outer.reduce((a, c) => a + c[0], 0) / outer.length
+    const cy = outer.reduce((a, c) => a + c[1], 0) / outer.length
+    const msl = it.mode === 'absolute' ? terrainMsl(cx, cy) : 0
+    const top = Math.max(...outer.map((c) => heightAboveGround(it.mode, c[2] ?? 0, msl)), 0)
+    const [base, height] = it.extrude ? [0, Math.max(top, 1)] : [top, top + 1]
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: it.rings.map((r) => r.map((c) => [c[0], c[1]])) },
+      // fill-extrusion-opacity はデータ駆動にできないので、0.1 刻みに丸めて、不透明度ごとにレイヤーを分ける（opQ）
+      properties: { kmlPath: it.key, fillColor: p.fillColor, opQ: Math.max(1, Math.round(p.fillOpacity * 10)), base, height },
+    })
+  }
+  return { type: 'FeatureCollection', features }
+}
+
 const layerIdsByDoc = new Map<string, string[]>()
 
 // 合成した GroundOverlay のレイヤーは、KML のベクターレイヤー（点・線・面）の最下の直前に敷く（画像が点・線・面の下になる）
@@ -147,6 +184,7 @@ setOverlayBeforeId(() => {
 })
 let currentMap: MlMap | undefined
 /** 文書を描いているレイヤ ID（クリック判定の対象） */
+export const LABEL_PX = LABEL_SIZE_PX
 export const kmlLayerIds = (id: string) => layerIdsByDoc.get(id) ?? []
 
 /**
@@ -164,7 +202,7 @@ export async function addKmlToMap(
   resources?: Record<string, string>,
   baseUrl?: string,
 ): Promise<FeatureCollection> {
-  const fc = kmlToGeoJson(doc, resources, { baseUrl })
+  const fc = kmlToGeoJson(doc, resources, { baseUrl, drop3d: true })
   const groups = await prepareIcons(fc)
   // MapLibre 側の画像も読み込む。取れなければ円で代用する
   const iconIdByHref = new Map(
@@ -191,6 +229,28 @@ export async function addKmlToMap(
   }
   // GroundOverlay は、全文書で 1 つの合成レイヤーへ（maplibre-overlay.ts）。画像の読み込みは待たない
   void addMapLibreOverlays(map, id, doc, resources, baseUrl)
+  // 高度つきの Polygon（fill-extrusion）。地表のレイヤーとは別のソース
+  const elevated = collectElevated(doc)
+  const terrainMsl = (lng: number, lat: number) => {
+    try {
+      return map.queryTerrainElevation([lng, lat]) ?? 0
+    } catch {
+      return 0
+    }
+  }
+  const ext = extrusionFeatures(elevated, terrainMsl, resources, baseUrl)
+  if (ext.features.length > 0) {
+    map.addSource(n.ext, { type: 'geojson', data: ext })
+    for (const q of [...new Set(ext.features.map((f) => (f.properties as { opQ: number }).opQ))].sort()) {
+      add({
+        id: `${n.extrude}-${q}`,
+        type: 'fill-extrusion',
+        source: n.ext,
+        filter: ['==', ['get', 'opQ'], q],
+        paint: { 'fill-extrusion-color': ['get', 'fillColor'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': q / 10, 'fill-extrusion-vertical-gradient': false },
+      })
+    }
+  }
   // 地物が 1 つも無い文書（階層タイルの GroundOverlay だけの KML など）は、ベクターのソースとレイヤーを作らない
   // （1 文書で十数枚のレイヤーが増え、数百文書で描画が重くなる）
   if (fc.features.length === 0) {
@@ -328,5 +388,6 @@ export function removeKmlFromMap(map: MlMap, id: string): void {
   for (const l of [...(layerIdsByDoc.get(id) ?? [])].reverse()) if (map.getLayer(l)) map.removeLayer(l)
   layerIdsByDoc.delete(id)
   if (map.getSource(n.src)) map.removeSource(n.src)
+  if (map.getSource(n.ext)) map.removeSource(n.ext)
   removeMapLibreOverlays(map, id)
 }

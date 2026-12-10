@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { clipFromPanelFolder } from '../kml/clipboard'
-import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder, pasteIntoPanelFolder, startPathDraft, startPlacemarkDraft } from '../kml/entry-actions'
+import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder, pasteIntoPanelFolder, startOverlayDraft, startPathDraft, startPlacemarkDraft } from '../kml/entry-actions'
 import { buildMergeTree, countLayers, mergeLayers, PENDING_NAME } from '../kml/merge'
 import { fileStamp, saveMerged } from '../kml/save'
 import { folderOf, PENDING_ID, useKmlStore, type KmlEntry } from '../store/kmlStore'
@@ -195,6 +195,7 @@ export default function PendingTree({ renderEntry }: Props) {
                 { label: '目印', onSelect: () => void startPlacemarkDraft({ kind: 'panel', folderId: menu.id }) },
                 { label: 'パス', onSelect: () => startPathDraft({ kind: 'panel', folderId: menu.id }) },
                 { label: 'ポリゴン', onSelect: () => startPathDraft({ kind: 'panel', folderId: menu.id }, 'polygon') },
+                { label: 'イメージ オーバーレイ', onSelect: () => void startOverlayDraft({ kind: 'panel', folderId: menu.id }) },
               ],
             },
             { label: 'コピー', disabled: countLayers(menu.id, entries, folders) === 0, onSelect: () => copyToClipboard(clipFromPanelFolder(menu.id, nameOf(menu.id), entries, folders)) },

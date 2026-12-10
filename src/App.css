@@ -119,3 +119,235 @@
 .path-mid:hover {
   background: #fff;
 }
+
+/* イメージ オーバーレイの編集の層（プレビュー・ハンドル・コントロールポイント。ハンドル・ピン・画像パネルだけが入力を受ける） */
+.overlay-preview {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  max-height: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+  user-select: none;
+}
+.ov-handle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  box-sizing: border-box;
+  z-index: 3;
+}
+.ov-corner {
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border: 2px solid #1d3b6f;
+  border-radius: 2px;
+  cursor: nwse-resize;
+}
+.ov-edge {
+  width: 10px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1.5px solid #1d3b6f;
+  border-radius: 2px;
+  cursor: ew-resize;
+}
+.ov-center {
+  width: 18px;
+  height: 18px;
+  background: rgba(126, 184, 247, 0.35);
+  border: 2px solid #7eb8f7;
+  border-radius: 50%;
+  cursor: move;
+}
+.ov-center::before,
+.ov-center::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #7eb8f7;
+  transform: translate(-50%, -50%);
+}
+.ov-center::before {
+  width: 10px;
+  height: 2px;
+}
+.ov-center::after {
+  width: 2px;
+  height: 10px;
+}
+.ov-rotate {
+  width: 14px;
+  height: 14px;
+  background: #7eb8f7;
+  border: 2px solid #1d3b6f;
+  border-radius: 50%;
+  cursor: grab;
+}
+.ov-gcp,
+.oip-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #e53935;
+  border: 2px solid #fff;
+  color: #fff;
+  font: 700 11px/1 system-ui, sans-serif;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  z-index: 4;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
+}
+.oip-pin.pending {
+  background: #ff9800;
+}
+.overlay-image-panel {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 5;
+  width: 380px;
+  pointer-events: auto;
+  background: #14141f;
+  border: 1px solid #3a3a55;
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  color: #d0d0e0;
+  font-size: 0.74rem;
+}
+.oip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  background: #1f1f33;
+  border-bottom: 1px solid #3a3a55;
+}
+.oip-zoom {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.oip-zoom button {
+  padding: 1px 7px;
+  background: #2a2a44;
+  color: inherit;
+  border: 1px solid #3a3a55;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.oip-view {
+  position: relative;
+  overflow: hidden;
+  background: repeating-conic-gradient(#222232 0% 25%, #1a1a28 0% 50%) 50% / 16px 16px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.oip-img {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  user-select: none;
+  pointer-events: none;
+}
+.ov-modes {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.ov-modes button {
+  flex: 1;
+  padding: 5px 6px;
+  background: #2a2a44;
+  color: #cfcfe0;
+  border: 1px solid #3a3a55;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+.ov-modes button.active {
+  background: #35508a;
+  border-color: #7eb8f7;
+  color: #fff;
+}
+.ov-actions {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.ov-actions button,
+.ov-url button {
+  padding: 4px 10px;
+  background: #2a2a44;
+  color: inherit;
+  border: 1px solid #3a3a55;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.ov-actions button:disabled,
+.ov-url button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ov-url {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.ov-url label {
+  flex: 1;
+}
+.ov-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+}
+.ov-corner-row {
+  display: contents;
+}
+.ov-gcps {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  max-height: 150px;
+  overflow: auto;
+}
+.ov-gcps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid #2a2a44;
+}
+.ov-gcps li b {
+  width: 16px;
+  color: #ff9800;
+}
+.ov-gcps li span {
+  flex: 1;
+}
+.ov-gcps .ov-resid {
+  flex: none;
+  color: #8fd18f;
+}
+.ov-gcps button {
+  background: none;
+  color: #f0a0a0;
+  border: none;
+  cursor: pointer;
+}

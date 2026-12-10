@@ -5,6 +5,8 @@ import CesiumView from './components/CesiumView'
 import Balloon from './components/Balloon'
 import ScreenOverlays from './components/ScreenOverlays'
 import PathDialog from './components/PathDialog'
+import OverlayDialog from './components/OverlayDialog'
+import OverlayDraftLayer from './components/OverlayDraftLayer'
 import PathDraftLayer from './components/PathDraftLayer'
 import PlacemarkDraftDialog from './components/PlacemarkDraftDialog'
 import PlacemarkDraftLayer from './components/PlacemarkDraftLayer'
@@ -40,11 +42,13 @@ export default function App() {
         <ScreenOverlays />
         <PlacemarkDraftLayer />
         <PathDraftLayer />
+        <OverlayDraftLayer />
         <Balloon />
       </main>
       <Statusbar />
       <PlacemarkDraftDialog />
       <PathDialog />
+      <OverlayDialog />
     </div>
   )
 }

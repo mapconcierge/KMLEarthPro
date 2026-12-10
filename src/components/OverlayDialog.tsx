@@ -1,0 +1,337 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { canCommitOverlay, chooseOverlayImage, commitOverlayDraft, fitOverlayToScreen, overlayImageFromFile, overlayImageFromUrl } from '../kml/entry-actions'
+import { M_PER_DEG, minControlPoints, quadFitBox, type BoxSpec, type LngLat, type Quad } from '../kml/georef'
+import { geomQuad, IMAGE_ACCEPT, LARGE_IMAGE_PX, type OverlayGeom } from '../kml/image-overlay'
+import { fitOf, useOverlayDraft } from '../store/overlayDraftStore'
+
+type Tab = 'general' | 'display' | 'position'
+const DEFAULT_NAME = '無題 - イメージ オーバーレイ'
+
+/** 文字を入力する欄（Undo / Redo は、その欄の編集に任せる） */
+const isTextField = (t: EventTarget | null) => (t instanceof HTMLInputElement ? !['color', 'range', 'checkbox', 'radio', 'file'].includes(t.type) : t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement)
+
+/** 数値の入力（途中の "139." などを許す）。数値でなければ null */
+const num = (t: string): number | null => (/^[-+]?(\d+(\.\d*)?|\.\d+)$/.test(t.trim()) && Number.isFinite(Number(t)) ? Number(t) : null)
+const fmt = (n: number) => String(Math.round(n * 1e7) / 1e7)
+
+/** 数値の欄。確定（Enter・フォーカスを外す）したときだけ、範囲に反映する（打つたびに、履歴を積まない） */
+function NumField({ label, value, onCommit, range }: { label: string; value: number; onCommit: (n: number) => void; range?: [number, number] }) {
+  const [text, setText] = useState(fmt(value))
+  useEffect(() => setText(fmt(value)), [value])
+  const n = num(text)
+  const bad = n === null || (range ? n < range[0] || n > range[1] : false)
+  const commit = () => {
+    if (!bad && n !== null && Math.abs(n - value) > 1e-12) onCommit(n)
+    else setText(fmt(value))
+  }
+  return (
+    <label>
+      {label}
+      <input
+        aria-label={label}
+        inputMode="decimal"
+        className={bad ? 'invalid' : ''}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commit()
+          }
+        }}
+      />
+    </label>
+  )
+}
+
+/**
+ * イメージ オーバーレイ（GroundOverlay）のダイアログ（Google Earth Pro の「新しいイメージ オーバーレイ」）。モードレス（地図を操作できる）。
+ * タブ「全般」: 名前・画像（ファイル or URL）・説明。「表示」: 透明度。「位置」: 位置合わせの方法（ハンドル / コントロールポイント）・数値入力。
+ * 位置は、地図の上の層（OverlayDraftLayer）でも編集できる。OK で確定、キャンセル（Esc）で破棄。ショートカット: Ctrl/Cmd+Z・Shift+Z = 元に戻す・やり直す
+ */
+export default function OverlayDialog() {
+  const draft = useOverlayDraft((s) => s.draft)
+  const [tab, setTab] = useState<Tab>('general')
+  const [urlText, setUrlText] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const active = !!draft
+
+  useEffect(() => {
+    if (!active) return
+    setTab('general')
+    setUrlText('')
+    setError('')
+    nameRef.current?.focus()
+    nameRef.current?.select()
+  }, [active])
+
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      const st = useOverlayDraft.getState()
+      const mod = e.metaKey || e.ctrlKey
+      if (e.key === 'Escape') return st.cancel()
+      if (isTextField(e.target)) return
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        return e.shiftKey ? st.redo() : st.undo()
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault()
+        return st.redo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active])
+
+  if (!draft) return null
+  const st = useOverlayDraft.getState()
+  const editing = draft.target.kind === 'edit'
+  const canOk = canCommitOverlay(draft) && !busy
+  const img = draft.image
+  const geom = draft.geom
+  const free = draft.free || geom?.kind === 'quad'
+  const fit = fitOf(draft)
+  const complete = draft.gcps.filter((g) => g.lng !== undefined)
+  const need = minControlPoints(draft.gcpModel)
+
+  const setImage = async (make: () => Promise<ReturnType<typeof overlayImageFromFile> extends Promise<infer T> ? T : never>) => {
+    setBusy(true)
+    setError('')
+    try {
+      const image = await make()
+      if (!image) {
+        setError('画像を読み込めません。対応する形式は png・jpeg・webp・gif です（TIFF は、ブラウザが読めないため対象外）。URL の画像は、取得が許可されていない場合も読み込めません。')
+        return
+      }
+      chooseOverlayImage(image)
+      // 名前が既定のままなら、画像のファイル名にする
+      const cur = useOverlayDraft.getState().draft
+      if (cur && image.kind === 'file' && (cur.name === DEFAULT_NAME || cur.name === '')) useOverlayDraft.getState().patch({ name: image.name.replace(/\.[^.]+$/, '') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const setBox = (patch: Partial<BoxSpec>) => geom?.kind === 'box' && st.setGeom({ kind: 'box', box: { ...geom.box, ...patch } })
+  const setCorner = (i: number, ll: Partial<{ lng: number; lat: number }>) => {
+    if (!geom) return
+    const q = geomQuad(geom).map((p) => [...p]) as Quad
+    q[i] = [ll.lng ?? q[i][0], ll.lat ?? q[i][1]] as LngLat
+    st.setGeom({ kind: 'quad', quad: q })
+  }
+  const toBox = () => {
+    if (geom?.kind === 'quad') st.setGeom({ kind: 'box', box: quadFitBox(geom.quad) })
+    st.patch({ free: false })
+  }
+  const geomLabel: Record<OverlayGeom['kind'], string> = { box: '矩形（LatLonBox）', quad: '4 隅（gx:LatLonQuad）' }
+
+  return createPortal(
+    <form
+      className="placemark-dialog overlay-dialog"
+      role="dialog"
+      aria-label="プロパティ"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (canOk && !commitOverlayDraft(draft)) window.alert(editing ? 'イメージ オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはイメージ オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
+      }}
+    >
+      <h3>{editing ? 'イメージ オーバーレイの編集' : '新しいイメージ オーバーレイ'}</h3>
+      <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
+        <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title="元に戻す（Ctrl/Cmd+Z）" aria-label="元に戻す">
+          ↶ 元に戻す
+        </button>
+        <button type="button" onClick={() => st.redo()} disabled={draft.future.length === 0} title="やり直す（Ctrl/Cmd+Shift+Z）" aria-label="やり直す">
+          ↷ やり直す
+        </button>
+      </div>
+      <div className="pm-tabs" role="tablist">
+        {(
+          [
+            ['general', '全般'],
+            ['display', '表示'],
+            ['position', '位置'],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'general' && (
+        <div className="pm-body">
+          <label>
+            名前
+            <input ref={nameRef} aria-label="名前" value={draft.name} onChange={(e) => st.patch({ name: e.target.value })} />
+          </label>
+          <fieldset>
+            <legend>画像</legend>
+            <label className="ov-file">
+              画像ファイル（png・jpeg・webp・gif。KMZ に同梱して保存）
+              <input
+                type="file"
+                aria-label="画像ファイル"
+                data-testid="overlay-file"
+                accept={IMAGE_ACCEPT}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = '' // 同じファイルを選び直せるように
+                  if (file) void setImage(() => overlayImageFromFile(file))
+                }}
+              />
+            </label>
+            <div className="ov-url">
+              <label>
+                または 画像の URL
+                <input aria-label="画像の URL" placeholder="https://…/map.png" value={urlText} onChange={(e) => setUrlText(e.target.value)} />
+              </label>
+              <button type="button" disabled={!/^https?:\/\//i.test(urlText.trim()) || busy} onClick={() => void setImage(() => overlayImageFromUrl(urlText.trim()))}>
+                読み込む
+              </button>
+            </div>
+            {img && (
+              <p className="path-hint" data-testid="overlay-image-info">
+                {img.kind === 'file' ? img.name : img.kind === 'url' ? img.url : img.href}（{img.width} × {img.height} px）
+              </p>
+            )}
+            {img && Math.max(img.width, img.height) > LARGE_IMAGE_PX && <p className="path-need">大きな画像（{LARGE_IMAGE_PX} px 超）は、描画が重くなることがあります</p>}
+            {error && (
+              <p className="path-need" role="alert">
+                {error}
+              </p>
+            )}
+          </fieldset>
+          <label>
+            説明
+            <textarea aria-label="説明" value={draft.description} onChange={(e) => st.patch({ description: e.target.value })} rows={4} />
+          </label>
+        </div>
+      )}
+
+      {tab === 'display' && (
+        <div className="pm-body">
+          <label>
+            不透明度（{Math.round(draft.opacity * 100)}%）
+            <input type="range" aria-label="不透明度" min={0} max={1} step={0.05} value={draft.opacity} onChange={(e) => st.patch({ opacity: Number(e.target.value) })} />
+          </label>
+          <p className="path-hint">0% で、画像が見えなくなります。位置を合わせるときは、半透明にして、地図と重ねて確認すると、合わせやすくなります。</p>
+        </div>
+      )}
+
+      {tab === 'position' && (
+        <div className="pm-body">
+          <div className="ov-modes" role="radiogroup" aria-label="位置合わせの方法">
+            <button type="button" role="radio" aria-checked={draft.mode === 'handles'} className={draft.mode === 'handles' ? 'active' : ''} onClick={() => st.patch({ mode: 'handles' })}>
+              ハンドルで合わせる
+            </button>
+            <button type="button" role="radio" aria-checked={draft.mode === 'control-points'} className={draft.mode === 'control-points' ? 'active' : ''} onClick={() => st.patch({ mode: 'control-points' })}>
+              コントロールポイントで合わせる
+            </button>
+          </div>
+          {!geom && <p className="path-need">先に、「全般」タブで画像を選んでください</p>}
+
+          {geom && draft.mode === 'handles' && (
+            <>
+              <p className="path-hint">地図の上の、隅（拡大縮小）・辺の中点（伸縮）・中心（移動）・上の丸（回転）のハンドルをドラッグして合わせます。</p>
+              <label className="pm-check">
+                <input type="checkbox" aria-label="縦横比を保つ" checked={draft.lockAspect} disabled={free} onChange={(e) => st.patch({ lockAspect: e.target.checked })} /> 縦横比を保つ（隅の拡大縮小）
+              </label>
+              <label className="pm-check">
+                <input type="checkbox" aria-label="自由変形" checked={free} onChange={(e) => (e.target.checked ? st.patch({ free: true }) : toBox())} /> 自由変形（4 隅を個別に動かす。台形・平行四辺形）
+              </label>
+              <div className="ov-actions">
+                <button type="button" onClick={() => void fitOverlayToScreen()}>
+                  画面に合わせる
+                </button>
+                {geom.kind === 'quad' && (
+                  <button type="button" onClick={toBox}>
+                    矩形に戻す
+                  </button>
+                )}
+              </div>
+              <p className="path-hint">範囲の形式: {geomLabel[geom.kind]}</p>
+              {geom.kind === 'box' ? (
+                <div className="ov-grid">
+                  <NumField label="北（緯度）" value={geom.box.north} range={[-90, 90]} onCommit={(n) => setBox({ north: n })} />
+                  <NumField label="南（緯度）" value={geom.box.south} range={[-90, 90]} onCommit={(n) => setBox({ south: n })} />
+                  <NumField label="東（経度）" value={geom.box.east} range={[-180, 180]} onCommit={(n) => setBox({ east: n })} />
+                  <NumField label="西（経度）" value={geom.box.west} range={[-180, 180]} onCommit={(n) => setBox({ west: n })} />
+                  <NumField label="回転（度）" value={geom.box.rotation} range={[-360, 360]} onCommit={(n) => setBox({ rotation: n })} />
+                </div>
+              ) : (
+                <div className="ov-grid">
+                  {(['左下', '右下', '右上', '左上'] as const).map((name, i) => (
+                    <div key={name} className="ov-corner-row">
+                      <NumField label={`${name}の経度`} value={geom.quad[i][0]} range={[-180, 180]} onCommit={(n) => setCorner(i, { lng: n })} />
+                      <NumField label={`${name}の緯度`} value={geom.quad[i][1]} range={[-90, 90]} onCommit={(n) => setCorner(i, { lat: n })} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {geom && draft.mode === 'control-points' && (
+            <>
+              <p className="path-hint">
+                左上の画像に点を打ち、地図の対応する場所をクリックして、1 組を作ります。{need} 組以上で、位置が自動で決まります（古地図・スキャン画像向け）。
+              </p>
+              <label>
+                変換の種類
+                <select aria-label="変換の種類" value={draft.gcpModel} onChange={(e) => st.patch({ gcpModel: e.target.value as 'affine' | 'projective' })}>
+                  <option value="affine">アフィン（3 組以上。回転・拡大縮小・ゆがみ）</option>
+                  <option value="projective">射影（4 組以上。台形のゆがみも）</option>
+                </select>
+              </label>
+              <ul className="ov-gcps" data-testid="overlay-gcp-list">
+                {draft.gcps.map((g, i) => (
+                  <li key={i}>
+                    <b>{i + 1}</b>
+                    <span>
+                      画像 ({Math.round(g.u)}, {Math.round(g.v)})
+                    </span>
+                    <span>{g.lng === undefined ? '← 地図をクリックしてください' : `${g.lng.toFixed(5)}, ${g.lat!.toFixed(5)}`}</span>
+                    {g.lng !== undefined && fit && fit.residuals[complete.indexOf(g)] !== undefined && <span className="ov-resid">誤差 {fit.residuals[complete.indexOf(g)].toFixed(fit.residuals[complete.indexOf(g)] < 10 ? 1 : 0)} m</span>}
+                    <button type="button" aria-label={`点 ${i + 1} を削除`} onClick={() => st.removeGcp(i)}>
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {complete.length < need && <p className="path-need">あと {need - complete.length} 組で、位置が決まります</p>}
+              {complete.length >= need && !fit && <p className="path-need">点の配置から、位置を決められません（一直線・同じ位置に近い点、または射影で隅が裏返る）。点を足す・動かしてください</p>}
+              {fit && (
+                <p className="path-hint" data-testid="overlay-fit-info">
+                  最大の誤差 {Math.max(...fit.residuals).toFixed(1)} m（{fit.model === 'affine' ? 'アフィン' : '射影'}）。範囲の形式: {geomLabel[geom.kind]}
+                </p>
+              )}
+              <div className="ov-actions">
+                <button type="button" disabled={draft.gcps.length === 0} onClick={() => st.clearGcps()}>
+                  点をすべて消す
+                </button>
+              </div>
+              <p className="path-hint">合わせたあと、「ハンドルで合わせる」に戻して、微調整できます（1 度の誤差は約 {M_PER_DEG.toLocaleString()} m）。</p>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="pm-buttons">
+        {!canOk && <span className="path-need">OK には、画像の選択が必要です</span>}
+        <button type="button" onClick={() => st.cancel()}>
+          キャンセル
+        </button>
+        <button type="submit" className="primary" disabled={!canOk}>
+          OK
+        </button>
+      </div>
+    </form>,
+    document.body,
+  )
+}

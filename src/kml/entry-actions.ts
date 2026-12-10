@@ -2,7 +2,7 @@ import { folderOf, folderSubtreeIds, useKmlStore, type KmlEntry } from '../store
 import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
-import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updatePlacemarkAt, type PlacemarkPatch } from './doc-edit'
+import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updateOverlayAt, updatePlacemarkAt, type PlacemarkPatch } from './doc-edit'
 import { DEFAULT_STYLE_SPEC, newPlacemark, specFromStyle, styleFromSpec } from './placemark-style'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
@@ -13,7 +13,11 @@ import { parseKml } from './parse'
 import { mapFeature } from './merge'
 import { useClipboard } from '../store/clipboardStore'
 import { featureAtPath } from './target'
-import { resolveStyle } from './style'
+import { resolveIconHref, resolveStyle } from './style'
+import { loadIconSize } from './icon'
+import { initialBox } from './georef'
+import { colorToOpacity, geomFromOverlay, imageKind, newGroundOverlay, uniqueImagePath } from './image-overlay'
+import { releaseImage, useOverlayDraft, type OverlayImage, type OverlayTarget } from '../store/overlayDraftStore'
 import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
 import type { FeaturePath } from './target'
@@ -389,5 +393,151 @@ export async function startPathEdit(entryId: string, path: FeaturePath): Promise
     altitude: zs.size === 1 ? [...zs][0] : null,
   }
   usePathDraft.getState().start({ kind: 'edit', entryId, path }, { shape, name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(resolveStyle(entry!.doc!, f)) ?? undefined, geom })
+  return true
+}
+
+
+// ---- イメージ オーバーレイ（GroundOverlay）----
+
+/** 選んだ画像ファイルから、下書きの画像を作る（Blob URL を作る。対応しない形式・読めない画像は null） */
+export async function overlayImageFromFile(file: File): Promise<OverlayImage | null> {
+  const kind = imageKind(file.name, file.type)
+  if (!kind) return null
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: kind.mime }))
+  const size = await loadIconSize(url)
+  if (!size) {
+    URL.revokeObjectURL(url)
+    return null
+  }
+  return { kind: 'file', name: file.name, mime: kind.mime, bytes, url, width: size.width, height: size.height }
+}
+
+/** URL の画像から、下書きの画像を作る（読み込めなければ null。CORS・COEP の制約を受ける） */
+export async function overlayImageFromUrl(url: string): Promise<OverlayImage | null> {
+  const size = await loadIconSize(url)
+  return size ? { kind: 'url', url, width: size.width, height: size.height } : null
+}
+
+/**
+ * 下書きの画像を選ぶ。最初の 1 枚は、画面の中心に、画像の縦横比で置く（範囲がまだ無いとき）。範囲がすでにあれば、位置は変えない
+ * （選び直しで、合わせた位置を失わない）。前のファイルの Blob URL は解放する
+ */
+export function chooseOverlayImage(image: OverlayImage): void {
+  const { draft } = useOverlayDraft.getState()
+  if (!draft) return releaseImage(image)
+  if (draft.image && draft.image !== image) releaseImage(draft.image)
+  const aspect = image.height > 0 ? image.width / image.height : 1
+  const geom = draft.geom ?? { kind: 'box' as const, box: initialBox([draft.anchor.lng, draft.anchor.lat], draft.anchor.widthDeg, aspect) }
+  useOverlayDraft.setState({ draft: { ...draft, image, geom } })
+}
+
+/**
+ * 「追加 ▸ イメージ オーバーレイ」: 下書きを始める（画像はまだ無い）。画面の中心と、画面の幅の約 60% の経度の幅を、いまのエンジンの
+ * unproject で求めておく（画像を選んだとき、そこに置く）。目印・パスの下書きは破棄する
+ */
+/** 画面の中心の地表（経緯度）と、画面の幅の約 60% の経度の幅（度）。いまのエンジンの unproject で求める。求まらないときは、カメラの真下 */
+async function screenAnchor(): Promise<{ lng: number; lat: number; widthDeg: number }> {
+  const access = useCameraStore.getState().access[useEngineStore.getState().engine]
+  const area = document.querySelector('.map-area')?.getBoundingClientRect()
+  let center: { lng: number; lat: number } | null = null
+  let widthDeg = 0.01
+  if (access?.unproject && area) {
+    center = await access.unproject(area.width / 2, area.height / 2)
+    const left = await access.unproject(area.width * 0.2, area.height / 2)
+    const right = await access.unproject(area.width * 0.8, area.height / 2)
+    if (left && right && Math.abs(right.lng - left.lng) > 0) widthDeg = Math.abs(right.lng - left.lng)
+  }
+  if (!center) {
+    const pose = access?.get()
+    center = { lng: pose?.lng ?? 139.7671, lat: pose?.lat ?? 35.6812 }
+  }
+  return { lng: center.lng, lat: center.lat, widthDeg }
+}
+
+export async function startOverlayDraft(target: OverlayTarget): Promise<void> {
+  const anchor = await screenAnchor()
+  usePlacemarkDraft.getState().cancel()
+  usePathDraft.getState().cancel()
+  useOverlayDraft.getState().start(target, anchor)
+}
+
+/** 「画面に合わせる」: 画像を、いまの画面の中心に、画面の幅の約 60% で、縦横比のまま置き直す（矩形・回転なし。履歴に積む） */
+export async function fitOverlayToScreen(): Promise<void> {
+  const anchor = await screenAnchor()
+  const d = useOverlayDraft.getState().draft
+  if (!d?.image) return
+  const aspect = d.image.height > 0 ? d.image.width / d.image.height : 1
+  useOverlayDraft.setState({ draft: { ...d, anchor, free: false } })
+  useOverlayDraft.getState().setGeom({ kind: 'box', box: initialBox([anchor.lng, anchor.lat], anchor.widthDeg, aspect) })
+}
+
+/** 下書きの確定後に、下書きだけを閉じる（画像の Blob URL は、文書の resources が使うので、解放しない） */
+const finishOverlayDraft = () => useOverlayDraft.setState({ draft: null })
+
+/** 確定できるか: 画像が選ばれ、範囲があり、（既存の編集でなければ）名前がある */
+export const canCommitOverlay = (d: { image: unknown; geom: unknown }): boolean => !!d.image && !!d.geom
+
+/**
+ * 下書きを確定する（OK）。KML レイヤー／フォルダの末尾に GroundOverlay を入れる（パネルのフォルダなら、新しい KML レイヤー）。
+ * ファイルの画像は、KMZ の同梱ファイル（files/名前）にして保存し、Blob URL を resources に入れる。URL の画像は、そのまま参照。
+ * 既存の編集は、その GroundOverlay を書き換える。確定できない（画像なし・NetworkLink の先）ときは false（下書きは残る）
+ */
+export function commitOverlayDraft(draft: NonNullable<ReturnType<typeof useOverlayDraft.getState>['draft']>): boolean {
+  if (!draft.image || !draft.geom) return false
+  const t = draft.target
+  const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
+  if (t.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
+  const img = draft.image
+  const files: Record<string, Uint8Array> = {}
+  const resources: Record<string, string> = {}
+  let href: string
+  if (img.kind === 'file') {
+    href = uniqueImagePath(img.name, entry?.files)
+    files[href] = img.bytes
+    resources[href] = img.url
+  } else href = img.kind === 'url' ? img.url : img.href
+  const name = draft.name.trim() || '無題 - イメージ オーバーレイ'
+  if (t.kind === 'edit') {
+    const next = updateOverlayAt(entry!.doc!, t.path, { name: draft.name, description: draft.description, geom: draft.geom, opacity: draft.opacity, ...(img.kind === 'existing' ? {} : { href }) })
+    if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
+  } else {
+    const overlay = newGroundOverlay({ name, description: draft.description, href, opacity: draft.opacity, geom: draft.geom })
+    if (t.kind === 'doc') {
+      const next = insertFeatureAt(entry!.doc!, t.folderPath, null, overlay)
+      if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
+    } else {
+      createLayerFromMoved({ feature: overlay, styles: {}, styleMaps: {}, files, resources }, t.folderId)
+    }
+  }
+  finishOverlayDraft()
+  return true
+}
+
+/**
+ * 既存の GroundOverlay のプロパティを開く（イメージ オーバーレイの編集）。同じダイアログ・同じ層で、位置を直せる。
+ * NetworkLink の先・GroundOverlay でない・範囲を持たないものは false
+ */
+export async function startOverlayEdit(entryId: string, path: FeaturePath): Promise<boolean> {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  const f = entry?.doc && !entry.parent ? featureAtPath(entry.doc, path) : undefined
+  if (!f || f.kind !== 'GroundOverlay') return false
+  const geom = geomFromOverlay(f)
+  if (!geom || !f.href) return false
+  const url = resolveIconHref(f.href, entry!.resources, entry!.base?.url)
+  const size = url ? await loadIconSize(url) : null
+  usePlacemarkDraft.getState().cancel()
+  usePathDraft.getState().cancel()
+  useOverlayDraft.getState().start(
+    { kind: 'edit', entryId, path },
+    { lng: 0, lat: 0, widthDeg: 0.01 },
+    {
+      name: f.name ?? '',
+      description: f.description ?? '',
+      geom,
+      opacity: colorToOpacity(f.color),
+      image: { kind: 'existing', href: f.href, url: url ?? f.href, width: size?.width ?? 0, height: size?.height ?? 0 },
+    },
+  )
   return true
 }

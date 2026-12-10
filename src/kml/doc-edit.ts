@@ -1,4 +1,5 @@
 import { isClamp } from './altitude-mode'
+import { geomToOverlayFields, opacityToColor, type OverlayGeom } from './image-overlay'
 import { normalizeArchivePath } from './networkLink'
 import { closeRing } from './path'
 import { featureAtPath, type FeaturePath } from './target'
@@ -113,6 +114,33 @@ export function updatePlacemarkAt(doc: KmlDocument, path: FeaturePath, patch: Pl
     description: patch.description.trim() ? patch.description : undefined,
     geometry,
     ...(patch.style === undefined ? {} : { style: patch.style ?? undefined }),
+  }
+  const index = path[path.length - 1]
+  return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))
+}
+
+/** GroundOverlay の編集内容（名前・説明・範囲・不透明度・画像の href） */
+export interface OverlayPatch {
+  name: string
+  description: string
+  geom: OverlayGeom
+  /** 不透明度（0..1） */
+  opacity: number
+  /** 画像の href を置き換える（省略なら、そのまま） */
+  href?: string
+}
+
+/** path の GroundOverlay を編集する（空の名前は変えない・空の説明は取り除く）。GroundOverlay でなければ null */
+export function updateOverlayAt(doc: KmlDocument, path: FeaturePath, patch: OverlayPatch): KmlDocument | null {
+  const f = featureAtPath(doc, path)
+  if (!f || f.kind !== 'GroundOverlay' || path.length === 0) return null
+  const next: Feature = {
+    ...f,
+    name: patch.name.trim() || f.name,
+    description: patch.description.trim() ? patch.description : undefined,
+    ...(patch.href !== undefined ? { href: patch.href } : {}),
+    color: opacityToColor(patch.opacity, f.color),
+    ...geomToOverlayFields(patch.geom),
   }
   const index = path[path.length - 1]
   return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))

@@ -5,7 +5,7 @@ import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
 import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
 import { clipFromFeature } from '../kml/clipboard'
-import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startPathDraft, startPathEdit, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
+import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -139,6 +139,7 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                       { label: '目印', onSelect: () => entry && void startPlacemarkDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                       { label: 'パス', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                       { label: 'ポリゴン', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }, 'polygon') },
+                      { label: 'イメージ オーバーレイ', onSelect: () => entry && void startOverlayDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                     ],
                   },
                 ]
@@ -154,8 +155,10 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                 // 編集できる Point の Placemark は、「追加 ▸ 目印」と同じダイアログ・ピン（地図上でドラッグして位置を変えられる）。それ以外は、従来のダイアログ
                 if (!entry || readOnly) return setPropsPath(menu.path)
                 // Point は目印の編集、LineString はパスの編集（どちらも、地図の上で編集できる）。ほかは従来のダイアログ
+                // GroundOverlay は、イメージ オーバーレイの編集（位置を、地図の上で直せる）
                 void startPlacemarkEdit(entry.id, menu.path)
                   .then((started) => started || startPathEdit(entry.id, menu.path))
+                  .then((started) => started || startOverlayEdit(entry.id, menu.path))
                   .then((started) => !started && setPropsPath(menu.path))
               },
             },

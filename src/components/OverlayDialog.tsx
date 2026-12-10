@@ -62,7 +62,7 @@ export default function OverlayDialog() {
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<string[]>([])
   /** 読み込み中の、ファイル選択（どの欄の右端に、くるくるを出すか） */
-  const [loading, setLoading] = useState<'file' | 'sidecar' | null>(null)
+  const [loading, setLoading] = useState<'file' | 'sidecar' | 'url' | null>(null)
   const [busy, setBusy] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
   const active = !!draft
@@ -130,6 +130,7 @@ export default function OverlayDialog() {
   }
   const setUrlImage = async (url: string) => {
     setBusy(true)
+    setLoading('url')
     setError('')
     setNotes([])
     try {
@@ -142,6 +143,7 @@ export default function OverlayDialog() {
       useOverlayDraft.getState().patch({ georef: null })
     } finally {
       setBusy(false)
+      setLoading(null)
     }
   }
 
@@ -245,6 +247,7 @@ export default function OverlayDialog() {
               <button type="button" disabled={!/^https?:\/\//i.test(urlText.trim()) || busy} onClick={() => void setUrlImage(urlText.trim())}>
                 読み込む
               </button>
+              {loading === 'url' && <Spinner />}
             </div>
             {img && (
               <p className="path-hint" data-testid="overlay-image-info">

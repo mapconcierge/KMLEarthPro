@@ -204,3 +204,28 @@ test('読み込み中は、ファイル選択の右端に、くるくる回る�
   await expect(dlg.getByRole('alert')).toContainText('読み込めるのは')
   await expect(spinner).toHaveCount(0)
 })
+
+test('URL 画像の「読み込む」ボタンの右にも、読み込み中のくるくるが出て、完了・失敗で消える', async ({ page }) => {
+  test.setTimeout(120_000)
+  await open(page)
+  const dlg = dialog(page)
+  const spinner = dlg.getByTestId('overlay-loading')
+  // 取得に 2 秒かかる画像（CORS つき）と、失敗する画像
+  await page.route('https://img.test/slow.png', async (route) => {
+    await new Promise((r) => setTimeout(r, 2000))
+    await route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PNG })
+  })
+  await page.route('https://img.test/missing.png', (route) => route.fulfill({ status: 404, body: '' }))
+  await dlg.getByLabel('画像の URL').fill('https://img.test/slow.png')
+  await dlg.getByRole('button', { name: '読み込む' }).click()
+  await expect(spinner).toBeVisible({ timeout: 3000 })
+  const btn = (await dlg.getByRole('button', { name: '読み込む' }).boundingBox())!
+  const sp = (await spinner.boundingBox())!
+  expect(sp.x).toBeGreaterThanOrEqual(btn.x + btn.width - 1) // ボタンの右
+  await expect(page.getByTestId('overlay-preview')).toBeVisible({ timeout: 30_000 })
+  await expect(spinner).toHaveCount(0)
+  await dlg.getByLabel('画像の URL').fill('https://img.test/missing.png')
+  await dlg.getByRole('button', { name: '読み込む' }).click()
+  await expect(dlg.getByRole('alert')).toContainText('画像を読み込めません')
+  await expect(spinner).toHaveCount(0)
+})

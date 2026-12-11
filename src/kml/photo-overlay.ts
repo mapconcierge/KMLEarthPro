@@ -1,6 +1,6 @@
 import { googleIconUrl } from './google-icons'
-import { DEFAULT_PANO_VOLUME, halfVFovFromAspect, type FullVolume } from './photo-geometry'
-import type { PhotoOverlay, PhotoShape } from './types'
+import { DEFAULT_PANO_VOLUME, halfVFovFromAspect, resolveVolume, type FullVolume } from './photo-geometry'
+import type { AbstractView, PhotoOverlay, PhotoShape } from './types'
 
 /**
  * 「追加 ▸ フォト オーバーレイ」の部品（純関数。エンジン・画面に依存しない）。
@@ -93,6 +93,29 @@ export function aimAtPoint(g: PhotoGeo): PhotoGeo {
   return { ...g, camera: { ...g.camera, heading: Math.round(bearingTo(g.camera, g.point) * 100) / 100 } }
 }
 
+/** 視点（PhotoGeo.camera）から、KML の Camera（地表からの高さ = relativeToGround） */
+export function cameraView(c: PhotoGeo['camera']): AbstractView {
+  return { kind: 'Camera', longitude: c.lng, latitude: c.lat, altitude: c.altitude, heading: wrap360(c.heading), tilt: c.tilt, roll: c.roll, altitudeMode: 'relativeToGround' }
+}
+
+/**
+ * 既存の PhotoOverlay から、編集用の位置・視点・視体積を作る。位置（Point）が無ければ null。
+ * 視点が Camera ならその値。無い・LookAt のときは、写真の位置の南から北を見る既定の視点（編集で触らなければ、文書の視点は、そのまま保つ）。
+ * 注意: Camera の高さは、altitudeMode に関わらず「地表からの高さ」として扱う（触らなければ、元の値を保つ）
+ */
+export function geoFromPhotoOverlay(f: PhotoOverlay, widthDeg = 0.006): PhotoGeo | null {
+  if (!f.point) return null
+  const [lng, lat] = f.point.coordinates
+  const shape = f.shape ?? 'rectangle'
+  const v = f.view
+  const def = defaultPhotoGeo({ lng, lat, widthDeg }, 4 / 3, shape)
+  const camera =
+    v && v.kind === 'Camera'
+      ? { lng: v.longitude, lat: v.latitude, altitude: v.altitude, heading: v.heading, tilt: v.tilt, roll: v.roll }
+      : def.camera
+  return { shape, point: { lng, lat }, camera, volume: resolveVolume(shape, f.viewVolume), rotation: f.rotation ?? 0 }
+}
+
 export interface NewPhotoInput {
   name: string
   description: string
@@ -111,16 +134,7 @@ export function newPhotoOverlay(i: NewPhotoInput): PhotoOverlay {
     visibility: true,
     open: false,
     style: { icon: { href: googleIconUrl('kml/shapes/camera.png'), scale: 1.1 }, label: { scale: 1, color: { hex: '#ffffff', opacity: 1 } } },
-    view: {
-      kind: 'Camera',
-      longitude: geo.camera.lng,
-      latitude: geo.camera.lat,
-      altitude: geo.camera.altitude,
-      heading: wrap360(geo.camera.heading),
-      tilt: geo.camera.tilt,
-      roll: geo.camera.roll,
-      altitudeMode: 'relativeToGround',
-    },
+    view: cameraView(geo.camera),
     href: i.href,
     rotation: geo.rotation ? geo.rotation : undefined,
     viewVolume: { ...geo.volume },

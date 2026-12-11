@@ -2,7 +2,7 @@ import { folderOf, folderSubtreeIds, useKmlStore, type KmlEntry } from '../store
 import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
-import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updateOverlayAt, updatePlacemarkAt, type PlacemarkPatch } from './doc-edit'
+import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updateOverlayAt, updatePhotoAt, updatePlacemarkAt, type PlacemarkPatch } from './doc-edit'
 import { DEFAULT_STYLE_SPEC, newPlacemark, specFromStyle, styleFromSpec } from './placemark-style'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
@@ -23,7 +23,8 @@ import { isTiffName, parseWorldFile, sortFiles } from './worldfile'
 import { MAX_TIFF_BYTES, TiffError, tiffToPng, type TiffGeo } from './tiff-image'
 import { releaseImage, useOverlayDraft, type OverlayImage, type OverlayTarget } from '../store/overlayDraftStore'
 import { usePhotoDraft, type PhotoDraft, type PhotoTarget } from '../store/photoDraftStore'
-import { aimAtPoint, changeShape, defaultFarM, defaultPhotoGeo, newPhotoOverlay, volumeForShape } from './photo-overlay'
+import { aimAtPoint, changeShape, defaultFarM, defaultPhotoGeo, geoFromPhotoOverlay, newPhotoOverlay, volumeForShape } from './photo-overlay'
+import { pyramidTopHref } from './photo-geometry'
 import type { PhotoShape } from './types'
 import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
@@ -767,8 +768,8 @@ export const canCommitPhoto = (d: { image: unknown }): boolean => !!d.image
 export function commitPhotoDraft(draft: PhotoDraft): boolean {
   if (!draft.image) return false
   const t = draft.target
-  const entry = t.kind === 'doc' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
-  if (t.kind === 'doc' && (!entry?.doc || entry.parent)) return false
+  const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
+  if (t.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
   const img = draft.image
   const files: Record<string, Uint8Array> = {}
   const resources: Record<string, string> = {}
@@ -778,13 +779,56 @@ export function commitPhotoDraft(draft: PhotoDraft): boolean {
     files[href] = img.bytes
     resources[href] = img.url
   } else href = img.kind === 'url' ? img.url : img.href
-  const photo = newPhotoOverlay({ name: draft.name.trim() || '無題 - フォト オーバーレイ', description: draft.description, href, geo: draft.geo })
-  if (t.kind === 'doc') {
-    const next = insertFeatureAt(entry!.doc!, t.folderPath, null, photo)
+  const name = draft.name.trim() || '無題 - フォト オーバーレイ'
+  if (t.kind === 'edit') {
+    // 触っていない視点（と、既存の写真）は、文書のまま保つ。写真は、選び直したとき（ファイル・URL）だけ置き換える
+    const cameraChanged = !draft.origin || JSON.stringify(draft.origin.camera) !== JSON.stringify(draft.geo.camera)
+    const g = draft.geo
+    const next = updatePhotoAt(entry!.doc!, t.path, {
+      name: draft.name,
+      description: draft.description,
+      shape: g.shape,
+      point: g.point,
+      volume: g.volume,
+      rotation: g.rotation,
+      ...(cameraChanged ? { camera: g.camera } : {}),
+      ...(img.kind === 'existing' ? {} : { href }),
+    })
     if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
   } else {
-    createLayerFromMoved({ feature: photo, styles: {}, styleMaps: {}, files, resources }, t.folderId)
+    const photo = newPhotoOverlay({ name, description: draft.description, href, geo: draft.geo })
+    if (t.kind === 'doc') {
+      const next = insertFeatureAt(entry!.doc!, t.folderPath, null, photo)
+      if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
+    } else {
+      createLayerFromMoved({ feature: photo, styles: {}, styleMaps: {}, files, resources }, t.folderId)
+    }
   }
   usePhotoDraft.setState({ draft: null }) // 画像の Blob URL は、文書の resources が使うので解放しない
+  return true
+}
+
+/**
+ * 既存の PhotoOverlay のプロパティを開く（フォト オーバーレイの編集）。同じダイアログ・同じ層で、写真・位置・視点・視野を直せる。
+ * NetworkLink の先（編集できない）・PhotoOverlay でない・位置（Point）が無いものは false
+ */
+export async function startPhotoEdit(entryId: string, path: FeaturePath): Promise<boolean> {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  const f = entry?.doc && !entry.parent ? featureAtPath(entry.doc, path) : undefined
+  if (!f || f.kind !== 'PhotoOverlay') return false
+  const anchor = await screenAnchor()
+  const geo = geoFromPhotoOverlay(f, anchor.widthDeg)
+  if (!geo) return false
+  const url = f.href ? resolveIconHref(pyramidTopHref(f.href), entry!.resources, entry!.base?.url) : undefined
+  const size = url ? await loadIconSize(url) : null
+  usePlacemarkDraft.getState().cancel()
+  usePathDraft.getState().cancel()
+  useOverlayDraft.getState().cancel()
+  usePhotoDraft.getState().start({ kind: 'edit', entryId, path }, { ...anchor, lng: geo.point.lng, lat: geo.point.lat }, geo, {
+    name: f.name ?? '',
+    description: f.description ?? '',
+    origin: geo,
+    image: f.href ? { kind: 'existing', href: f.href, url: url ?? f.href, width: size?.width ?? 0, height: size?.height ?? 0 } : null,
+  })
   return true
 }

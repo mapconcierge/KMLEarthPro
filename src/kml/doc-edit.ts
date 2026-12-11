@@ -1,9 +1,11 @@
 import { isClamp } from './altitude-mode'
 import { geomToOverlayFields, opacityToColor, type OverlayGeom } from './image-overlay'
 import { normalizeArchivePath } from './networkLink'
+import type { FullVolume } from './photo-geometry'
+import { cameraView, type PhotoGeo } from './photo-overlay'
 import { closeRing } from './path'
 import { featureAtPath, type FeaturePath } from './target'
-import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type Style } from './types'
+import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type PhotoShape, type Style } from './types'
 
 // 文書モデル（KmlDocument）の編集と一部の取り出し。どれも元の文書は変えず、経路上のフィーチャだけ作り直した新しい文書を返す（純関数）。
 
@@ -141,6 +143,41 @@ export function updateOverlayAt(doc: KmlDocument, path: FeaturePath, patch: Over
     ...(patch.href !== undefined ? { href: patch.href } : {}),
     color: opacityToColor(patch.opacity, f.color),
     ...geomToOverlayFields(patch.geom),
+  }
+  const index = path[path.length - 1]
+  return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))
+}
+
+/** PhotoOverlay の編集内容 */
+export interface PhotoPatch {
+  name: string
+  description: string
+  shape: PhotoShape
+  point: { lng: number; lat: number }
+  volume: FullVolume
+  rotation: number
+  /** 視点を置き換える（省略なら、文書の視点をそのまま保つ） */
+  camera?: PhotoGeo['camera']
+  /** 写真の href を置き換える（省略なら、そのまま。置き換えると、ImagePyramid は取り除く） */
+  href?: string
+}
+
+/** path の PhotoOverlay を編集する（空の名前は変えない・空の説明は取り除く。Point の高さ・スタイル・色などは保つ）。PhotoOverlay でなければ null */
+export function updatePhotoAt(doc: KmlDocument, path: FeaturePath, patch: PhotoPatch): KmlDocument | null {
+  const f = featureAtPath(doc, path)
+  if (!f || f.kind !== 'PhotoOverlay' || path.length === 0) return null
+  const next: Feature = {
+    ...f,
+    name: patch.name.trim() || f.name,
+    description: patch.description.trim() ? patch.description : undefined,
+    shape: patch.shape === 'rectangle' && f.shape === undefined ? undefined : patch.shape,
+    rotation: patch.rotation ? patch.rotation : undefined,
+    viewVolume: { ...patch.volume },
+    point: f.point
+      ? { ...f.point, coordinates: [patch.point.lng, patch.point.lat, f.point.coordinates[2] ?? 0] }
+      : { type: 'Point', coordinates: [patch.point.lng, patch.point.lat, 0], altitudeMode: 'clampToGround', extrude: false },
+    ...(patch.camera ? { view: cameraView(patch.camera) } : {}),
+    ...(patch.href !== undefined ? { href: patch.href, imagePyramid: undefined } : {}),
   }
   const index = path[path.length - 1]
   return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))

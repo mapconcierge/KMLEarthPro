@@ -5,7 +5,7 @@ import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
 import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
 import { clipFromFeature } from '../kml/clipboard'
-import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startPhotoDraft, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
+import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startPhotoDraft, startPhotoEdit, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -160,6 +160,7 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                 void startPlacemarkEdit(entry.id, menu.path)
                   .then((started) => started || startPathEdit(entry.id, menu.path))
                   .then((started) => started || startOverlayEdit(entry.id, menu.path))
+                  .then((started) => started || startPhotoEdit(entry.id, menu.path))
                   .then((started) => !started && setPropsPath(menu.path))
               },
             },

@@ -252,3 +252,57 @@ test('「保留」フォルダの「追加」にも、フォト オーバーレ�
   })
   expect(added).toMatchObject({ name: 'pending', kind: 'PhotoOverlay', href: 'files/pending.png', files: ['files/pending.png'] })
 })
+
+test('既存の PhotoOverlay を「プロパティ」で編集できる（同じダイアログ・同じ層）。キャンセルでは変わらない。OK で、名前・向き・視野が変わり、ほかは保たれる', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await dropText(page, 'photos.kml', readFileSync('fixtures/kml/valid/15-photooverlay.kml', 'utf8'))
+  await page.waitForTimeout(3000)
+  const caret = page.locator('.kml-entry > .kml-item .kml-tree-caret').first()
+  if ((await caret.getAttribute('aria-expanded')) !== 'true') await caret.click()
+  const photo = () => page.evaluate(() => (window as any).__kmlEarthPro.debug['kml-store']().entries[0].doc.root.children[0])
+  const openProps = async () => {
+    await page.locator('.kml-tree-label[title="rectangle photo"]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'プロパティ/情報を取得' }).click()
+    await expect(dialog(page)).toContainText('フォト オーバーレイの編集')
+  }
+  const before = await photo()
+  expect(before.view).toMatchObject({ heading: 30, altitude: 40 })
+
+  await openProps()
+  const dlg = dialog(page)
+  await expect(dlg.getByLabel('名前')).toHaveValue('rectangle photo')
+  await expect(dlg.getByTestId('photo-image-info')).toContainText('64 × 32 px')
+  await expect(dlg.getByRole('button', { name: 'OK' })).toBeEnabled() // 既存の写真があるので、選び直さなくてよい
+  await expect(page.getByTestId('photo-point')).toBeVisible()
+  await expect(page.getByTestId('photo-camera')).toBeVisible()
+  const g = (await draftOf(page)).geo
+  expect(g.camera).toMatchObject({ heading: 30, altitude: 40, tilt: 90 })
+  expect(g.point).toEqual({ lng: 139.701, lat: 35.691 })
+  // 変えてキャンセル → 文書は変わらない
+  await dlg.getByLabel('名前').fill('捨てる')
+  await dlg.getByRole('button', { name: 'キャンセル' }).click()
+  await expect(dlg).toBeHidden()
+  expect(await photo()).toEqual(before)
+
+  // 名前・向き・左の視野を変えて OK
+  await openProps()
+  await dlg.getByLabel('名前').fill('編集した写真')
+  await viewTab(page)
+  await dlg.getByLabel('向き（度。北 = 0・時計回り）', { exact: true }).fill('100')
+  await dlg.getByLabel('向き（度。北 = 0・時計回り）', { exact: true }).press('Enter')
+  await dlg.getByLabel('左の視野（度）', { exact: true }).fill('-35')
+  await dlg.getByLabel('左の視野（度）', { exact: true }).press('Enter')
+  await dlg.getByRole('button', { name: 'OK' }).click()
+  await expect(dlg).toBeHidden()
+  await expect.poll(async () => (await photo()).name, { timeout: 30_000 }).toBe('編集した写真')
+  const after = await photo()
+  expect(after.view).toMatchObject({ kind: 'Camera', heading: 100, altitude: 40, altitudeMode: 'relativeToGround' })
+  expect(after.viewVolume.leftFov).toBe(-35)
+  expect(after.viewVolume.rightFov).toBe(30)
+  expect(after.href, '写真は、そのまま').toBe(before.href)
+  expect(after.point.coordinates).toEqual(before.point.coordinates)
+  expect(after.shape).toBe('rectangle')
+  expect(after.style).toEqual(before.style)
+})

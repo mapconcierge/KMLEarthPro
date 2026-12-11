@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// happy-dom は画像を読み込まない（読み込み完了が来ない）ので、画像の寸法の取得は差し替える
+vi.mock('../src/kml/icon', async (orig) => ({ ...(await orig<typeof import('../src/kml/icon')>()), loadIconSize: async () => ({ width: 200, height: 100 }) }))
+
 import { aimPhotoAtPoint, changePhotoShape, choosePhotoImage, commitPhotoDraft } from '../src/kml/entry-actions'
 import { parseKml } from '../src/kml/parse'
 import { aimAtPoint, bearingTo, changeShape, defaultFarM, defaultPhotoGeo, destination, distanceM, newPhotoOverlay, volumeForShape, wrap180, wrap360 } from '../src/kml/photo-overlay'
@@ -159,5 +163,85 @@ describe('確定（commitPhotoDraft）', () => {
     const added = useKmlStore.getState().entries.find((e) => e.id !== 'A')!
     expect(added.name).toBe('無題 - フォト オーバーレイ')
     expect((added.doc!.root.children[0] as PhotoOverlay).href).toBe('https://example.com/p.jpg')
+  })
+})
+
+describe('既存の PhotoOverlay の編集', () => {
+  const PHOTO = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>A</name>
+<PhotoOverlay><name>old</name><description>d</description>
+<Camera><longitude>139.69</longitude><latitude>35.68</latitude><altitude>40</altitude><heading>30</heading><tilt>85</tilt><roll>2</roll><altitudeMode>absolute</altitudeMode></Camera>
+<Style><IconStyle><scale>2</scale></IconStyle></Style>
+<color>80ffffff</color><Icon><href>files/o.jpg</href></Icon><rotation>5</rotation>
+<ViewVolume><leftFov>-20</leftFov><rightFov>20</rightFov><bottomFov>-10</bottomFov><topFov>10</topFov><near>7</near></ViewVolume>
+<ImagePyramid><tileSize>256</tileSize><maxWidth>512</maxWidth><maxHeight>256</maxHeight></ImagePyramid>
+<Point><altitudeMode>relativeToGround</altitudeMode><coordinates>139.7,35.69,12</coordinates></Point><shape>rectangle</shape></PhotoOverlay></Document></kml>`
+  beforeEach(() => {
+    usePhotoDraft.setState({ draft: null })
+    useKmlStore.setState({ entries: [{ id: 'A', name: 'A', status: 'loaded', doc: parseKml(PHOTO), resources: { 'files/o.jpg': 'blob:o' } }], folders: [], selection: null })
+  })
+  const photo = () => featureAtPath(useKmlStore.getState().entries[0].doc!, [0]) as PhotoOverlay
+
+  it('編集用の位置・視点・視体積を、既存の PhotoOverlay から作る（Camera がなければ既定の視点）', async () => {
+    const { geoFromPhotoOverlay } = await import('../src/kml/photo-overlay')
+    const g = geoFromPhotoOverlay(photo())!
+    expect(g.point).toEqual({ lng: 139.7, lat: 35.69 })
+    expect(g.camera).toEqual({ lng: 139.69, lat: 35.68, altitude: 40, heading: 30, tilt: 85, roll: 2 })
+    expect(g.volume).toEqual({ leftFov: -20, rightFov: 20, bottomFov: -10, topFov: 10, near: 7 })
+    expect(g.rotation).toBe(5)
+    const noView = geoFromPhotoOverlay({ ...photo(), view: undefined })!
+    expect(noView.camera.heading).toBe(0)
+    expect(distanceM(noView.camera, noView.point)).toBeGreaterThan(10)
+    expect(geoFromPhotoOverlay({ ...photo(), point: undefined })).toBeNull()
+  })
+  it('触っていない視点・写真・スタイル・Point の高さは、そのまま。名前・位置・視野・回転が変わる', async () => {
+    const { updatePhotoAt } = await import('../src/kml/doc-edit')
+    const { geoFromPhotoOverlay } = await import('../src/kml/photo-overlay')
+    const doc = useKmlStore.getState().entries[0].doc!
+    const g = geoFromPhotoOverlay(photo())!
+    const next = updatePhotoAt(doc, [0], { name: '新', description: '', shape: 'rectangle', point: { lng: 139.8, lat: 35.7 }, volume: { ...g.volume, leftFov: -25 }, rotation: 0 })!
+    const p = featureAtPath(next, [0]) as PhotoOverlay
+    expect(p).toMatchObject({ name: '新', href: 'files/o.jpg', color: { opacity: expect.closeTo(0.5, 1) }, view: { altitudeMode: 'absolute', altitude: 40 }, imagePyramid: { tileSize: 256 } })
+    expect(p.description).toBeUndefined()
+    expect(p.rotation).toBeUndefined()
+    expect(p.point).toMatchObject({ altitudeMode: 'relativeToGround', coordinates: [139.8, 35.7, 12] })
+    expect(p.viewVolume?.leftFov).toBe(-25)
+    expect(p.style?.icon?.scale).toBe(2)
+    expect(updatePhotoAt(doc, [], { name: '', description: '', shape: 'sphere', point: { lng: 0, lat: 0 }, volume: g.volume, rotation: 0 })).toBeNull()
+  })
+  it('確定（edit）: 視点を触らなければ文書の視点のまま。触ると Camera（relativeToGround）に。画像を選び直すと href が替わり ImagePyramid が消える', async () => {
+    const { startPhotoEdit } = await import('../src/kml/entry-actions')
+    expect(await startPhotoEdit('A', [0])).toBe(true)
+    let d = usePhotoDraft.getState().draft!
+    expect(d.target).toEqual({ kind: 'edit', entryId: 'A', path: [0] })
+    expect(d).toMatchObject({ name: 'old', description: 'd' })
+    expect(d.image).toMatchObject({ kind: 'existing', href: 'files/o.jpg' })
+    usePhotoDraft.getState().patch({ name: '編集後' })
+    usePhotoDraft.getState().setGeo({ ...d.geo, rotation: 9 })
+    expect(commitPhotoDraft(usePhotoDraft.getState().draft!)).toBe(true)
+    expect(usePhotoDraft.getState().draft).toBeNull()
+    let p = photo()
+    expect(p).toMatchObject({ name: '編集後', rotation: 9, href: 'files/o.jpg', view: { altitudeMode: 'absolute', altitude: 40 }, imagePyramid: { tileSize: 256 } })
+    // 2 回目: 視点を変え、画像を選び直す
+    const id = useKmlStore.getState().entries[0].id
+    expect(await startPhotoEdit(id, [0])).toBe(true)
+    d = usePhotoDraft.getState().draft!
+    usePhotoDraft.getState().setGeo({ ...d.geo, camera: { ...d.geo.camera, heading: 120 } })
+    choosePhotoImage({ kind: 'file', name: 'new.jpg', mime: 'image/jpeg', bytes: new Uint8Array([1]), url: 'blob:n', width: 100, height: 50 })
+    expect(commitPhotoDraft(usePhotoDraft.getState().draft!)).toBe(true)
+    p = photo()
+    expect(p.view).toMatchObject({ kind: 'Camera', heading: 120, altitudeMode: 'relativeToGround' })
+    expect(p.href).toBe('files/new.jpg')
+    expect(p.imagePyramid).toBeUndefined()
+    expect(Object.keys(useKmlStore.getState().entries[0].files!)).toEqual(['files/new.jpg'])
+  })
+  it('キャンセルでは変わらない。PhotoOverlay でない・NetworkLink の先は、開始しない', async () => {
+    const { startPhotoEdit } = await import('../src/kml/entry-actions')
+    const before = JSON.stringify(photo())
+    await startPhotoEdit('A', [0])
+    usePhotoDraft.getState().patch({ name: '捨てる' })
+    usePhotoDraft.getState().cancel()
+    expect(JSON.stringify(photo())).toBe(before)
+    expect(await startPhotoEdit('A', [])).toBe(false)
+    expect(await startPhotoEdit('nope', [0])).toBe(false)
   })
 })

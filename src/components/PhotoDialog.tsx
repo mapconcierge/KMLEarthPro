@@ -64,6 +64,7 @@ export default function PhotoDialog() {
   const img = draft.image
   const rect = g.shape === 'rectangle'
   const aspect = img && img.height > 0 ? img.width / img.height : null
+  const editing = draft.target.kind === 'edit'
   const canOk = canCommitPhoto(draft) && loading === null
 
   const load = async (from: 'file' | 'url', make: () => Promise<ReturnType<typeof overlayImageFromFile> extends Promise<infer T> ? T : never>) => {
@@ -100,10 +101,10 @@ export default function PhotoDialog() {
       aria-label="プロパティ"
       onSubmit={(e) => {
         e.preventDefault()
-        if (canOk && !commitPhotoDraft(draft)) window.alert('この場所にはフォト オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
+        if (canOk && !commitPhotoDraft(draft)) window.alert(editing ? 'フォト オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはフォト オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
       }}
     >
-      <h3>新しいフォト オーバーレイ</h3>
+      <h3>{editing ? 'フォト オーバーレイの編集' : '新しいフォト オーバーレイ'}</h3>
       <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
         <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title="元に戻す（Ctrl/Cmd+Z）" aria-label="元に戻す">
           ↶ 元に戻す

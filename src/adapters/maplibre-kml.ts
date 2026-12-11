@@ -93,6 +93,10 @@ export function kmlToGeoJson(doc: KmlDocument, resources?: Record<string, string
         return
       }
       features.push({ type: 'Feature', geometry: toGeoJsonGeometry(f.geometry), properties: p })
+    } else if (f.kind === 'PhotoOverlay') {
+      // 写真の位置（Point）に、アイコン・ラベルのマーカーを出す（地表。写真そのものは、クリックで開くビューアーで見る）
+      if (!f.point) return
+      features.push({ type: 'Feature', geometry: toGeoJsonGeometry(f.point), properties: featureProps(f.name, resolveStyle(doc, f), resources, path.join('/'), opts.baseUrl) })
     } else {
       childrenOf(f).forEach((c, i) => walk(c, [...path, i]))
     }

@@ -1,0 +1,135 @@
+import { expect, test } from './fixtures'
+import type { Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { countOverlayPixels, dropText, poseOf, settle, setPose } from './helpers'
+
+/**
+ * PhotoOverlay: 地図に、位置のマーカーが出て（3 エンジン）、クリックすると、写真の視点へ飛び、写真ビューアーが開く。
+ * 矩形は、視体積の縦横比で重ねて表示。球（全周）は、WebGL で、ドラッグで見回せる。
+ * 見た目は、3 色（赤・青・緑）の画像の画素で確かめる（fixtures/kml/valid/15-photooverlay.kml）
+ */
+const FIXTURE = readFileSync('fixtures/kml/valid/15-photooverlay.kml', 'utf8')
+const RECT = { lng: 139.701, lat: 35.691 } // 矩形の写真の位置（Point）
+
+const ENGINES = [
+  { id: '2d-maplibre', label: 'MapLibre GL JS' },
+  { id: '3d-navara', label: 'Navara 3D' },
+  { id: '3d-cesium', label: 'CesiumJS' },
+] as const
+
+const viewer = (page: Page) => page.getByTestId('photo-viewer')
+
+async function load(page: Page) {
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await dropText(page, 'photos.kml', FIXTURE)
+  await page.waitForTimeout(4000)
+}
+
+/** 地図のマーカー（写真の位置）の画面座標（ページ座標）。エンジンの project で求める */
+const markerAt = (page: Page, engine: string, p: { lng: number; lat: number }) =>
+  page.evaluate(
+    async ([e, lng, lat]) => {
+      const a = (window as any).__kmlEarthPro.camera.getState().access[e]
+      const xy = a.project(lng, lat, 0)
+      const r = document.querySelector('.map-area')!.getBoundingClientRect()
+      return xy ? { x: r.left + xy[0], y: r.top + xy[1] } : null
+    },
+    [engine, p.lng, p.lat] as const,
+  )
+
+for (const eng of ENGINES) {
+  test(`${eng.label}: 写真のマーカーをクリックすると、写真の視点へ飛び、ビューアーが開く。閉じる・Esc・もう一度クリックで開き直せる`, async ({ page }) => {
+    test.setTimeout(300_000)
+    await load(page)
+    if (eng.id !== '2d-maplibre') {
+      await page.getByText(eng.label, { exact: false }).first().click()
+      await page.waitForTimeout(7000)
+    }
+    // 真上から、2 枚の写真の位置が見える所へ
+    await setPose(page, eng.id, { lng: 139.7055, lat: 35.6905, height: 2500, heading: 0, pitch: -90, roll: 0 })
+    await page.waitForTimeout(5000)
+    await expect(viewer(page)).toHaveCount(0)
+    let pt: { x: number; y: number } | null = null
+    await expect.poll(async () => ((pt = await markerAt(page, eng.id, RECT)), !!pt), { timeout: 60_000, intervals: [1500] }).toBe(true)
+    await page.mouse.click(pt!.x, pt!.y)
+    await expect(viewer(page)).toBeVisible({ timeout: 20_000 })
+    await expect(viewer(page)).toHaveAttribute('data-shape', 'rectangle')
+    // 写真が読み込まれ、視体積（±30° × ±20°）の縦横比で出る
+    const img = page.getByTestId('photo-image')
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+    const b = (await img.boundingBox())!
+    expect(b.width / b.height, '縦横比 = tan30 / tan20').toBeCloseTo(Math.tan((30 * Math.PI) / 180) / Math.tan((20 * Math.PI) / 180), 1)
+    // 写真の視点（Camera: 方位 30°）へ飛んだ
+    await expect
+      .poll(async () => {
+        const p = await poseOf(page, eng.id)
+        return p ? Math.abs(((p.heading - 30 + 540) % 360) - 180) : 999
+      }, { timeout: 40_000, intervals: [2000], message: `${eng.label}: 写真の視点（heading 30°）へ` })
+      .toBeLessThan(8)
+    await settle(page, eng.id) // 飛行（アニメーション）が終わるまで待つ。途中で姿勢を置くと、飛行が上書きする
+    // 濃さのスライダー
+    await page.getByLabel('写真の濃さ').fill('0.5')
+    await expect(img).toHaveCSS('opacity', '0.5')
+    // 閉じる → もう一度クリックで開き直す → Esc で閉じる
+    await viewer(page).getByRole('button', { name: '閉じる' }).click()
+    await expect(viewer(page)).toHaveCount(0)
+    // 写真の視点（真横）へ飛んだあとなので、真上から見直してから、もう一度クリックする
+    await setPose(page, eng.id, { lng: 139.7055, lat: 35.6905, height: 2500, heading: 0, pitch: -90, roll: 0 })
+    await page.waitForTimeout(4000)
+    pt = await markerAt(page, eng.id, RECT)
+    await page.mouse.click(pt!.x, pt!.y)
+    await expect(viewer(page)).toBeVisible({ timeout: 20_000 })
+    await page.keyboard.press('Escape')
+    await expect(viewer(page)).toHaveCount(0)
+  })
+}
+
+test('球（全周）の写真: WebGL で、ドラッグで見回せ、ホイールで拡大縮小できる。写真の中心（赤と青の境）が、最初に見える', async ({ page }) => {
+  test.setTimeout(240_000)
+  await load(page)
+  // 2 枚目（球）を選ぶ（マーカーの位置は、ほかの写真と離れているので、選択をストアから行う）
+  await page.evaluate(() => {
+    const s = (window as any).__kmlEarthPro.debug['kml-store']()
+    s.select({ id: s.entries[0].id, path: [1] })
+  })
+  await expect(viewer(page)).toBeVisible({ timeout: 20_000 })
+  await expect(viewer(page)).toHaveAttribute('data-shape', 'sphere')
+  const canvas = page.getByTestId('photo-pano')
+  await expect(canvas).toBeVisible()
+  const st = () => page.evaluate(() => (window as any).__kmlEarthPro.debug['photo-viewer']())
+  await expect.poll(async () => (await st())?.shape).toBe('sphere')
+  expect(await st()).toMatchObject({ yaw: 0, pitch: 0, fov: 70 })
+  await page.waitForTimeout(800)
+  // 中心 = 画像の中心 = 赤（左半分）と青（右半分）の境。左右に、同じくらい見える
+  let px = await countOverlayPixels(page)
+  expect(px.red, '左は赤').toBeGreaterThan(20_000)
+  expect(px.blue, '右は青').toBeGreaterThan(20_000)
+  expect(px.red / px.blue).toBeGreaterThan(0.6)
+  expect(px.red / px.blue).toBeLessThan(1.7)
+  // 左へドラッグ → 右（方位が増える側）が見える。数回で、青の領域へ
+  const box = (await canvas.boundingBox())!
+  const cx = box.x + box.width / 2
+  const cy = box.y + box.height / 2
+  for (let i = 0; i < 2; i++) {
+    await page.mouse.move(cx + 300, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx - 300, cy, { steps: 8 })
+    await page.mouse.up()
+  }
+  const after = await st()
+  expect(after.yaw, '右（正の方位）へ、約 110° 回った（青の領域 = 方位 56〜162°）').toBeGreaterThan(85)
+  expect(after.yaw).toBeLessThan(150)
+  await page.waitForTimeout(500)
+  px = await countOverlayPixels(page)
+  expect(px.blue, '青が見える').toBeGreaterThan(100_000)
+  expect(px.red, '赤は、もう見えない').toBeLessThan(2_000)
+  // ホイール: 視野が変わる（奥へ回す = 拡大 = fov が減る）
+  const fov0 = (await st()).fov
+  await page.mouse.move(cx, cy)
+  await page.mouse.wheel(0, -300)
+  await expect.poll(async () => (await st()).fov).toBeLessThan(fov0)
+  // Esc で閉じる
+  await page.keyboard.press('Escape')
+  await expect(viewer(page)).toHaveCount(0)
+})

@@ -1,6 +1,6 @@
 import { altModeTagName, isSeaFloor } from './altitude-mode'
 import { formatKmlColor } from './color'
-import type { AbstractView, Coord, Feature, Geometry, GroundOverlay, KmlDocument, Link, Region, ScreenOverlay, Style, Vec2 } from './types'
+import type { AbstractView, Coord, Feature, Geometry, GroundOverlay, KmlDocument, Link, PhotoOverlay, Region, ScreenOverlay, Style, Vec2 } from './types'
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -123,6 +123,22 @@ function screenOverlayBody(o: ScreenOverlay): string {
   )
 }
 
+/** PhotoOverlay 固有の要素。XSD の順序は color → drawOrder → Icon → rotation → ViewVolume → ImagePyramid → Point → shape */
+function photoOverlayBody(o: PhotoOverlay): string {
+  const v = o.viewVolume
+  const p = o.imagePyramid
+  return (
+    (o.color ? tag('color', formatKmlColor(o.color)) : '') +
+    tag('drawOrder', o.drawOrder) +
+    (o.href !== undefined ? `<Icon>${tag('href', o.href)}</Icon>` : '') +
+    tag('rotation', o.rotation) +
+    (v ? `<ViewVolume>${tag('leftFov', v.leftFov)}${tag('rightFov', v.rightFov)}${tag('bottomFov', v.bottomFov)}${tag('topFov', v.topFov)}${tag('near', v.near)}</ViewVolume>` : '') +
+    (p ? `<ImagePyramid>${tag('tileSize', p.tileSize)}${tag('maxWidth', p.maxWidth)}${tag('maxHeight', p.maxHeight)}${tag('gridOrigin', p.gridOrigin)}</ImagePyramid>` : '') +
+    (o.point ? geometry(o.point) : '') +
+    tag('shape', o.shape)
+  )
+}
+
 /** ジオメトリ（MultiGeometry の中も）が、海底系の高度モード（gx:altitudeMode）を使うか */
 const geomUsesGx = (g: Geometry | undefined): boolean =>
   !g ? false : g.type === 'MultiGeometry' ? g.geometries.some(geomUsesGx) : isSeaFloor(g.altitudeMode)
@@ -133,7 +149,8 @@ function usesGx(f: Feature): boolean {
     (f.view ? isSeaFloor(f.view.altitudeMode) : false) ||
     (f.region ? isSeaFloor(f.region.box.altitudeMode) : false) ||
     (f.kind === 'Placemark' && geomUsesGx(f.geometry)) ||
-    (f.kind === 'GroundOverlay' && (!!f.quad || (!!f.altitudeMode && isSeaFloor(f.altitudeMode))))
+    (f.kind === 'GroundOverlay' && (!!f.quad || (!!f.altitudeMode && isSeaFloor(f.altitudeMode)))) ||
+    (f.kind === 'PhotoOverlay' && geomUsesGx(f.point))
   return own || ((f.kind === 'Document' || f.kind === 'Folder') && f.children.some(usesGx))
 }
 
@@ -146,6 +163,7 @@ function feature(f: Feature, ind: string): string {
     return `${ind}<Placemark${idAttr}>${head}${inline}${f.geometry ? geometry(f.geometry) : ''}</Placemark>\n`
   if (f.kind === 'GroundOverlay') return `${ind}<GroundOverlay${idAttr}>${head}${inline}${overlayBody(f)}</GroundOverlay>\n`
   if (f.kind === 'ScreenOverlay') return `${ind}<ScreenOverlay${idAttr}>${head}${inline}${screenOverlayBody(f)}</ScreenOverlay>\n`
+  if (f.kind === 'PhotoOverlay') return `${ind}<PhotoOverlay${idAttr}>${head}${inline}${photoOverlayBody(f)}</PhotoOverlay>\n`
   if (f.kind === 'NetworkLink')
     return `${ind}<NetworkLink${idAttr}>${head}${inline}${f.refreshVisibility ? tag('refreshVisibility', 1) : ''}${f.flyToView ? tag('flyToView', 1) : ''}${link(f.link)}</NetworkLink>\n`
   return `${ind}<${f.kind}${idAttr}>${head}${inline}\n${f.children.map((c) => feature(c, ind + '  ')).join('')}${ind}</${f.kind}>\n`

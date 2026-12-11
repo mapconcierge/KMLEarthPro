@@ -2,6 +2,9 @@ import { useEffect } from 'react'
 import MapView from './components/MapView'
 import NavaraView from './components/NavaraView'
 import CesiumView from './components/CesiumView'
+import PhotoDialog from './components/PhotoDialog'
+import PhotoDraftLayer from './components/PhotoDraftLayer'
+import PhotoViewer from './components/PhotoViewer'
 import Balloon from './components/Balloon'
 import ScreenOverlays from './components/ScreenOverlays'
 import PathDialog from './components/PathDialog'
@@ -43,12 +46,15 @@ export default function App() {
         <PlacemarkDraftLayer />
         <PathDraftLayer />
         <OverlayDraftLayer />
+        <PhotoDraftLayer />
         <Balloon />
+        <PhotoViewer />
       </main>
       <Statusbar />
       <PlacemarkDraftDialog />
       <PathDialog />
       <OverlayDialog />
+      <PhotoDialog />
     </div>
   )
 }

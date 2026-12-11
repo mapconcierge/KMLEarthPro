@@ -48,7 +48,7 @@ export function prefixStyleIds(doc: KmlDocument, prefix: string): KmlDocument {
   return { ...doc, root, styles, styleMaps }
 }
 
-/** 文書内の href（スタイルのアイコン・GroundOverlay・ScreenOverlay・NetworkLink の先）のうち、相対のものを fix で書き換える。絶対 URL・data:・/ 始まり・# 始まりは触らない */
+/** 文書内の href（スタイルのアイコン・GroundOverlay・ScreenOverlay・PhotoOverlay・NetworkLink の先）のうち、相対のものを fix で書き換える。絶対 URL・data:・/ 始まり・# 始まりは触らない */
 export function mapRelativeHrefs(doc: KmlDocument, fix: (href: string) => string): KmlDocument {
   const only = (h: string) => (relativeHref(h) ? fix(h) : h)
   const styles: Record<string, Style> = {}
@@ -61,7 +61,7 @@ export function mapRelativeHrefs(doc: KmlDocument, fix: (href: string) => string
   }
   const root = mapFeature(doc.root, (f) => {
     const g = f.style ? { ...f, style: mapStyle(f.style, only) } : f
-    if ((g.kind === 'GroundOverlay' || g.kind === 'ScreenOverlay') && g.href) return { ...g, href: only(g.href) }
+    if ((g.kind === 'GroundOverlay' || g.kind === 'ScreenOverlay' || g.kind === 'PhotoOverlay') && g.href) return { ...g, href: only(g.href) }
     if (g.kind === 'NetworkLink' && g.link?.href) return { ...g, link: { ...g.link, href: only(g.link.href) } }
     return g
   }) as Folder

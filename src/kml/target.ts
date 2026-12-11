@@ -42,6 +42,8 @@ export function featureBounds(f: Feature): Bounds | undefined {
       if (x.geometry) geometryCoords(x.geometry, coords)
     } else if (x.kind === 'GroundOverlay') {
       for (const [lon, lat] of overlayCorners(x) ?? []) coords.push([lon, lat, 0])
+    } else if (x.kind === 'PhotoOverlay') {
+      if (x.point) coords.push(x.point.coordinates)
     } else childrenOf(x).forEach(walk)
   }
   walk(f)
@@ -142,8 +144,8 @@ function firstLonLat(g: NonNullable<Placemark['geometry']>): [number, number] | 
 export function placemarkLocator(doc: KmlDocument): (name: string, lon: number, lat: number) => FeaturePath | undefined {
   const byName = new Map<string, { path: FeaturePath; c: [number, number] }[]>()
   const walk = (f: Feature, path: FeaturePath) => {
-    if (f.kind === 'Placemark') {
-      const c = f.geometry && firstLonLat(f.geometry)
+    if (f.kind === 'Placemark' || f.kind === 'PhotoOverlay') {
+      const c = f.kind === 'PhotoOverlay' ? (f.point ? ([f.point.coordinates[0], f.point.coordinates[1]] as [number, number]) : undefined) : f.geometry && firstLonLat(f.geometry)
       if (!c) return
       const key = f.name ?? ''
       const list = byName.get(key)
@@ -174,6 +176,8 @@ export function placemarkKeys(doc: KmlDocument, path: FeaturePath): string[] {
   const walk = (x: Feature, p: FeaturePath) => {
     if (x.kind === 'Placemark') {
       if (x.geometry) out.push(p.join('/'))
+    } else if (x.kind === 'PhotoOverlay') {
+      if (x.point) out.push(p.join('/'))
     } else childrenOf(x).forEach((c, i) => walk(c, [...p, i]))
   }
   if (f) walk(f, path)

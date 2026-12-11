@@ -11,7 +11,7 @@ import {
   type Place,
 } from '../store/placeStore'
 import { clipFromLayer } from '../kml/clipboard'
-import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc, startOverlayDraft, startPathDraft, startPlacemarkDraft } from '../kml/entry-actions'
+import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc, startOverlayDraft, startPathDraft, startPhotoDraft, startPlacemarkDraft } from '../kml/entry-actions'
 import { saveKml } from '../kml/save'
 import KmlContextMenu from './KmlContextMenu'
 import KmlPropertiesDialog from './KmlPropertiesDialog'
@@ -271,6 +271,7 @@ export default function Sidebar() {
                   { label: 'パス', onSelect: () => startPathDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
                   { label: 'ポリゴン', onSelect: () => startPathDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }, 'polygon') },
                   { label: 'イメージ オーバーレイ', onSelect: () => void startOverlayDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
+                  { label: 'フォト オーバーレイ', onSelect: () => void startPhotoDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
                 ],
               },
               { label: 'コピー', onSelect: () => copyToClipboard(clipFromLayer(menuEntry)) },

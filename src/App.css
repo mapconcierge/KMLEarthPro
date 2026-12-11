@@ -382,3 +382,45 @@
     animation-duration: 2.4s;
   }
 }
+
+/* フォト オーバーレイの編集の層: 写真の位置（◎）・撮影位置（📷）・向き・視野の端のハンドル */
+.ph-point,
+.ph-camera {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(15, 15, 26, 0.85);
+  border: 2px solid #7eb8f7;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: grab;
+  z-index: 4;
+}
+.ph-point {
+  border-color: #ffd400;
+  color: #ffd400;
+  font-size: 18px;
+}
+.ph-heading {
+  width: 16px;
+  height: 16px;
+  background: #7eb8f7;
+  border: 2px solid #1d3b6f;
+  border-radius: 50%;
+  cursor: crosshair;
+}
+.ph-fov {
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border: 2px solid #1d3b6f;
+  border-radius: 2px;
+  cursor: ew-resize;
+}
+.photo-dialog .ov-grid {
+  grid-template-columns: 1fr 1fr;
+}

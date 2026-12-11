@@ -1,0 +1,113 @@
+/* PhotoOverlay の写真ビューアー。地図の領域の上（Balloon の上）。矩形は、地図の操作を邪魔しない（写真と操作の部分だけ、操作できる） */
+.photo-viewer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.photo-viewer-stage,
+.photo-viewer-pano,
+.photo-viewer-box {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.photo-viewer-pano {
+  pointer-events: auto;
+  background: #0a0a12;
+}
+.photo-viewer-box {
+  inset: auto;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  background: rgba(15, 15, 26, 0.94);
+  border: 1px solid #2a2a3e;
+  border-radius: 6px;
+  min-width: 260px;
+}
+.photo-viewer-head {
+  pointer-events: auto;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 12px 0;
+  padding: 4px 8px 4px 12px;
+  background: rgba(15, 15, 26, 0.94);
+  color: #e0e0e0;
+  border: 1px solid #2a2a3e;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  z-index: 1;
+}
+.photo-viewer-pano .photo-viewer-head {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.photo-viewer-title {
+  color: #7eb8f7;
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.photo-viewer-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.photo-viewer-tools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.photo-viewer-hint {
+  color: #9a9ab0;
+}
+.photo-viewer-close {
+  background: none;
+  border: none;
+  color: #aaa;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+.photo-viewer-close:hover {
+  color: #fff;
+}
+.photo-viewer-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px 16px;
+  container-type: size; /* 写真の大きさを、この領域に対する割合（cqw・cqh）で決める */
+}
+.photo-viewer-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: fill;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
+  outline: 1px solid rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+.photo-viewer-canvas {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.photo-viewer-canvas:active {
+  cursor: grabbing;
+}
+.photo-viewer-error {
+  margin: 10px 12px;
+  color: #ffb4a8;
+  font-size: 0.82rem;
+}

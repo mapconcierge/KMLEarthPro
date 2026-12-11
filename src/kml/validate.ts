@@ -30,6 +30,7 @@ export const RULES = {
   overlayExtent: 'KML-V012', // GroundOverlay は LatLonBox か gx:LatLonQuad を持つ（出典未確認・warning）
   screenXY: 'KML-V013', // ScreenOverlay は Update の外では screenXY を含むべき（OGC 07-147r2 11.7.2。should なので warning）
   screenOverlayIcon: 'KML-V014', // ScreenOverlay に Icon の href が無い（貼る画像が無い。出典未確認・warning）
+  photoOverlay: 'KML-V015', // PhotoOverlay は Icon の href（写真）と Point（位置）を持つ（出典未確認・warning）
   lodRange: 'KML-V010', // Lod は maxLodPixels が -1（上限なし）でない限り minLodPixels 以上（出典未確認・warning）
 } as const
 
@@ -40,7 +41,7 @@ const text = (el: Element, n: string) => child(el, n)?.textContent?.trim()
 /** 目印用: 直近の Feature の name と、要素名 */
 function where(el: Element): string {
   let f: Element | null = el
-  while (f && !['Placemark', 'Folder', 'Document', 'GroundOverlay', 'ScreenOverlay'].includes(f.localName)) f = f.parentElement
+  while (f && !['Placemark', 'Folder', 'Document', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay'].includes(f.localName)) f = f.parentElement
   const label = f && text(f, 'name')
   return `${label ? `${f!.localName}「${label}」/ ` : ''}${el.localName}`
 }
@@ -140,6 +141,13 @@ export function validateKmlSemantics(xml: string): KmlIssue[] {
         if (!icon || !text(icon, 'href')) {
           add('warning', RULES.screenOverlayIcon, 'ScreenOverlay に Icon の href が無い（貼る画像が無い。出典未確認）', el)
         }
+        break
+      }
+      case 'PhotoOverlay': {
+        if (inUpdate(el)) break
+        const icon = child(el, 'Icon')
+        if (!icon || !text(icon, 'href')) add('warning', RULES.photoOverlay, 'PhotoOverlay に Icon の href が無い（表示する写真が無い。出典未確認）', el)
+        if (!child(el, 'Point')) add('warning', RULES.photoOverlay, 'PhotoOverlay に Point が無い（写真の位置が分からず、地図に出せない。出典未確認）', el)
         break
       }
       case 'LatLonBox': {

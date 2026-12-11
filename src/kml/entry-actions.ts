@@ -22,6 +22,9 @@ import { defaultCrs, georefGeom, type Georef } from './georef-source'
 import { isTiffName, parseWorldFile, sortFiles } from './worldfile'
 import { MAX_TIFF_BYTES, TiffError, tiffToPng, type TiffGeo } from './tiff-image'
 import { releaseImage, useOverlayDraft, type OverlayImage, type OverlayTarget } from '../store/overlayDraftStore'
+import { usePhotoDraft, type PhotoDraft, type PhotoTarget } from '../store/photoDraftStore'
+import { aimAtPoint, changeShape, defaultFarM, defaultPhotoGeo, newPhotoOverlay, volumeForShape } from './photo-overlay'
+import type { PhotoShape } from './types'
 import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
 import type { FeaturePath } from './target'
@@ -244,6 +247,7 @@ export async function startPlacemarkDraft(target: DraftTarget): Promise<void> {
     at = { lng: pose?.lng ?? 139.7671, lat: pose?.lat ?? 35.6812, height: 0 }
   }
   usePathDraft.getState().cancel() // パスの編集とは、同時にしない
+  usePhotoDraft.getState().cancel()
   usePlacemarkDraft.getState().start(target, at)
 }
 
@@ -307,6 +311,7 @@ export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Pr
   const access = useCameraStore.getState().access[useEngineStore.getState().engine]
   const height = (await access?.groundHeight?.(lng, lat)) ?? 0
   usePathDraft.getState().cancel()
+  usePhotoDraft.getState().cancel()
   usePlacemarkDraft.getState().startEdit(
     { kind: 'edit', entryId, path, origin: { lng, lat } },
     {
@@ -330,6 +335,7 @@ export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Pr
  */
 export function startPathDraft(target: PathTarget, shape: PathShape = 'line'): void {
   usePlacemarkDraft.getState().cancel()
+  usePhotoDraft.getState().cancel()
   usePathDraft.getState().start(target, { shape })
 }
 
@@ -388,6 +394,7 @@ export async function startPathEdit(entryId: string, path: FeaturePath): Promise
   const heights = access?.groundHeight && coords.length <= 300 ? await Promise.all(coords.map(([lng, lat]) => access.groundHeight!(lng, lat))) : coords.map(() => 0)
   const points: PathPoint[] = coords.map(([lng, lat, altitude], i) => ({ lng, lat, height: heights[i] ?? 0, altitude }))
   usePlacemarkDraft.getState().cancel()
+  usePhotoDraft.getState().cancel()
   // 高度の指定: 全点が同じ高度ならその値、点ごとに違うなら null（触らなければ、各点の元の高度を保つ）
   const zs = new Set(coords.map((c) => c[2] ?? 0))
   const geom: PathGeomAltitude = {
@@ -605,6 +612,7 @@ export async function startOverlayDraft(target: OverlayTarget): Promise<void> {
   const anchor = await screenAnchor()
   usePlacemarkDraft.getState().cancel()
   usePathDraft.getState().cancel()
+  usePhotoDraft.getState().cancel()
   useOverlayDraft.getState().start(target, anchor)
 }
 
@@ -674,6 +682,7 @@ export async function startOverlayEdit(entryId: string, path: FeaturePath): Prom
   const size = url ? await loadIconSize(url) : null
   usePlacemarkDraft.getState().cancel()
   usePathDraft.getState().cancel()
+  usePhotoDraft.getState().cancel()
   useOverlayDraft.getState().start(
     { kind: 'edit', entryId, path },
     { lng: 0, lat: 0, widthDeg: 0.01 },
@@ -685,5 +694,97 @@ export async function startOverlayEdit(entryId: string, path: FeaturePath): Prom
       image: { kind: 'existing', href: f.href, url: url ?? f.href, width: size?.width ?? 0, height: size?.height ?? 0 },
     },
   )
+  return true
+}
+
+// ---- フォト オーバーレイ（PhotoOverlay）----
+
+/** 「追加 ▸ フォト オーバーレイ」: 下書きを始める（画像はまだ無い）。写真の位置は、画面の中心。ほかの編集の下書きは破棄する */
+export async function startPhotoDraft(target: PhotoTarget): Promise<void> {
+  const anchor = await screenAnchor()
+  usePlacemarkDraft.getState().cancel()
+  usePathDraft.getState().cancel()
+  useOverlayDraft.getState().cancel()
+  usePhotoDraft.getState().start(target, anchor, defaultPhotoGeo(anchor, 4 / 3))
+}
+
+/**
+ * 写真の画像を選ぶ。最初の画像（または、縦横比が変わったとき）は、視体積を、その縦横比で作り直す（矩形・円筒）。
+ * 前の画像の Blob URL は解放する
+ */
+export function choosePhotoImage(image: OverlayImage): void {
+  const d = usePhotoDraft.getState().draft
+  if (!d) return releaseImage(image)
+  if (d.image && d.image !== image) releaseImage(d.image)
+  const aspect = image.height > 0 ? image.width / image.height : 4 / 3
+  const prev = d.image && d.image.height > 0 ? d.image.width / d.image.height : null
+  const reset = prev === null || Math.abs(prev - aspect) / aspect > 0.01
+  usePhotoDraft.setState({ draft: { ...d, image, geo: reset ? { ...d.geo, volume: volumeForShape(d.geo.shape, aspect) } : d.geo } })
+}
+
+const photoAspect = (d: PhotoDraft) => (d.image && d.image.height > 0 ? d.image.width / d.image.height : 4 / 3)
+
+/** 形状を変える（履歴に 1 手）: 視体積をその形状の既定に。球・円筒は、視点を写真の位置に */
+export function changePhotoShape(shape: PhotoShape): void {
+  const d = usePhotoDraft.getState().draft
+  if (d && shape !== d.geo.shape) usePhotoDraft.getState().setGeo(changeShape(d.geo, shape, photoAspect(d), defaultFarM(d.anchor)))
+}
+
+/** 視点から、写真の位置の方を向く（履歴に 1 手） */
+export function aimPhotoAtPoint(): void {
+  const d = usePhotoDraft.getState().draft
+  if (d) usePhotoDraft.getState().setGeo(aimAtPoint(d.geo))
+}
+
+/** いまの地図の見え方（カメラ）を、写真の視点（位置・高さ・向き・傾き・回転）として取り込む（履歴に 1 手）。取れなければ false */
+export async function takeCurrentView(): Promise<boolean> {
+  const d = usePhotoDraft.getState().draft
+  const access = useCameraStore.getState().access[useEngineStore.getState().engine]
+  const pose = access?.get()
+  if (!d || !pose) return false
+  const ground = (await access?.groundHeight?.(pose.lng, pose.lat)) ?? 0
+  const cur = usePhotoDraft.getState().draft
+  if (!cur) return false
+  const g = cur.geo
+  const camera = {
+    lng: pose.lng,
+    lat: pose.lat,
+    altitude: Math.max(0.5, Math.round((pose.height - ground) * 10) / 10),
+    heading: ((pose.heading % 360) + 360) % 360,
+    tilt: Math.min(180, Math.max(0, pose.pitch + 90)),
+    roll: pose.roll ?? 0,
+  }
+  usePhotoDraft.getState().setGeo({ ...g, camera, ...(g.shape !== 'rectangle' ? { point: { lng: pose.lng, lat: pose.lat } } : {}) })
+  return true
+}
+
+export const canCommitPhoto = (d: { image: unknown }): boolean => !!d.image
+
+/**
+ * フォト オーバーレイの下書きを確定する（OK）。KML レイヤー／フォルダの末尾に PhotoOverlay を入れる（パネルのフォルダなら、新しい KML レイヤー）。
+ * ファイルの画像は、KMZ の同梱ファイル（files/名前）にして保存する。URL の画像は、そのまま参照。確定できない（画像なし・NetworkLink の先）ときは false
+ */
+export function commitPhotoDraft(draft: PhotoDraft): boolean {
+  if (!draft.image) return false
+  const t = draft.target
+  const entry = t.kind === 'doc' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
+  if (t.kind === 'doc' && (!entry?.doc || entry.parent)) return false
+  const img = draft.image
+  const files: Record<string, Uint8Array> = {}
+  const resources: Record<string, string> = {}
+  let href: string
+  if (img.kind === 'file') {
+    href = uniqueImagePath(img.name, entry?.files)
+    files[href] = img.bytes
+    resources[href] = img.url
+  } else href = img.kind === 'url' ? img.url : img.href
+  const photo = newPhotoOverlay({ name: draft.name.trim() || '無題 - フォト オーバーレイ', description: draft.description, href, geo: draft.geo })
+  if (t.kind === 'doc') {
+    const next = insertFeatureAt(entry!.doc!, t.folderPath, null, photo)
+    if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
+  } else {
+    createLayerFromMoved({ feature: photo, styles: {}, styleMaps: {}, files, resources }, t.folderId)
+  }
+  usePhotoDraft.setState({ draft: null }) // 画像の Blob URL は、文書の resources が使うので解放しない
   return true
 }

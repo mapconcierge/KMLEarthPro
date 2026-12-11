@@ -27,7 +27,31 @@ export function stripNetworkLinks(kml: string): string | null {
 }
 
 /**
- * Icon の href（GroundOverlay・ScreenOverlay・IconStyle）の相対パスを、その KML の URL を基準に絶対 URL へ直した KML 文字列。
+ * <PhotoOverlay> を、同じ名前・視点・スタイル・Point の <Placemark> に書き換えた KML 文字列（PhotoOverlay が無ければ null）。
+ * Cesium の KmlDataSource は PhotoOverlay を描かないので、位置のマーカーだけを Placemark として描かせる（写真は、ビューアーで見る）。
+ * Point が無い PhotoOverlay は、描くものが無いので取り除く
+ */
+export function photoOverlaysToPlacemarks(kml: string): string | null {
+  const doc = new DOMParser().parseFromString(kml, 'application/xml')
+  if (doc.getElementsByTagName('parsererror').length) return null
+  const photos = Array.from(doc.getElementsByTagName('*')).filter((e) => e.localName === 'PhotoOverlay')
+  if (!photos.length) return null
+  const keep = new Set(['name', 'visibility', 'open', 'description', 'LookAt', 'Camera', 'styleUrl', 'Style', 'Region', 'Point', 'ExtendedData', 'Snippet'])
+  for (const p of photos) {
+    if (!Array.from(p.children).some((c) => c.localName === 'Point')) {
+      p.parentNode?.removeChild(p)
+      continue
+    }
+    const pm = doc.createElementNS(p.namespaceURI, 'Placemark')
+    for (const a of Array.from(p.attributes)) pm.setAttribute(a.name, a.value)
+    for (const c of Array.from(p.children)) if (keep.has(c.localName)) pm.appendChild(c)
+    p.parentNode?.replaceChild(pm, p)
+  }
+  return new XMLSerializer().serializeToString(doc)
+}
+
+/**
+ * Icon の href（GroundOverlay・ScreenOverlay・PhotoOverlay・IconStyle）の相対パスを、その KML の URL を基準に絶対 URL へ直した KML 文字列。
  * URL から取得した文書（NetworkLink の先）を Cesium へ File として渡すと、相対パスの基準が失われ、ページ基準に解決されて
  * 画像を取得できないため。相対パスが無ければ null
  */
@@ -109,6 +133,7 @@ export async function dropUnloadableOverlays(kml: string, probe: ImageProbe = de
 export async function prepareForCesium(file: File, heights?: HeightSources, probe?: ImageProbe, baseUrl?: string, resources?: Record<string, string>): Promise<File> {
   const { kml, files } = await readKmlFile(file)
   let out = stripNetworkLinks(kml)
+  out = photoOverlaysToPlacemarks(out ?? kml) ?? out
   if (baseUrl) out = absolutizeIconHrefs(out ?? kml, baseUrl) ?? out
   // KMZ・フォルダから取り出した入れ子の KML（単体の KML。画像を同梱していない）は、同梱画像の Blob URL に置き換える。
   // KMZ そのもの（画像を同梱している）は、Cesium が中から引くので、置き換えない

@@ -9,19 +9,20 @@ export interface KmlProperties {
   archive: boolean
   /** 同梱ファイルの数（KMZ・フォルダ。KML 単体は 0） */
   bundledFiles: number
-  counts: { placemarks: number; folders: number; groundOverlays: number; screenOverlays: number; networkLinks: number }
+  counts: { placemarks: number; folders: number; groundOverlays: number; screenOverlays: number; photoOverlays: number; networkLinks: number }
   /** 文書の視点（LookAt / Camera）。無ければ undefined */
   view?: AbstractView
 }
 
 /** 文書内のフィーチャを種類ごとに数える（ルートの Document は含めない） */
 export function countFeatures(doc: KmlDocument): KmlProperties['counts'] {
-  const counts = { placemarks: 0, folders: 0, groundOverlays: 0, screenOverlays: 0, networkLinks: 0 }
+  const counts = { placemarks: 0, folders: 0, groundOverlays: 0, screenOverlays: 0, photoOverlays: 0, networkLinks: 0 }
   const visit = (f: Feature) => {
     switch (f.kind) {
       case 'Placemark': counts.placemarks++; break
       case 'GroundOverlay': counts.groundOverlays++; break
       case 'ScreenOverlay': counts.screenOverlays++; break
+      case 'PhotoOverlay': counts.photoOverlays++; break
       case 'NetworkLink': counts.networkLinks++; break
       default: counts.folders++
     }
@@ -50,6 +51,7 @@ const KIND_LABEL: Record<Feature['kind'], string> = {
   NetworkLink: 'ネットワークリンク',
   GroundOverlay: '地図画像（GroundOverlay）',
   ScreenOverlay: '画面オーバーレイ（ScreenOverlay）',
+  PhotoOverlay: '写真（PhotoOverlay）',
 }
 
 const GEOMETRY_LABEL = { Point: '点', LineString: '線', Polygon: '面', MultiGeometry: '複合' } as const
@@ -70,7 +72,7 @@ export function featureInfo(f: Feature): [string, string][] {
     case 'Folder':
     case 'Document': {
       const c = countFeatures({ root: f, styles: {}, styleMaps: {}, warnings: [] })
-      rows.push(['内容', `Placemark ${c.placemarks}・フォルダ ${c.folders}・地図画像 ${c.groundOverlays}・画面オーバーレイ ${c.screenOverlays}・ネットワークリンク ${c.networkLinks}`])
+      rows.push(['内容', `Placemark ${c.placemarks}・フォルダ ${c.folders}・地図画像 ${c.groundOverlays}・画面オーバーレイ ${c.screenOverlays}・写真 ${c.photoOverlays}・ネットワークリンク ${c.networkLinks}`])
       break
     }
     case 'NetworkLink':
@@ -79,6 +81,10 @@ export function featureInfo(f: Feature): [string, string][] {
     case 'GroundOverlay':
     case 'ScreenOverlay':
       rows.push(['画像', f.href ?? '（なし）'])
+      break
+    case 'PhotoOverlay':
+      rows.push(['画像', f.href ?? '（なし）'], ['形状', f.shape ?? 'rectangle'])
+      if (f.point) rows.push(['写真の位置', `経度 ${+f.point.coordinates[0].toFixed(6)}・緯度 ${+f.point.coordinates[1].toFixed(6)}`])
       break
   }
   if (f.view) rows.push(['視点', `${f.view.kind} 経度 ${+f.view.longitude.toFixed(5)}・緯度 ${+f.view.latitude.toFixed(5)}`])

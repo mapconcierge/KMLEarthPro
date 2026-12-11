@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>photo overlays</name>
+    <!-- 写真（PhotoOverlay）。位置 Point・視点 Camera・視体積 ViewVolume・形状 shape（rectangle / sphere / cylinder）の確認用 -->
+    <PhotoOverlay>
+      <name>rectangle photo</name>
+      <description>矩形の写真</description>
+      <Camera>
+        <longitude>139.6990</longitude>
+        <latitude>35.6890</latitude>
+        <altitude>40</altitude>
+        <heading>30</heading>
+        <tilt>90</tilt>
+        <roll>0</roll>
+        <altitudeMode>relativeToGround</altitudeMode>
+      </Camera>
+      <Style>
+        <IconStyle><scale>1.2</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/camera.png</href></Icon></IconStyle>
+      </Style>
+      <color>ffffffff</color>
+      <drawOrder>1</drawOrder>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3QsQkAMAwDQe0/WbZKZhAm4OLgWxWn5KTqpiv1og0AAAAAYNLvfwAAAAAAAAAAAAAAAAAAAAAAVgIeWkjc6uijynsAAAAASUVORK5CYII=</href></Icon>
+      <rotation>0</rotation>
+      <ViewVolume>
+        <leftFov>-30</leftFov>
+        <rightFov>30</rightFov>
+        <bottomFov>-20</bottomFov>
+        <topFov>20</topFov>
+        <near>50</near>
+      </ViewVolume>
+      <Point>
+        <altitudeMode>clampToGround</altitudeMode>
+        <coordinates>139.7010,35.6910,0</coordinates>
+      </Point>
+      <shape>rectangle</shape>
+    </PhotoOverlay>
+    <PhotoOverlay>
+      <name>sphere photo</name>
+      <Camera>
+        <longitude>139.7100</longitude>
+        <latitude>35.6900</latitude>
+        <altitude>2</altitude>
+        <heading>0</heading>
+        <tilt>90</tilt>
+        <altitudeMode>relativeToGround</altitudeMode>
+      </Camera>
+      <Icon><href>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3QsQkAMAwDQe0/WbZKZhAm4OLgWxWn5KTqpiv1og0AAAAAYNLvfwAAAAAAAAAAAAAAAAAAAAAAVgIeWkjc6uijynsAAAAASUVORK5CYII=</href></Icon>
+      <ViewVolume>
+        <leftFov>-180</leftFov>
+        <rightFov>180</rightFov>
+        <bottomFov>-90</bottomFov>
+        <topFov>90</topFov>
+        <near>10</near>
+      </ViewVolume>
+      <ImagePyramid>
+        <tileSize>256</tileSize>
+        <maxWidth>60</maxWidth>
+        <maxHeight>30</maxHeight>
+        <gridOrigin>upperLeft</gridOrigin>
+      </ImagePyramid>
+      <Point><coordinates>139.7100,35.6900,2</coordinates></Point>
+      <shape>sphere</shape>
+    </PhotoOverlay>
+  </Document>
+</kml>

@@ -13,14 +13,14 @@ const DEFAULT_NAME = '無題 - イメージ オーバーレイ'
 const Spinner = () => <span className="ov-spinner" role="status" aria-label="読み込み中" data-testid="overlay-loading" />
 
 /** 文字を入力する欄（Undo / Redo は、その欄の編集に任せる） */
-const isTextField = (t: EventTarget | null) => (t instanceof HTMLInputElement ? !['color', 'range', 'checkbox', 'radio', 'file'].includes(t.type) : t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement)
+export const isTextField = (t: EventTarget | null) => (t instanceof HTMLInputElement ? !['color', 'range', 'checkbox', 'radio', 'file'].includes(t.type) : t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement)
 
 /** 数値の入力（途中の "139." などを許す）。数値でなければ null */
 const num = (t: string): number | null => (/^[-+]?(\d+(\.\d*)?|\.\d+)$/.test(t.trim()) && Number.isFinite(Number(t)) ? Number(t) : null)
 const fmt = (n: number) => String(Math.round(n * 1e7) / 1e7)
 
 /** 数値の欄。確定（Enter・フォーカスを外す）したときだけ、範囲に反映する（打つたびに、履歴を積まない） */
-function NumField({ label, value, onCommit, range }: { label: string; value: number; onCommit: (n: number) => void; range?: [number, number] }) {
+export function NumField({ label, value, onCommit, range }: { label: string; value: number; onCommit: (n: number) => void; range?: [number, number] }) {
   const [text, setText] = useState(fmt(value))
   useEffect(() => setText(fmt(value)), [value])
   const n = num(text)

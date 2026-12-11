@@ -198,11 +198,47 @@ export interface ScreenOverlay extends FeatureBase {
   size?: Vec2
   rotation?: number
 }
-export type Feature = Placemark | Folder | NetworkLink | GroundOverlay | ScreenOverlay
+/** PhotoOverlay の形状。rectangle は平面の写真、cylinder・sphere は全周写真（視点のまわりを取り囲む） */
+export type PhotoShape = 'rectangle' | 'cylinder' | 'sphere'
+/**
+ * 視体積（写真が、視点から見て占める角度）。leftFov・rightFov は水平（左が負）、bottomFov・topFov は垂直（下が負）の角度（度）。
+ * near は、視点から写真の面までの距離（m）。省略は undefined のまま持つ（保存で値を足さない）
+ */
+export interface ViewVolume {
+  leftFov?: number
+  rightFov?: number
+  bottomFov?: number
+  topFov?: number
+  near?: number
+}
+/** 画像ピラミッド（大きな写真のタイル）。保持のみ（表示は、レベル 0 の 1 枚だけ試みる） */
+export interface ImagePyramid {
+  tileSize?: number
+  maxWidth?: number
+  maxHeight?: number
+  gridOrigin?: 'lowerLeft' | 'upperLeft'
+}
+/**
+ * 写真を、位置（Point）に結びつけ、視点（view の Camera）から見る PhotoOverlay。写真は、画面では、ビューアーで見る。
+ * href は Icon の href（http(s)・data URI・KMZ 内の相対パス）。マーカーの絵は、Style の IconStyle
+ */
+export interface PhotoOverlay extends FeatureBase {
+  kind: 'PhotoOverlay'
+  href?: string
+  color?: KmlColor
+  drawOrder?: number
+  /** 写真の回転（度。-180〜180） */
+  rotation?: number
+  viewVolume?: ViewVolume
+  imagePyramid?: ImagePyramid
+  point?: PointGeom
+  shape?: PhotoShape
+}
+export type Feature = Placemark | Folder | NetworkLink | GroundOverlay | ScreenOverlay | PhotoOverlay
 
-/** 子を持つ（Document / Folder）なら子の一覧、それ以外（Placemark / NetworkLink / GroundOverlay / ScreenOverlay）は空 */
+/** 子を持つ（Document / Folder）なら子の一覧、それ以外（Placemark / NetworkLink / GroundOverlay / ScreenOverlay / PhotoOverlay）は空 */
 export function childrenOf(f: Feature): Feature[] {
-  return f.kind === 'Placemark' || f.kind === 'NetworkLink' || f.kind === 'GroundOverlay' || f.kind === 'ScreenOverlay' ? [] : f.children
+  return f.kind === 'Placemark' || f.kind === 'NetworkLink' || f.kind === 'GroundOverlay' || f.kind === 'ScreenOverlay' || f.kind === 'PhotoOverlay' ? [] : f.children
 }
 
 export interface KmlDocument {

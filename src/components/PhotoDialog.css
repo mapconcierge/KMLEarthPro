@@ -1,0 +1,11 @@
+/* フォト オーバーレイのダイアログ（イメージ オーバーレイのダイアログと同じ作り。幅だけ少し広く） */
+.photo-dialog {
+  width: min(460px, calc(100vw - 24px));
+}
+.photo-dialog fieldset {
+  margin: 8px 0;
+}
+.photo-dialog legend {
+  font-size: 0.78rem;
+  color: #9a9ab0;
+}

@@ -11,7 +11,7 @@ export const MAX_LOCAL_HITS = 20
 
 /**
  * 文書中のフィーチャ（Placemark / Folder / NetworkLink）の名前を、大文字小文字を区別せず部分一致で探す。
- * 文書自体（ルート）と、位置を持たない ScreenOverlay は含めない。先に見つかった順に MAX_LOCAL_HITS 件まで
+ * 文書自体（ルート）と、位置を持たない ScreenOverlay は含めない（PhotoOverlay は位置を持つので含める）。先に見つかった順に MAX_LOCAL_HITS 件まで
  */
 export function searchDocument(doc: KmlDocument, query: string): LocalHit[] {
   const q = query.normalize('NFKC').trim().toLowerCase()

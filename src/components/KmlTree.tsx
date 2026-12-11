@@ -5,7 +5,7 @@ import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
 import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
 import { clipFromFeature } from '../kml/clipboard'
-import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
+import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startPhotoDraft, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -140,6 +140,7 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                       { label: 'パス', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                       { label: 'ポリゴン', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }, 'polygon') },
                       { label: 'イメージ オーバーレイ', onSelect: () => entry && void startOverlayDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
+                      { label: 'フォト オーバーレイ', onSelect: () => entry && void startPhotoDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                     ],
                   },
                 ]
@@ -214,7 +215,7 @@ interface NodeProps extends Props {
 }
 
 function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onContext }: NodeProps) {
-  const [open, setOpen] = useState(feature.kind !== 'Placemark' && feature.kind !== 'NetworkLink' && feature.kind !== 'GroundOverlay' && feature.kind !== 'ScreenOverlay' && feature.open)
+  const [open, setOpen] = useState(feature.kind !== 'Placemark' && feature.kind !== 'NetworkLink' && feature.kind !== 'GroundOverlay' && feature.kind !== 'ScreenOverlay' && feature.kind !== 'PhotoOverlay' && feature.open)
   const key = path.join('/')
   const ref = useRef<HTMLLIElement>(null)
   // 選択が自分の子孫なら開き、自分なら見える位置へスクロールする（地図クリックで選ばれたとき用）
@@ -223,7 +224,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
     if (selected.startsWith(key + '/')) setOpen(true)
     else if (selected === key) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [selected, key])
-  const label = feature.name?.trim() || (feature.kind === 'Placemark' ? '(名称なし)' : feature.kind === 'NetworkLink' ? '(ネットワークリンク)' : feature.kind === 'GroundOverlay' ? '(地図画像)' : feature.kind === 'ScreenOverlay' ? '(画面オーバーレイ)' : '(フォルダ)')
+  const label = feature.name?.trim() || (feature.kind === 'Placemark' ? '(名称なし)' : feature.kind === 'NetworkLink' ? '(ネットワークリンク)' : feature.kind === 'GroundOverlay' ? '(地図画像)' : feature.kind === 'ScreenOverlay' ? '(画面オーバーレイ)' : feature.kind === 'PhotoOverlay' ? '(写真)' : '(フォルダ)')
   // 視点もジオメトリも無いフィーチャは飛べない
   const canFly = useMemo(() => resolveFlyView(doc, path) !== undefined, [doc, path])
   const fly = () => {
@@ -244,11 +245,11 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
   if (feature.kind === 'NetworkLink') {
     return <LinkNode entryId={entryId} path={path} label={label} cls={cls} canFly={canFly && !!onFly} fly={fly} liRef={ref} setParentOpen={setOpen} onContextMenu={ctx} dnd={dnd} />
   }
-  if (feature.kind === 'Placemark' || feature.kind === 'GroundOverlay' || feature.kind === 'ScreenOverlay') {
+  if (feature.kind === 'Placemark' || feature.kind === 'GroundOverlay' || feature.kind === 'ScreenOverlay' || feature.kind === 'PhotoOverlay') {
     return (
       <li className={`kml-tree-item${dnd.cls}`} ref={ref} onContextMenu={ctx} {...dnd.props}>
         <button className={cls} aria-disabled={!canFly || !onFly} onClick={canFly && onFly ? fly : undefined} title={label}>
-          <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : feature.kind === 'ScreenOverlay' ? '▭' : '●'}</span>
+          <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : feature.kind === 'ScreenOverlay' ? '▭' : feature.kind === 'PhotoOverlay' ? '▣' : '●'}</span>
           {label}
         </button>
       </li>

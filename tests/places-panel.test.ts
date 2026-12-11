@@ -52,7 +52,7 @@ describe('プロパティ', () => {
   it('種類・件数・視点・読み込み元', () => {
     const doc = parseKml(KML)
     const p = kmlProperties(entry('a', { doc, base: { url: 'https://example.com/a.kml' } }))!
-    expect(p.counts).toEqual({ placemarks: 2, folders: 1, groundOverlays: 0, screenOverlays: 0, networkLinks: 1 })
+    expect(p.counts).toEqual({ placemarks: 2, folders: 1, groundOverlays: 0, screenOverlays: 0, photoOverlays: 0, networkLinks: 1 })
     expect(p.source).toEqual({ kind: 'url', url: 'https://example.com/a.kml' })
     expect(p.archive).toBe(false)
     expect(p.view).toMatchObject({ kind: 'LookAt', longitude: 139.7, range: 1000 })

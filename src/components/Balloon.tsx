@@ -14,7 +14,7 @@ export default function Balloon() {
   const content = useMemo(() => {
     if (!sel || !entry?.doc) return null
     const f = featureAtPath(entry.doc, sel.path)
-    if (!f) return null
+    if (!f || f.kind === 'PhotoOverlay') return null // 写真は、ビューアー（PhotoViewer）で見る
     const name = f.name ?? ''
     const desc = f.description ?? ''
     const tpl = resolveStyle(entry.doc, f)?.balloon?.text

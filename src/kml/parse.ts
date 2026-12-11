@@ -15,6 +15,7 @@ import type {
   NetworkLink,
   Placemark,
   Region,
+  PhotoOverlay,
   ScreenOverlay,
   Units,
   Vec2,
@@ -306,9 +307,41 @@ function parseScreenOverlay(el: Element, base: Omit<ScreenOverlay, 'kind'>): Scr
   }
 }
 
+/** <PhotoOverlay>（位置 Point・視点 Camera・視体積 ViewVolume・形状 shape を持つ写真）。省略された値は undefined のまま持つ */
+function parsePhotoOverlay(el: Element, base: Omit<PhotoOverlay, 'kind'>, warnings: string[]): PhotoOverlay {
+  const icon = child(el, 'Icon')
+  const vv = child(el, 'ViewVolume')
+  const ip = child(el, 'ImagePyramid')
+  const pointEl = child(el, 'Point')
+  const geom = pointEl ? parseGeometry(pointEl, warnings) : undefined
+  return {
+    kind: 'PhotoOverlay',
+    ...base,
+    href: icon && text(icon, 'href'),
+    color: parseKmlColor(text(el, 'color')),
+    drawOrder: optNum(el, 'drawOrder'),
+    rotation: optNum(el, 'rotation'),
+    viewVolume: vv && {
+      leftFov: optNum(vv, 'leftFov'),
+      rightFov: optNum(vv, 'rightFov'),
+      bottomFov: optNum(vv, 'bottomFov'),
+      topFov: optNum(vv, 'topFov'),
+      near: optNum(vv, 'near'),
+    },
+    imagePyramid: ip && {
+      tileSize: optNum(ip, 'tileSize'),
+      maxWidth: optNum(ip, 'maxWidth'),
+      maxHeight: optNum(ip, 'maxHeight'),
+      gridOrigin: oneOf(text(ip, 'gridOrigin'), ['lowerLeft', 'upperLeft'] as const),
+    },
+    point: geom?.type === 'Point' ? geom : undefined,
+    shape: oneOf(text(el, 'shape'), ['rectangle', 'cylinder', 'sphere'] as const),
+  }
+}
+
 function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
   const name = el.localName
-  if (name !== 'Placemark' && name !== 'Folder' && name !== 'Document' && name !== 'NetworkLink' && name !== 'GroundOverlay' && name !== 'ScreenOverlay') {
+  if (name !== 'Placemark' && name !== 'Folder' && name !== 'Document' && name !== 'NetworkLink' && name !== 'GroundOverlay' && name !== 'ScreenOverlay' && name !== 'PhotoOverlay') {
     return undefined
   }
   const base = {
@@ -338,6 +371,7 @@ function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
   }
   if (name === 'GroundOverlay') return parseGroundOverlay(el, { ...base, style }, doc.warnings)
   if (name === 'ScreenOverlay') return parseScreenOverlay(el, { ...base, style })
+  if (name === 'PhotoOverlay') return parsePhotoOverlay(el, { ...base, style }, doc.warnings)
   if (name === 'NetworkLink') {
     const nl: NetworkLink = {
       kind: 'NetworkLink',

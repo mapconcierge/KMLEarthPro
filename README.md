@@ -1,14 +1,138 @@
 # KML Earth Pro
 
-Google Earth Pro の代替 Digital Earth Browser — OGC KML 2.3 対応 OSS Web アプリ
-
-**A Google Earth Pro alternative Digital Earth Browser — OGC KML 2.3 compliant OSS web application**
+**A Google Earth Pro alternative Digital Earth Browser — an OGC KML 2.3 compliant open-source web application**
 
 [![Deploy to GitHub Pages](https://github.com/mapconcierge/KMLEarthPro/actions/workflows/deploy.yml/badge.svg)](https://github.com/mapconcierge/KMLEarthPro/actions/workflows/deploy.yml)
 
+**English** (below) | [日本語](#kml-earth-pro日本語) (further down)
+
 ---
 
-## 概要 / Overview
+## Overview
+
+KML Earth Pro is an open-source web app that aims to bring Google Earth Pro-like operation and KML compatibility to the browser.
+
+- **KML/KMZ support**: reading, rendering and saving the full OGC KML 2.3 specification (work in progress — see [Development Phases](#development-phases))
+- **3D engines**: [Navara](https://navara.world/) (default) / [CesiumJS](https://cesium.com/) (switchable)
+- **2D engine**: [MapLibre GL JS](https://maplibre.org/)
+- **Static hosting**: published for free on GitHub Pages (no server or paid service required)
+- **License**: CC0 1.0 (see [LICENSE](LICENSE))
+
+## Usage
+
+1. [Open KML Earth Pro](https://mapconcierge.github.io/KMLEarthPro/)
+2. Drag and drop a KML/KMZ file, or load one from the left sidebar.
+3. Navigate the globe (Google Earth Pro-compatible controls).
+4. Type a place name, coordinates (`35.68, 139.76`) or the name of a loaded KML into the search box in the left sidebar and press Enter. Choose a result to fly there.
+   - Coordinates and KML names are searched inside the browser only.
+   - Place names are searched with [Nominatim](https://nominatim.org/) (the public OpenStreetMap geocoder). **The text you typed is sent to Nominatim only when you press Enter** (there is no autocomplete). Results covering a wide area are limited to a view height of 500 km.
+5. In the sidebar's "Layers" you can toggle: EOxCloudless 2025 (Sentinel-2 cloud-free mosaic; on by default; shared by all three engines); terrain (3D display of Mapterhorn elevation; on by default — turn it off to get a flat globe, and KML altitudes and camera elevation are then treated as 0 m); the basemap (OpenFreeMap for MapLibre and CesiumJS, Papers for Navara); PLATEAU buildings (CesiumJS only); and buildings (worldwide; all three engines — Re:Earth Buildings for Navara and CesiumJS, OpenFreeMap buildings for MapLibre). Hiding the basemap does not hide terrain or KML (MapLibre's buildings are part of the basemap, so they are hidden with it).
+6. Keyboard shortcuts (shared by all three engines; not active inside input fields): **N** = rotate north up, **U** = look straight down, **R** = north up and straight down. The camera turns smoothly (0.4–0.9 s animation) around the point you are looking at (the ground at the center of the screen). Pressing the mouse button stops the animation.
+7. Features with an altitude (`altitudeMode`) are drawn in all three engines. Navara and CesiumJS draw them at their 3D positions. MapLibre (2.75D) draws points and lines in an overlay layer (SVG/HTML) at the raised position (polygon fills and walls use `fill-extrusion`). MapLibre's overlay layer does no depth testing (it stays visible even behind a mountain).
+8. **Image overlay** — right-click "Add ▸ **Image Overlay**" to create a GroundOverlay that places an image at the right position, size and orientation on the map (a georeferencing editor). Images can be png, jpeg, webp or gif (files are embedded in the KMZ; URLs are referenced as-is), and also **TIFF / GeoTIFF** (color images up to 30 MB and 100 megapixels; converted to PNG and embedded in the KMZ). Elevation TIFFs (floating point etc.) cannot be loaded.
+   - You align the image in one of two ways: (1) on-map handles (corner = scale, edge = stretch, center = move, top circle = rotate; free-form mode moves the four corners individually) plus numeric input (north / south / east / west / rotation), or (2) **control points** (pair 3–4 or more points on the image with points on the map; the position and distortion are computed automatically with an affine or projective fit — handy for old maps and scanned images).
+   - Rectangles are saved as `LatLonBox` (with rotation); trapezoids and parallelograms as `gx:LatLonQuad`. Existing GroundOverlays can be edited with the same editor from "Properties" in the tree.
+   - The position can also be set automatically from the georeferencing of a GeoTIFF (tiepoint + pixel scale, or a transformation matrix; the CRS comes from its EPSG code) or from a **world file** (`.pgw`, `.jgw`, `.tfw`, `.gfw`, `.wld`, etc.; select it together with the image, or add it afterwards). The CRS is picked automatically from a `.prj` file with the same name; without one, EPSG:4326 is assumed only when the values look like degrees — for projected coordinates, the position is set once you choose a CRS.
+   - Supported CRSs: WGS 84, JGD2011 and JGD2000 (geographic), Web Mercator, UTM (zones 51–54N), and the Japan Plane Rectangular Coordinate Systems I–XIX (JGD2011 and JGD2000). Others (including the old Tokyo Datum) are not supported; the ~1 m difference between WGS 84 and JGD is ignored; the four corners of a projected image are approximated by their longitudes/latitudes, so a very wide extent can be slightly off.
+9. **Photo overlay** — right-click "Add ▸ **Photo Overlay**" to create a KML **PhotoOverlay** with a position (Point), a viewpoint (Camera), a field of view (ViewVolume) and a shape (rectangle / cylinder / sphere). The photo is embedded in the KMZ (URLs are referenced as-is).
+   - Set the position and view by dragging ◎ (photo position), 📷 (camera position), the circle at the tip of the fan (heading) and the left/right edges of the fan (field of view) on the map, or by typing values in the dialog. Undo/redo, "Use current map view", "Aim at photo position" and a preview are available.
+   - Clicking a map marker (a camera icon) flies to the photo's viewpoint and opens the photo viewer. A rectangular photo is overlaid on the map with the aspect ratio of its view volume (you can change its opacity to compare it with the map). Cylinder/sphere panoramas are shown in WebGL: drag to look around, use the wheel to zoom.
+   - PhotoOverlays in KML are read and saved (ImagePyramid is preserved) and shown as markers in all three engines. Existing PhotoOverlays can be edited with the same tool from "Properties" in the tree (re-selecting the photo, position, viewpoint, field of view and shape; a viewpoint you did not touch is kept as in the document). The Camera height is always shown as "height above ground", regardless of `altitudeMode`.
+   - **Limitations (including unverified points)**: the photo is not placed inside the 3D scene; it is shown in a viewer (an HTML layer) whose perspective does not match the map. The center direction of a panorama is assumed to be the Camera heading, and whether it looks the same as in Google Earth Pro has **not been verified**. ImagePyramid shows only the single level-0 image. MapLibre does not apply roll when rendering.
+
+## Local Development
+
+```bash
+# Install dependencies
+pnpm install
+
+# Start the dev server
+pnpm dev
+
+# Type check
+pnpm typecheck
+
+# Production build
+pnpm build
+```
+
+## Project Structure
+
+```
+src/
+  components/     UI components (map views, sidebar, status bar)
+  kml/            KML document model, parser, KMZ, serializer, semantic checks (Phase 1 scope)
+  ../fixtures/    KML validation data and XSDs (`pnpm validate:kml`; see fixtures/README.md)
+  adapters/       MapLibre / Navara adapters (Cesium uses its bundled KmlDataSource)
+  workers/        Web Workers (XML parsing, terrain computation) (planned)
+docs/
+  kml-conformance.csv    KML 2.3 feature conformance table
+  claude-code-master-prompt.md  Development specification
+```
+
+## Development Phases
+
+| Phase | Scope | Status |
+|------|------|------|
+| Phase 0 | Foundation, GitHub Pages delivery, Navara proof of concept | ✅ Done (common model for the three engines, matching camera position and field of view, automatic delivery with GitHub Actions, KML rendering in Navara. Remaining issues: the Navara terrain layer is a stopgap ([#8](https://github.com/mapconcierge/KMLEarthPro/issues/8)); Cesium's onStop is handled with a workaround ([#7](https://github.com/mapconcierge/KMLEarthPro/issues/7)); a self-referencing NetworkLink crashes the tab in Cesium because the standard handling has no recursion guard, so NetworkLinks are stripped and fetched by our own code ([#10](https://github.com/mapconcierge/KMLEarthPro/issues/10))) |
+| Phase 1 | KML/KMZ → display in three engines → save (basic path) | 🚧 In progress (common model, parser, MapLibre/Navara display, KML/KMZ saving. KMZ writes bundled files back. Validation against the KML 2.2 / 2.3 XSDs (XSD 1.1 via Java Xerces) and some semantic checks exist; ATS is not implemented. NetworkLink fetching/refreshing and Region-based visibility switching work in all three engines. The 3D visible extent is approximate. Altitude modes (relativeToGround / absolute / extrude) are rendered in Navara and CesiumJS, with absolute corrected by the geoid height; MapLibre is 2D and ignores altitude. GroundOverlay (map images) is rendered in all three engines; Navara tiles the image with a Service Worker, so HTTPS or localhost is required. ScreenOverlay (screen-fixed images) is drawn in an HTML layer shared by all three engines) |
+| Phase 2 | NetworkLink, Update, Region, time | 🚧 In progress (SuperOverlay — hierarchical NetworkLink + Region — works in all three engines: nested KML inside KMZ, dropping a folder, Region-controlled fetching, lazy loading of GroundOverlay images. Update and time (TimeStamp / TimeSpan) are not started) |
+| Phase 3 | PhotoOverlay, Model, Tour, full KML 2.3 | 🚧 In progress (PhotoOverlay: reading, saving, marker display, photo viewer (rectangle and panorama) and the creation/editing tool. Model, Tour and the rest of KML 2.3 are not started) |
+| Phase 4 | Earth Pro product features and legacy features | Not started |
+| Phase 5 | Performance, device differences, distribution | Not started |
+
+## Sample Data
+
+Sample files for trying the app are in [`sampledata/`](sampledata/) — free to use under **CC BY-SA 4.0**.
+
+| Folder | Contents |
+|---|---|
+| `Placemark/` | Points, lines and polygons of a drone flight plan (KML / KMZ) |
+| `GroundImageOverlay/` | GroundOverlay that places a map image (KMZ) |
+| `ScreenOverlay/` | A screen-fixed ScreenOverlay, and a hierarchical NetworkLink to the Historical Agro-Environmental Viewing System (`habs_cc.kml`) |
+| `TourList/` | A list of cities for sightseeing tours (`WorldCities_list.csv`: city, country, target area, latitude/longitude, Instagram URL) |
+| `IconList/` | A list of Google's sample icons (© Google) (`google_maps_icons_list.csv`; a list of URLs — the images are not included) |
+| `SuperOverlay/` | SuperOverlay (hierarchical NetworkLink + Region): a Google Earth Pro KMZ (43 MB) and a MapTiler folder (load it by dropping the whole folder) |
+
+See [`sampledata/README.md`](sampledata/README.md) for details.
+
+## Data Sources & Licenses
+
+- Google-compatible icons (placemark styles in "Add ▸ Placemark"): © Google. Images from `maps.google.com/mapfiles/` are referenced and displayed by URL (the images are not bundled or redistributed). The list is in `sampledata/IconList/` — the images are not covered by CC BY-SA 4.0.
+- Symbol icons (placemark styles in "Add ▸ Placemark"): [Maki](https://labs.mapbox.com/maki-icons/) (© Mapbox, CC0-1.0) and [Temaki](https://rapideditor.github.io/temaki/docs/) (© Rapid contributors, CC0-1.0). The path data of each icon is built into the app and rendered to images (PNG) (generated by `scripts/gen-glyph-icons.mjs` from the npm packages `@mapbox/maki` and `@rapideditor/temaki`).
+- Sample data (`sampledata/`): [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (attribution: Furuhashi Laboratory, Aoyama Gakuin University; images derived from OSM also require the © OpenStreetMap contributors notice).
+
+- Satellite imagery (default display): [EOxCloudless 2025](https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025) — **non-commercial use only (CC BY-NC-SA 4.0); commercial use requires a license from EOX**. Tiles: `tiles.maps.eox.at` (following [Make with MapLibre's guide](https://makewithmaplibre.com/basemaps/styles/eox-cloudless/)).
+- Terrain (elevation): [Mapterhorn](https://mapterhorn.com/) (via [Re:Earth Terrain](https://terrain.reearth.land/) for Navara and CesiumJS; EGM2008 corrected).
+- Basemap: [OpenFreeMap](https://openfreemap.org/) — ODbL
+- Place search: [Nominatim](https://nominatim.org/) — © OpenStreetMap contributors, ODbL (following the [usage policy](https://operations.osmfoundation.org/policies/nominatim/): only when Enter is pressed, at most once per second).
+- Map engine: [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) — BSD-3-Clause
+- 3D engine: [Navara](https://github.com/maplibre/navara) — MIT/Apache-2.0
+- 3D sub-engine: [CesiumJS](https://cesium.com/platform/cesiumjs/) — Apache-2.0
+- KMLEarthPro's own source code: [Public Domain / CC0](LICENSE)
+
+## Author
+
+Taichi FURUHASHI ([@mapconcierge](https://github.com/mapconcierge))  
+Furuhashi Laboratory, School of Global Studies and Collaboration, Aoyama Gakuin University
+
+## Related Links
+
+- [OGC KML 2.3 Specification](https://docs.ogc.org/is/12-007r2/12-007r2.html)
+- [Navara documentation](https://navara.world/docs/)
+- [Technical design document](docs/digital-earth-technical-design.md) (Japanese)
+
+---
+
+# KML Earth Pro（日本語）
+
+<a id="kml-earth-pro日本語"></a>
+
+[English](#kml-earth-pro) (above) | **日本語**
+
+Google Earth Pro の代替 Digital Earth Browser — OGC KML 2.3 対応 OSS Web アプリ
+
+## 概要
 
 KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブラウザ上で実現する OSS です。
 
@@ -16,9 +140,9 @@ KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブ
 - **3D エンジン**: [Navara](https://navara.world/)（既定）/ [CesiumJS](https://cesium.com/)（切替可）
 - **2D エンジン**: [MapLibre GL JS](https://maplibre.org/)
 - **静的配信**: GitHub Pages から無料で公開（必須サーバー・有料サービス不要）
-- **ライセンス**: Apache-2.0
+- **ライセンス**: CC0 1.0（[LICENSE](LICENSE) を参照）
 
-## 使い方 / Usage
+## 使い方
 
 1. [KML Earth Pro を開く](https://mapconcierge.github.io/KMLEarthPro/)
 2. KML/KMZ ファイルをドラッグ＆ドロップ、または左サイドバーから読み込む
@@ -32,7 +156,7 @@ KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブ
 8. 右クリック「追加 ▸ **イメージ オーバーレイ**」で、画像（png・jpeg・webp・gif。ファイルは KMZ に同梱、URL はそのまま参照）を、地図の上の正しい位置・大きさ・向きに貼る GroundOverlay を作ります（ジオリファレンスエディタ）。位置は、(1) 地図の上のハンドル（隅 = 拡大縮小、辺 = 伸縮、中心 = 移動、上の丸 = 回転。自由変形で 4 隅を個別に動かす）と数値入力（北・南・東・西・回転）、(2) **コントロールポイント**（画像上の点と地図上の点を 3〜4 組以上対応づけると、アフィン・射影で位置・変形を自動計算。古地図・スキャン画像向け）で合わせます。矩形は `LatLonBox`（回転つき）、台形・平行四辺形は `gx:LatLonQuad` で保存します。既存の GroundOverlay も、ツリーの「プロパティ」で、同じエディタで直せます。画像は png・jpeg・webp・gif に加えて、**TIFF / GeoTIFF**（色の画像で、30 MB・1 億画素まで。PNG にして KMZ に同梱）も読めます。GeoTIFF の座標情報（タイポイント + 画素の大きさ、または変換行列。座標系は EPSG）と、**ワールドファイル**（`.pgw`・`.jgw`・`.tfw`・`.gfw`・`.wld` など。画像と一緒に選ぶか、あとから追加）の座標情報から、位置を自動で合わせます。座標系は、同名の `.prj` から自動で選び、無ければ、値が度に見えるときだけ 4326、投影座標なら、座標系を選んでから位置が決まります。座標系は、WGS 84・JGD2011・JGD2000（経緯度）、Web メルカトル、UTM（51〜54N）、日本の平面直角座標系 I〜XIX（JGD2011・JGD2000）に対応します（それ以外・旧日本測地系は未対応。WGS 84 / JGD の差 約 1 m は無視。投影座標の 4 隅は、4 隅の経緯度で近似するため、広い範囲では、わずかにずれます）。標高の TIFF（浮動小数など）は読めません
 9. 右クリック「追加 ▸ **フォト オーバーレイ**」で、写真を、位置（Point）・視点（Camera）・視野（ViewVolume）・形状（矩形 / 円筒 / 球）つきの **PhotoOverlay** として作れます。写真は KMZ に同梱（URL はそのまま参照）。地図の上の ◎（写真の位置）・📷（撮影位置）・扇形の先の丸（向き）・扇形の左右の端（視野）をドラッグするか、ダイアログの数値で決めます（元に戻す / やり直す、「いまの地図の視点を取り込む」、「写真の位置に向ける」、プレビューあり）。地図のマーカー（カメラのアイコン）をクリックすると、写真の視点へ飛び、写真のビューアーが開きます: 矩形は、視体積の縦横比で、地図の上に重ねます（濃さを変えて見比べられる）。円筒・球の全周写真は、WebGL で、ドラッグで見回し、ホイールで拡大縮小します。KML の PhotoOverlay の読み込み・保存（ImagePyramid も保持）・3 エンジンでのマーカー表示に対応します。**制限（未確認を含む）**: 写真は地図の 3D の中には置かれず、ビューアー（HTML の層）で見ます（地図の遠近とは一致しません）。全周写真の中心の向きを Camera の heading と仮定しており、Google Earth Pro での見え方の一致は未確認です。ImagePyramid は、レベル 0 の 1 枚だけ表示します。MapLibre は roll を描画に反映しません。既存の PhotoOverlay も、ツリーの「プロパティ」で、同じツールで編集できます（写真の選び直し・位置・視点・視野・形状。触っていない視点は、文書のまま保ちます）。Camera の高さは、altitudeMode に関わらず「地表からの高さ」として表示します
 
-## ローカル開発 / Local Development
+## ローカル開発
 
 ```bash
 # 依存関係のインストール
@@ -48,7 +172,7 @@ pnpm typecheck
 pnpm build
 ```
 
-## プロジェクト構成 / Project Structure
+## プロジェクト構成
 
 ```
 src/
@@ -62,7 +186,7 @@ docs/
   claude-code-master-prompt.md  開発仕様書
 ```
 
-## 開発段階 / Development Phases
+## 開発段階
 
 | 段階 | 内容 | 状態 |
 |------|------|------|
@@ -73,12 +197,11 @@ docs/
 | Phase 4 | Earth Pro 製品機能・歴代機能 | 未着手 |
 | Phase 5 | 性能・機種差・配布整備 | 未着手 |
 
-## サンプルデータ / Sample Data
+## サンプルデータ
 
 [`sampledata/`](sampledata/) に、動作確認用のサンプルデータを置いています。自由に使えます（ライセンス: **CC BY-SA 4.0**）。
-Sample files for trying the app are in [`sampledata/`](sampledata/) — free to use under **CC BY-SA 4.0**.
 
-| フォルダ / Folder | 内容 / Contents |
+| フォルダ | 内容 |
 |---|---|
 | `Placemark/` | ドローン飛行計画の点・線・面（KML / KMZ） |
 | `GroundImageOverlay/` | 地図画像を貼る GroundOverlay（KMZ） |
@@ -89,7 +212,7 @@ Sample files for trying the app are in [`sampledata/`](sampledata/) — free to 
 
 詳しくは [`sampledata/README.md`](sampledata/README.md) を参照してください。
 
-## データソース・ライセンス / Data Sources & Licenses
+## データソース・ライセンス
 
 - Google 互換のアイコン（「追加 ▸ 目印」のスタイル）: © Google。`maps.google.com/mapfiles/` の画像を、URL で参照して表示します（画像は同梱・再配布しません）。一覧は `sampledata/IconList/` — 画像は CC BY-SA 4.0 の対象外
 - 記号アイコン（「追加 ▸ 目印」のスタイル）: [Maki](https://labs.mapbox.com/maki-icons/)（© Mapbox、CC0-1.0）・[Temaki](https://rapideditor.github.io/temaki/docs/)（© Rapid contributors、CC0-1.0）。各アイコンのパスデータをアプリに内蔵し、画像（PNG）にして使います（`scripts/gen-glyph-icons.mjs` が npm パッケージ `@mapbox/maki`・`@rapideditor/temaki` から生成）
@@ -104,12 +227,12 @@ Sample files for trying the app are in [`sampledata/`](sampledata/) — free to 
 - 3D サブエンジン: [CesiumJS](https://cesium.com/platform/cesiumjs/) — Apache-2.0
 - KMLEarthPro 独自ソースコード: [Public Domain / CC0](LICENSE)
 
-## 著者 / Author
+## 著者
 
 Taichi FURUHASHI ([@mapconcierge](https://github.com/mapconcierge))  
 青山学院大学 地球社会共生学部 古橋研究室
 
-## 関連リンク / Related Links
+## 関連リンク
 
 - [OGC KML 2.3 仕様](https://docs.ogc.org/is/12-007r2/12-007r2.html)
 - [Navara ドキュメント](https://navara.world/docs/)

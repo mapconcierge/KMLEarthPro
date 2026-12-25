@@ -7,16 +7,20 @@ import { useEngineStore, type Engine } from './engineStore'
  * 各ビューが、いまのカメラを共通のカメラ位置（経度・緯度・楕円体高・方位・伏角）で返す get と、
  * そのカメラ位置に置く set を登録する。切り替えたとき、切替前のエンジンの get を切替先の set へ渡す。
  */
+/**
+ * set・step の targetHeight は、注視点の地表の楕円体高（分かっているときだけ渡す）。MapLibre は、地形との交点を近似で
+ * 求める代わりに、この高さの面で換算する（急な地形でも、画面の中心が注視点になる）。ほかのエンジンは使わない
+ */
 export interface CameraAccess {
   /** いまのカメラ。表示中でないなど、測れないときは null。切替の瞬間に同期で呼ぶので同期で返す */
   get: () => CameraPose | null
   /** カメラをその位置へ（アニメーションなしで）置く。非同期でもよい */
-  set: (pose: CameraPose) => void | Promise<void>
+  set: (pose: CameraPose, targetHeight?: number) => void | Promise<void>
   /**
    * アニメーションの途中のフレーム用の、軽い同期の set（省略時は set を使う）。
    * 標高の取得や、地形が読み込まれたあとの置き直しなど、重い・非同期の処理をしない。最後のフレームは、通常の set で置く
    */
-  step?: (pose: CameraPose) => void
+  step?: (pose: CameraPose, targetHeight?: number) => void
   /**
    * 地点（経度・緯度・楕円体高）が画面のどこに映るか（キャンバス左上からの CSS px）。見えない（背後など）ときは null。
    * エンジン間の画面座標の一致を測る E2E テスト用（アプリ本体は使わない）。

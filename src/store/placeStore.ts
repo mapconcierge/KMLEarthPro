@@ -75,6 +75,16 @@ export const placeToPose = (p: Place, heading = 0): CameraPose => {
   })
 }
 
+/** 観光ツアーの北側の視点の、注視点までの距離（南側の視点に対する比） */
+export const NORTH_DISTANCE_RATIO = 0.5
+
+/**
+ * 観光ツアーのカメラ。t = 0 が南側から北を見る視点、t = 1 が北側から南を見る視点（距離は NORTH_DISTANCE_RATIO 倍）。
+ * 間の値は、注視点のまわりを回り込みながら近づく
+ */
+export const tourPose = (p: Place, t: number): CameraPose =>
+  placeToPose({ ...p, height: p.height * (1 - (1 - NORTH_DISTANCE_RATIO) * t) }, 180 * t)
+
 /** カメラ移動にかける時間 */
 export const FLY_DURATION_MS = 3000
 /** 巡回で 1 か所に留まる時間。2 つの視点（南側と北側）を見せ、タイルが出そろうまでの余裕を見て長めに取る */

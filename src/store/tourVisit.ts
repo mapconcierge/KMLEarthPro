@@ -1,12 +1,16 @@
+import { terrainHeight } from '../adapters/geoid'
 import { easeInOutCubic } from '../kml/camera-reset'
 import { useCameraStore } from './cameraStore'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
-import { FLY_DURATION_MS, placeToPose, usePlaceStore, type Place } from './placeStore'
+import { useLayerStore } from './layerStore'
+import { FLY_DURATION_MS, tourPose, usePlaceStore, type Place } from './placeStore'
 
 /** 南側の視点で静止する時間 */
 export const HOLD_MS = 4000
-/** 注視点を中心に、北側へ半周する時間 */
+/** 飛行が終わってから、南側の視点に置き直すまでの余裕 */
+const SETTLE_MS = 500
+/** 注視点を中心に、近づきながら北側へ半周する時間 */
 export const ORBIT_MS = 4000
 /** 地表の高さの問い合わせを待つ時間。超えたら、分からないものとする */
 const GROUND_TIMEOUT_MS = 1500
@@ -22,22 +26,26 @@ const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia
 
 /**
  * 利用者がほかの操作をしたら、回り込みをやめる（カメラの取り合いを防ぐ）。
- * ステータスバー（LookAt のコピー）と一覧の開閉は、カメラを動かさないので除く。戻り値は解除
+ * ステータスバー（LookAt のコピー）と一覧の開閉は、カメラを動かさないので除く。
+ * ホイールは地図の上だけを見る（サイドバーのスクロールは、トラックパッドの慣性を含めて、やめる理由にしない）。戻り値は解除
  */
 function watchInterruptions(): () => void {
   const onPointer = (e: Event) => {
     if (e.target instanceof Element && e.target.closest('.statusbar, .folder-header')) return
     cancelVisit()
   }
+  const onWheel = (e: Event) => {
+    if (e.target instanceof Element && e.target.closest('.map-area')) cancelVisit()
+  }
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' && e.key !== 'Shift') cancelVisit()
   }
   window.addEventListener('pointerdown', onPointer, true)
-  window.addEventListener('wheel', onPointer, { capture: true, passive: true })
+  window.addEventListener('wheel', onWheel, { capture: true, passive: true })
   window.addEventListener('keydown', onKey, true)
   return () => {
     window.removeEventListener('pointerdown', onPointer, true)
-    window.removeEventListener('wheel', onPointer, true)
+    window.removeEventListener('wheel', onWheel, true)
     window.removeEventListener('keydown', onKey, true)
   }
 }
@@ -45,8 +53,8 @@ function watchInterruptions(): () => void {
 let unwatch: (() => void) | null = null
 
 /**
- * 観光ツアーの都市を訪れる: 南側から北を見る位置へ飛び、少し静止してから、注視点を中心に半周して北側から南を見る。
- * 最後まで行ったら true、途中でやめたら false
+ * 観光ツアーの都市を訪れる: 南側から北を見る位置へ飛び、少し静止してから、注視点を中心に半周し、
+ * 距離を半分に縮めて北側から南を見る。最後まで行ったら true、途中でやめたら false
  */
 export async function visitPlace(place: Place): Promise<boolean> {
   const id = ++visit
@@ -59,22 +67,27 @@ export async function visitPlace(place: Place): Promise<boolean> {
   unwatch = watchInterruptions()
   const alive = () => id === visit && useEngineStore.getState().engine === engine
   const access = () => useCameraStore.getState().access[engine]
-  const groundOf = async (fallback: number) => {
+  // 注視点の地表の高さ。地形を表示していれば DEM から直接読み、取れなければ地図エンジンに聞く
+  const surfaceHeight = async () => {
+    const dem = useLayerStore.getState().terrain ? await withTimeout(terrainHeight(place.lng, place.lat), GROUND_TIMEOUT_MS) : null
+    if (dem !== null && dem !== undefined) return dem
     const a = access()
     const height = a?.surfaceHeight ?? a?.groundHeight
-    return height ? ((await withTimeout(height(place.lng, place.lat), GROUND_TIMEOUT_MS)) ?? fallback) : fallback
+    return height ? ((await withTimeout(height(place.lng, place.lat), GROUND_TIMEOUT_MS)) ?? 0) : 0
   }
 
-  const first = await groundOf(0)
+  const target = { ...place, ground: await surfaceHeight() }
   if (!alive()) return false
-  fly({ ...place, ground: first })
-  await new Promise((r) => setTimeout(r, FLY_DURATION_MS + HOLD_MS))
-  if (!alive()) return false
-  // 飛んだ先の地形が読み込まれたあとで、高さを引き直す（差は、回り込みながら詰める）
-  const ground = await groundOf(first)
+  fly(target)
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const poseFor = (t: number) => tourPose(target, t)
+  await wait(FLY_DURATION_MS + SETTLE_MS)
   const a = access()
   if (!alive() || !a) return false
-  const poseFor = (t: number) => placeToPose({ ...place, ground: first + (ground - first) * t }, 180 * t)
+  // 飛行の途中で地形が読み込まれると、着地点がずれることがある（MapLibre）。南側の視点に置き直す
+  await a.set(poseFor(0), target.ground)
+  await wait(HOLD_MS - SETTLE_MS)
+  if (!alive()) return false
   if (!reducedMotion()) {
     const start = performance.now()
     for (let t = 0; t < 1; ) {
@@ -83,11 +96,11 @@ export async function visitPlace(place: Place): Promise<boolean> {
       t = Math.min((performance.now() - start) / ORBIT_MS, 1)
       if (t < 1) {
         const pose = poseFor(easeInOutCubic(t))
-        if (a.step) a.step(pose)
-        else await a.set(pose)
+        if (a.step) a.step(pose, target.ground)
+        else await a.set(pose, target.ground)
       }
     }
   }
-  await a.set(poseFor(1))
+  await a.set(poseFor(1), target.ground)
   return true
 }

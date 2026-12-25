@@ -1,0 +1,114 @@
+import { useEffect, useState } from 'react'
+import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
+import { currentLookAt } from '../store/cameraLookAt'
+import { useCameraStore } from '../store/cameraStore'
+import { useEngineStore } from '../store/engineStore'
+
+/** カメラを読む間隔 */
+const POLL_MS = 100
+/** ジオイド高が取れなかった地点を、取り直すまでの間隔 */
+const GEOID_RETRY_MS = 5000
+
+const meters = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+interface Readout {
+  lng: string
+  lat: string
+  /** 標高（楕円体高 − ジオイド高）。ジオイド高が無ければ「—」 */
+  msl: string
+  geoid: string
+  height: string
+  /** 地表を見下ろしていて、LookAt を作れる */
+  looking: boolean
+}
+
+const EMPTY: Readout = { lng: '—', lat: '—', msl: '—', geoid: '—', height: '—', looking: false }
+
+/** 画面左下の、カメラの位置（経度・緯度・標高・楕円体高）と LookAt のコピー */
+export default function CameraStatus() {
+  const engine = useEngineStore((s) => s.engine)
+  const [readout, setReadout] = useState<Readout>(EMPTY)
+  const [copied, setCopied] = useState<'ok' | 'error' | null>(null)
+  const [lookAt, setLookAt] = useState('')
+
+  useEffect(() => {
+    let requestedAt = 0
+    let shown = ''
+    const read = () => {
+      const pose = useCameraStore.getState().access[engine]?.get()
+      let next = EMPTY
+      if (pose) {
+        const n = geoidHeightCached(pose.lng, pose.lat)
+        if (n === undefined && Date.now() - requestedAt > GEOID_RETRY_MS) {
+          requestedAt = Date.now()
+          void geoidHeight(pose.lng, pose.lat).then((v) => {
+            if (v !== undefined) requestedAt = 0
+          })
+        }
+        next = {
+          lng: `${pose.lng.toFixed(6)}°`,
+          lat: `${pose.lat.toFixed(6)}°`,
+          msl: n === undefined ? '—' : `${meters(pose.height - n)} m`,
+          geoid: n === undefined ? '—' : `${n.toFixed(1)} m`,
+          height: `${meters(pose.height)} m`,
+          looking: pose.pitch < 0,
+        }
+      }
+      // 値が変わったときだけ描き直す
+      const key = JSON.stringify(next)
+      if (key !== shown) {
+        shown = key
+        setReadout(next)
+      }
+    }
+    read()
+    const timer = setInterval(read, POLL_MS)
+    return () => clearInterval(timer)
+  }, [engine])
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(null), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  const copy = () => {
+    const text = currentLookAt().then((s) => {
+      if (!s) throw new Error('注視点が求まりません')
+      setLookAt(s)
+      return s
+    })
+    // Safari は、クリックのあとで待ってから writeText すると拒む。中身を後から渡せる ClipboardItem を使う
+    const written =
+      typeof ClipboardItem === 'undefined'
+        ? text.then((s) => navigator.clipboard.writeText(s))
+        : navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then((s) => new Blob([s], { type: 'text/plain' })) })])
+    written.then(
+      () => setCopied('ok'),
+      (err: unknown) => {
+        console.warn('[LookAt] copy failed:', err)
+        setCopied('error')
+      },
+    )
+  }
+
+  return (
+    <>
+      <span className="status-item" data-testid="camera-lng">経度: {readout.lng}</span>
+      <span className="status-item" data-testid="camera-lat">緯度: {readout.lat}</span>
+      <span className="status-item" data-testid="camera-msl" title="カメラの標高（ジオイド基準）= 楕円体高 − ジオイド高 N">
+        標高: {readout.msl}（EGM2008 N={readout.geoid}）
+      </span>
+      <span className="status-item" data-testid="camera-height" title="カメラの楕円体高（WGS84）">楕円体高: {readout.height}</span>
+      <button
+        type="button"
+        className="status-copy"
+        onClick={copy}
+        disabled={!readout.looking}
+        title={lookAt || '画面の中心を注視点にした KML の LookAt をコピー'}
+      >
+        {copied === 'ok' ? 'コピーしました' : copied === 'error' ? 'コピーできません' : 'LookAt コピー'}
+      </button>
+    </>
+  )
+}

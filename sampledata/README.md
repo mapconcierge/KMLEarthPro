@@ -10,6 +10,8 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 - 帰属表示 / Attribution: 古橋大地研究室（青山学院大学 地球社会共生学部） / Furuhashi Lab, Aoyama Gakuin University
 - 地図画像に OpenStreetMap のデータが含まれる場合は、© OpenStreetMap contributors の表示も必要です（ODbL）。
   If a map image contains OpenStreetMap data, also credit © OpenStreetMap contributors (ODbL).
+- `TourList/tour_coordinates.csv` の出典が「OSM」の行は、[Nominatim](https://nominatim.org/) で引いた © OpenStreetMap contributors のデータ（ODbL）です。
+  Rows marked "OSM" in `TourList/tour_coordinates.csv` were geocoded with Nominatim from © OpenStreetMap contributors data (ODbL).
 - `ScreenOverlay/habs_cc.kml` は、外部の「歴史的農業環境閲覧システム」（農研機構）のデータへリンクする KML です。リンク先のデータの利用条件は、同システムの[FAQ](https://habs.rad.naro.go.jp/habs_faq.html)に従います（このライセンスの対象外）。
   `habs_cc.kml` only links to external data of the Historical Agro-Environment Browsing System (NARO); the linked data is governed by its own terms, not this license.
 - `TourList/WorldCities_list.csv` の Instagram URL は、各都市の投稿へのリンクです。リンク先の投稿そのもの（動画・画像）は、このライセンスの対象外で、各投稿の条件に従います。
@@ -25,6 +27,7 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 | `GroundImageOverlay/OSM_GroundImageOverlay.kmz` | GroundOverlay（地図画像、日本語名の同梱画像） |
 | `ScreenOverlay/habs_cc.kml` | ScreenOverlay と階層 NetworkLink |
 | `SuperOverlay/Kazawa_SuperOverlay_GoogleEarthPro.kmz` | Google Earth Pro で生成した SuperOverlay（43 MB、4896 KML + 4896 PNG） |
-| `TourList/WorldCities_list.csv` | 観光ツアーの都市の一覧（都市名・国・対象エリア・緯度経度〈名所の周辺〉・Instagram URL）。アプリの「お気に入り ▸ 観光ツアー」の元データ |
+| `TourList/WorldCities_list.csv` | 観光ツアーの都市の一覧（日付・都市名・国・対象エリア・Instagram URL）。アプリの「お気に入り ▸ 観光ツアー」の元データ |
+| `TourList/tour_coordinates.csv` | 観光ツアーの都市の ID・緯度経度（WGS84。名所の周辺）と出典。CSV を編集したら `node scripts/gen-tour-places.mjs` |
 | `IconList/google_maps_icons_list.csv` | Google のサンプルアイコンの一覧（© Google。464 個・16 カテゴリ + 取得できなかった 1 個）。アプリの「追加 ▸ 目印 ▸ スタイル ▸ アイコン ▸ Google互換」の元データ（`node scripts/gen-google-icons.mjs` で `src/kml/google-icons.data.ts` を生成） |
 | `SuperOverlay/Kazawa_SuperOverlay_MapTiler/` | MapTiler で生成した、ドローン空撮画像の SuperOverlay（フォルダごとドロップ） |

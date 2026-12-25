@@ -2,6 +2,7 @@
 import { registerDebug } from '../debug'
 import { loadModelAsset, type AssetContext } from '../kml/model-asset'
 import { modelHeights, type ModelHeights } from '../kml/model-pose'
+import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
 import type { Feature, Geometry, KmlDocument, ModelGeom } from '../kml/types'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { useLayerStore } from '../store/layerStore'
@@ -25,13 +26,18 @@ interface Spec {
   ctx: AssetContext
 }
 
-/** 文書の中の、表示する <Model>（visibility=0 の地物と、その配下は除く）。key は FeaturePath を '/' で連結 */
-export function documentModels(doc: KmlDocument): { key: string; geom: ModelGeom }[] {
+/**
+ * 文書の中の、表示する <Model>。visibility=0 の地物と、その配下は除く。表示範囲（view）があれば、
+ * 無効な Region（範囲外・LOD 対象外）の配下も除く。key は FeaturePath を '/' で連結
+ */
+export function documentModels(doc: KmlDocument, view?: RegionView | null): { key: string; geom: ModelGeom }[] {
+  const active = view && hasRegions(doc) ? visiblePlacemarkKeys(doc, view) : undefined
   const out: { key: string; geom: ModelGeom }[] = []
   const models = (g: Geometry): ModelGeom[] => (g.type === 'Model' ? [g] : g.type === 'MultiGeometry' ? g.geometries.flatMap(models) : [])
   const walk = (f: Feature, path: number[]) => {
     if (!f.visibility) return
     if (f.kind === 'Placemark') {
+      if (active && !active.has(path.join('/'))) return
       if (f.geometry) models(f.geometry).forEach((geom, i) => out.push({ key: i ? `${path.join('/')}#${i}` : path.join('/'), geom }))
     } else if (f.kind === 'Folder' || f.kind === 'Document') f.children.forEach((c, i) => walk(c, [...path, i]))
   }
@@ -40,13 +46,13 @@ export function documentModels(doc: KmlDocument): { key: string; geom: ModelGeom
 }
 
 function specs(): Spec[] {
-  const { entries } = useKmlStore.getState()
+  const { entries, view } = useKmlStore.getState()
   const draft = useModelDraft.getState().draft
   const editing = draft?.target.kind === 'edit' ? `${draft.target.entryId}/${draft.target.path.join('/')}` : undefined
   const out: Spec[] = []
   for (const e of visibleEntries(entries)) {
     if (!e.doc) continue
-    for (const { key, geom } of documentModels(e.doc)) {
+    for (const { key, geom } of documentModels(e.doc, view)) {
       if (`${e.id}/${key}` !== editing) out.push({ id: `${e.id}/${key}`, geom, ctx: { files: e.files, baseUrl: e.base?.url } })
     }
   }
@@ -63,8 +69,9 @@ async function build({ id, geom, ctx }: Spec): Promise<ModelInstance | null> {
     const terrainOn = useLayerStore.getState().terrain
     const [lng, lat] = geom.coordinates
     const [url, terrain, geoid] = await Promise.all([loadModelAsset(geom, ctx), terrainOn ? terrainHeight(lng, lat) : undefined, geoidHeight(lng, lat)])
-    if (id === 'draft') useModelDraft.getState().setError('')
-    return { id, url, geom, ...modelHeights(geom, terrainOn, terrain ?? undefined, geoid ?? 0) }
+    const heights = modelHeights(geom, terrainOn, terrain ?? undefined, geoid ?? 0)
+    if (id === 'draft') useModelDraft.getState().setDrawn(heights)
+    return { id, url, geom, ...heights }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     if (id === 'draft') useModelDraft.getState().setError(message)
@@ -98,7 +105,8 @@ export function attachModels(renderer: ModelRenderer): () => void {
   }
   const unsubscribe = [
     useKmlStore.subscribe((s, prev) => {
-      if (s.entries !== prev.entries) void update()
+      // 表示範囲は、Region のある文書があるときだけ見る
+      if (s.entries !== prev.entries || (s.view !== prev.view && s.entries.some((e) => e.doc && hasRegions(e.doc)))) void update()
     }),
     useLayerStore.subscribe((s, prev) => {
       if (s.terrain !== prev.terrain) void update()

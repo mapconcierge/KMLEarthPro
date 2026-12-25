@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { registerDebug } from '../debug'
 import { bearingTo, destination } from '../kml/photo-overlay'
-import { toGroundMode } from '../kml/altitude-mode'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { useModelDraft } from '../store/modelDraftStore'
@@ -23,7 +22,7 @@ export default function ModelDraftLayer() {
   const engine = useEngineStore((s) => s.engine)
   const layerRef = useRef<HTMLDivElement>(null)
   const [pts, setPts] = useState<{ point: Pt; head: Pt }>({ point: null, head: null })
-  const height = useRef(0)
+  const ground = useRef(0)
   const headLength = useRef(100)
   useEffect(() => registerDebug('model-draft', () => ({ draft: useModelDraft.getState().draft, error: useModelDraft.getState().error })), [])
 
@@ -35,8 +34,9 @@ export default function ModelDraftLayer() {
       const d = useModelDraft.getState().draft
       const project = accessOf()?.project
       if (d && project) {
-        const [lng, lat, alt] = d.geom.coordinates
-        const h = height.current + (toGroundMode(d.geom.altitudeMode) === 'relativeToGround' ? alt : 0)
+        const [lng, lat] = d.geom.coordinates
+        // 描いたモデルの原点と同じ高さ（楕円体高）。まだ描いていなければ地表。MapLibre の project は高さを使わない
+        const h = useModelDraft.getState().heights?.ellipsoid ?? ground.current
         const point = project(lng, lat, h)
         // ハンドルが画面上でほぼ一定の距離になる長さ（m）
         const n = destination({ lng, lat }, 90, headLength.current)
@@ -59,7 +59,7 @@ export default function ModelDraftLayer() {
     const t = setTimeout(async () => {
       const d = useModelDraft.getState().draft
       const gh = accessOf()?.groundHeight
-      if (d && gh) height.current = await gh(d.geom.coordinates[0], d.geom.coordinates[1]).catch(() => 0)
+      if (d && gh) ground.current = await gh(d.geom.coordinates[0], d.geom.coordinates[1]).catch(() => 0)
     }, 250)
     return () => clearTimeout(t)
   }, [active, at, engine])
@@ -99,24 +99,48 @@ export default function ModelDraftLayer() {
     }
   }, [active])
 
-  // ドラッグ。unproject は非同期なので、処理中は最後の位置だけを覚えて、順に反映する
-  const drag = useRef<{ kind: 'point' | 'head'; start: [number, number]; moved: boolean } | null>(null)
-  const latest = useRef<{ kind: 'point' | 'head'; p: [number, number]; final: boolean } | null>(null)
+  // ドラッグ。ハンドルは高さのある点に出るので、ポインターの下の地表の点は使えない。カメラからその地表の点への視線が、
+  // ハンドルの高さを通る点を使う（MapLibre はハンドルが地表にあるので、そのまま）。unproject は非同期なので、処理中は最後の位置だけを覚える
+  const atHandleHeight = (hit: { lng: number; lat: number; height: number }) => {
+    const camera = accessOf()?.get()
+    const h = useModelDraft.getState().heights?.ellipsoid
+    if (useEngineStore.getState().engine === '2d-maplibre' || !camera || h === undefined) return hit
+    const t = (camera.height - h) / (camera.height - hit.height)
+    // ハンドルがカメラより高いときなど、視線が交わらないときは動かさない
+    return t > 0 && Number.isFinite(t) ? { lng: camera.lng + (hit.lng - camera.lng) * t, lat: camera.lat + (hit.lat - camera.lat) * t } : null
+  }
+  // つかんだ位置とハンドルの中心の差は、最後まで保つ
+  type Kind = 'point' | 'head'
+  const drag = useRef<{ kind: Kind; start: [number, number]; offset: [number, number] | null; moved: boolean } | null>(null)
+  const latest = useRef<{ drag: NonNullable<typeof drag.current>; p: [number, number]; final: boolean } | null>(null)
   const busy = useRef(false)
   const run = async () => {
     if (busy.current) return
     busy.current = true
     try {
       while (latest.current) {
-        const { kind, p, final } = latest.current
+        const { drag: dr, p, final } = latest.current
         latest.current = null
-        const hit = await accessOf()?.unproject?.(p[0], p[1], undefined, { fast: !final })
+        const unproject = accessOf()?.unproject
         const d = useModelDraft.getState().draft
-        if (!hit || !d) continue
-        if (kind === 'point') useModelDraft.getState().dragGeom({ coordinates: moveTo(hit.lng, hit.lat)! })
-        else {
+        if (!unproject || !d) continue
+        if (!dr.offset) {
+          const hit0 = await unproject(dr.start[0], dr.start[1], undefined, { fast: true })
+          const at0 = hit0 && atHandleHeight(hit0)
+          if (!at0) continue
           const [lng, lat] = d.geom.coordinates
-          useModelDraft.getState().dragGeom({ heading: Math.round(bearingTo({ lng, lat }, hit) * 100) / 100 })
+          const from = dr.kind === 'point' ? { lng, lat } : destination({ lng, lat }, d.geom.heading, headLength.current)
+          dr.offset = [from.lng - at0.lng, from.lat - at0.lat]
+        }
+        const hit = await unproject(p[0], p[1], undefined, { fast: !final })
+        const cur = useModelDraft.getState().draft
+        const at = hit && atHandleHeight(hit)
+        if (!at || !cur) continue
+        const to = { lng: at.lng + dr.offset[0], lat: at.lat + dr.offset[1] }
+        if (dr.kind === 'point') useModelDraft.getState().dragGeom({ coordinates: moveTo(to.lng, to.lat)! })
+        else {
+          const [lng, lat] = cur.geom.coordinates
+          useModelDraft.getState().dragGeom({ heading: Math.round(bearingTo({ lng, lat }, to) * 100) / 100 })
         }
       }
     } finally {
@@ -127,12 +151,12 @@ export default function ModelDraftLayer() {
     const r = layerRef.current!.getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top]
   }
-  const handleProps = (kind: 'point' | 'head') => ({
+  const handleProps = (kind: Kind) => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.currentTarget.setPointerCapture(e.pointerId)
       e.preventDefault()
       useModelDraft.getState().beginDrag()
-      drag.current = { kind, start: layerPoint(e), moved: false }
+      drag.current = { kind, start: layerPoint(e), offset: null, moved: false }
     },
     onPointerMove: (e: React.PointerEvent) => {
       const dr = drag.current
@@ -140,7 +164,7 @@ export default function ModelDraftLayer() {
       const p = layerPoint(e)
       if (!dr.moved && Math.hypot(p[0] - dr.start[0], p[1] - dr.start[1]) <= 2) return
       dr.moved = true
-      latest.current = { kind, p, final: false }
+      latest.current = { drag: dr, p, final: false }
       void run()
     },
     onPointerUp: (e: React.PointerEvent) => {
@@ -149,7 +173,7 @@ export default function ModelDraftLayer() {
       if (!dr) return
       useModelDraft.getState().endDrag(dr.moved)
       if (dr.moved) {
-        latest.current = { kind, p: layerPoint(e), final: true }
+        latest.current = { drag: dr, p: layerPoint(e), final: true }
         void run()
       }
     },

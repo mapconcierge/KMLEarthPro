@@ -183,3 +183,42 @@ test('MapLibre: 地図のクリックと方位ハンドルで位置合わせし�
   await expect.poll(() => models(page).then((m) => m.length)).toBe(0)
   expect(await poseOf(page, '2d-maplibre')).not.toBeNull()
 })
+
+for (const eng of ENGINES.slice(1)) {
+  test(`${eng.label}: 高さのあるモデルのハンドルは、原点の高さに出て、ドラッグしても飛ばない`, async ({ page }) => {
+    test.setTimeout(300_000)
+    await open(page, eng)
+    await setPose(page, eng.id, { lng: AT.lng, lat: AT.lat - 0.012, height: 1100, heading: 0, pitch: -30, roll: 0 })
+    await page.waitForTimeout(5000)
+    await addModel(page, 'fixtures/models/compass.glb')
+    await dialog(page).getByLabel('高度モード').selectOption('absolute')
+    await field(page, '高度（m）', '400')
+    // 高度の変更が、描画に反映されるのを待つ
+    await expect.poll(() => models(page).then((m) => (m[0] as any).ellipsoid), { timeout: 30_000 }).toBeGreaterThan(400)
+    // ハンドルと、楕円体高（標高 400 m + ジオイド高）の点の投影との差（px）
+    const gap = () =>
+      page.evaluate(([engine]) => {
+        const w = window as any
+        const m = w.__kmlEarthPro.debug.models().find((x: any) => x.id === 'draft')
+        const [lng, lat] = m.geom.coordinates
+        const [x, y] = w.__kmlEarthPro.camera.getState().access[engine].project(lng, lat, m.ellipsoid)
+        const area = document.querySelector('.map-area')!.getBoundingClientRect()
+        const h = document.querySelector('[data-testid="model-point"]')!.getBoundingClientRect()
+        return Math.hypot(h.x + h.width / 2 - area.x - x, h.y + h.height / 2 - area.y - y)
+      }, [eng.id] as const)
+    await expect.poll(gap, { timeout: 30_000 }).toBeLessThan(3)
+
+    const box = (await page.getByTestId('model-point').boundingBox())!
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x - 60, from.y, { steps: 6 })
+    await page.mouse.up()
+    await expect.poll(() => models(page).then((m) => m[0].geom.coordinates[0]), { timeout: 30_000 }).toBeLessThan(AT.lng - 1e-4)
+    await page.waitForTimeout(3000)
+    const after = (await page.getByTestId('model-point').boundingBox())!
+    // 横へ 60 px 動かしたら、ハンドルもほぼその位置にある（高さの分だけ奥や手前へ飛ばない）
+    expect(Math.abs(after.x + after.width / 2 - (from.x - 60))).toBeLessThan(20)
+    expect(Math.abs(after.y + after.height / 2 - from.y)).toBeLessThan(20)
+  })
+}

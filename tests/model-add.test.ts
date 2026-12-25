@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
+import { documentModels } from '../src/adapters/model-controller'
 import { commitModelDraft } from '../src/kml/entry-actions'
 import { joinPath } from '../src/kml/model-asset'
 import { gltfAxesInEnu, modelHeights, rotateModel } from '../src/kml/model-pose'
@@ -85,5 +86,19 @@ describe('確定', () => {
     expect(Object.keys(entry.files!)).toEqual(['models/a/a.glb'])
     expect(entry.file!.name).toBe('M.kmz')
     expect(useModelDraft.getState().draft).toBeNull()
+  })
+})
+
+describe('Region', () => {
+  const doc = parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Folder>
+<Region><LatLonAltBox><north>36</north><south>35</south><east>140</east><west>139</west></LatLonAltBox><Lod><minLodPixels>128</minLodPixels></Lod></Region>
+<Placemark><Model><Link><href>a.glb</href></Link></Model></Placemark></Folder></Document></kml>`)
+  const view = (west: number, span: number) => ({ west, east: west + span, south: 35.5 - span / 2, north: 35.5 + span / 2, widthPx: 1000, heightPx: 1000 })
+
+  it('無効な Region（範囲外・LOD 対象外）の配下のモデルは描かない', () => {
+    expect(documentModels(doc, view(139, 1))).toHaveLength(1)
+    expect(documentModels(doc, view(10, 1))).toHaveLength(0)
+    expect(documentModels(doc, view(100, 80))).toHaveLength(0)
+    expect(documentModels(doc)).toHaveLength(1)
   })
 })

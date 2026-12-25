@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { ModelHeights } from '../kml/model-pose'
 import type { FeaturePath } from '../kml/target'
 import type { ModelGeom } from '../kml/types'
 
@@ -30,6 +31,8 @@ const push = (past: ModelGeom[], g: ModelGeom): ModelGeom[] => [...past, g].slic
 
 interface ModelDraftState {
   draft: ModelDraft | null
+  /** 下書きのモデルを描いた高さ（編集のハンドルを、同じ高さに置く） */
+  heights: ModelHeights | null
   /** 下書きのモデルを描けなかった理由 */
   error: string
   start: (target: ModelTarget, geom: ModelGeom, initial?: Partial<Pick<ModelDraft, 'name' | 'description'>>) => void
@@ -41,6 +44,8 @@ interface ModelDraftState {
   undo: () => void
   redo: () => void
   setError: (error: string) => void
+  /** 描けたときの高さを覚えて、エラーを消す */
+  setDrawn: (heights: ModelHeights) => void
   cancel: () => void
 }
 
@@ -49,8 +54,9 @@ export const useModelDraft = create<ModelDraftState>((set) => {
   return {
     draft: null,
     error: '',
+    heights: null,
     start: (target, geom, initial = {}) =>
-      set({ error: '', draft: { target, name: initial.name ?? '無題 - 3Dモデル', description: initial.description ?? '', geom, files: {}, lockScale: geom.scale.x === geom.scale.y && geom.scale.y === geom.scale.z, past: [], future: [] } }),
+      set({ error: '', heights: null, draft: { target, name: initial.name ?? '無題 - 3Dモデル', description: initial.description ?? '', geom, files: {}, lockScale: geom.scale.x === geom.scale.y && geom.scale.y === geom.scale.z, past: [], future: [] } }),
     patch: (p) => update((d) => ({ ...d, ...p })),
     setGeom: (p) => update((d) => ({ ...d, past: push(d.past, d.geom), future: [], geom: { ...d.geom, ...p } })),
     beginDrag: () => update((d) => ({ ...d, past: push(d.past, d.geom) })),
@@ -67,6 +73,7 @@ export const useModelDraft = create<ModelDraftState>((set) => {
         return next ? { ...d, geom: next, future: d.future.slice(0, -1), past: push(d.past, d.geom) } : null
       }),
     setError: (error) => set((s) => (s.error === error ? s : { error })),
-    cancel: () => set({ draft: null, error: '' }),
+    setDrawn: (heights) => set((s) => (s.error === '' && s.heights?.ellipsoid === heights.ellipsoid && s.heights.msl === heights.msl ? s : { error: '', heights })),
+    cancel: () => set({ draft: null, error: '', heights: null }),
   }
 })

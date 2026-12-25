@@ -4,6 +4,8 @@ import { create } from 'zustand'
 export interface LayerValues {
   /** EOxCloudless 2025（Sentinel-2 の雲なしモザイク画像。3 エンジン共通） */
   eox: boolean
+  /** Mapterhorn Imagery（衛星・航空画像。3 エンジン共通。EOxCloudless 2025 の上に重なる） */
+  imagery: boolean
   /** ベースマップ（MapLibre・CesiumJS は OpenFreeMap、Navara は Papers）。地形・KML・建物は含めない */
   basemap: boolean
   /** 地形（Mapterhorn の標高の 3 次元表示。オフにすると平らな地球になり、標高の取得も 0 m 扱い） */
@@ -16,6 +18,7 @@ export interface LayerValues {
 
 interface LayerState extends LayerValues {
   setEox: (visible: boolean) => void
+  setImagery: (visible: boolean) => void
   setBasemap: (visible: boolean) => void
   setTerrain: (visible: boolean) => void
   setPlateau: (visible: boolean) => void
@@ -23,7 +26,7 @@ interface LayerState extends LayerValues {
 }
 
 /** 既定: EOxCloudless 2025 と地形だけオン。ほかのレイヤはオフ */
-export const DEFAULT_LAYERS: LayerValues = { eox: true, basemap: false, terrain: true, plateau: false, globalBuildings: false }
+export const DEFAULT_LAYERS: LayerValues = { eox: true, imagery: false, basemap: false, terrain: true, plateau: false, globalBuildings: false }
 
 declare global {
   interface Window {
@@ -40,6 +43,7 @@ export function initialLayers(override?: Partial<LayerValues>): LayerValues {
 export const useLayerStore = create<LayerState>((set) => ({
   ...initialLayers(typeof window === 'undefined' ? undefined : window.__KMLEARTHPRO_LAYER_DEFAULTS__),
   setEox: (eox) => set({ eox }),
+  setImagery: (imagery) => set({ imagery }),
   setBasemap: (basemap) => set({ basemap }),
   setTerrain: (terrain) => set({ terrain }),
   setPlateau: (plateau) => set({ plateau }),

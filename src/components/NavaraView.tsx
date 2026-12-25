@@ -14,6 +14,7 @@ import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
+import { IMAGERY_MAX_ZOOM, IMAGERY_TILES, IMAGERY_URL } from '../adapters/mapterhorn-imagery'
 import { EOX_MAX_ZOOM, EOX_TILES, EOX_URL } from '../adapters/eox-cloudless'
 import { unprojectByNewton } from '../kml/unproject'
 import { isGeometryEditing } from '../store/geometryEdit'
@@ -230,7 +231,7 @@ export default function NavaraView({ visible }: Props) {
       // 以前は併用すると地表が描画されなかったが、Navara 0.3.1 / 0.4.0 では再現しない（Issue #2・#3）。
 
       // EOxCloudless 2025（Sentinel-2 の雲なしモザイク）。Papers（OpenFreeMap 相当）より先に足して、その下に敷く。
-      // ラスターは地表に貼るレイヤー数に上限がある（navara-overlay.ts）ので、基図は 2 枚（EOx・Papers）まで
+      // ラスターは地表に貼るレイヤー数に上限がある（navara-overlay.ts）ので、基図は 3 枚（EOx・Mapterhorn Imagery・Papers。残り 1 枚はオーバーレイ用）まで
       const eox = view.addSource({ type: 'raster-tile', url: EOX_TILES, maxZoom: EOX_MAX_ZOOM })
       const eoxLayer = view.addLayer({ type: 'raster', source: eox })
       let eoxShown = true
@@ -244,6 +245,20 @@ export default function NavaraView({ visible }: Props) {
       registerDebug('navara-eox', () => eoxShown)
       useLayerStore.subscribe((st, prev) => {
         if (st.eox !== prev.eox) applyEox()
+      })
+      // Mapterhorn Imagery: EOx の上、Papers の下。重なりは足した順なので、オフでもここで足しておく（オフでも z0・z1 の 5 枚は読まれる）
+      const imagery = view.addSource({ type: 'raster-tile', url: IMAGERY_TILES, maxZoom: IMAGERY_MAX_ZOOM })
+      const imageryLayer = view.addLayer({ type: 'raster', source: imagery, raster: { show: useLayerStore.getState().imagery } })
+      let imageryShown = useLayerStore.getState().imagery
+      const applyImagery = () => {
+        const show = useLayerStore.getState().imagery
+        if (show === imageryShown) return
+        imageryShown = show
+        imageryLayer.update({ type: 'raster', source: imagery, raster: { show } })
+      }
+      registerDebug('navara-imagery-mapterhorn', () => imageryShown)
+      useLayerStore.subscribe((st, prev) => {
+        if (st.imagery !== prev.imagery) applyImagery()
       })
       const basemap = view.addSource({
         type: 'raster-tile',
@@ -300,6 +315,7 @@ export default function NavaraView({ visible }: Props) {
       // 各 TileJSON / tileset.json が要求する帰属表示
       view.attribution?.add([
         { attribution: 'EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)', attributionUrl: EOX_URL },
+        { attribution: 'Mapterhorn Imagery', attributionUrl: IMAGERY_URL },
         { attribution: 'Re:Earth Papers', attributionUrl: 'https://papers.reearth.land/attribution' },
         { attribution: 'Re:Earth Terrain', attributionUrl: 'https://terrain.reearth.land/' },
         { attribution: 'Re:Earth Buildings', attributionUrl: 'https://buildings.reearth.land/' },

@@ -147,6 +147,32 @@
   cursor: pointer;
 }
 
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.layer-info {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: #666;
+  cursor: pointer;
+}
+.layer-info:hover,
+.layer-info:focus-visible,
+.layer-info[aria-expanded='true'] {
+  color: #7eb8f7;
+}
+
+.layer-note[hidden] {
+  display: none;
+}
+
 .sidebar-footer {
   flex-shrink: 0;
   padding: 10px 16px;

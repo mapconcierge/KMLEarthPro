@@ -4,7 +4,7 @@ import { DEFAULT_LAYERS, initialLayers } from '../src/store/layerStore'
 
 describe('レイヤの既定', () => {
   it('EOxCloudless 2025 と地形だけオン。OpenFreeMap・PLATEAU・建物はオフ', () => {
-    expect(DEFAULT_LAYERS).toEqual({ eox: true, terrain: true, basemap: false, plateau: false, globalBuildings: false })
+    expect(DEFAULT_LAYERS).toEqual({ eox: true, imagery: false, terrain: true, basemap: false, plateau: false, globalBuildings: false })
     expect(initialLayers()).toEqual(DEFAULT_LAYERS)
   })
   it('開発サーバー（E2E）の上書きは、指定した項目だけを替える', () => {

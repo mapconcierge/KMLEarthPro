@@ -31,7 +31,7 @@ const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia
  */
 function watchInterruptions(): () => void {
   const onPointer = (e: Event) => {
-    if (e.target instanceof Element && e.target.closest('.statusbar, .folder-header')) return
+    if (e.target instanceof Element && e.target.closest('.statusbar, .folder-header, .layer-info')) return
     cancelVisit()
   }
   const onWheel = (e: Event) => {

@@ -211,11 +211,11 @@ importers:
         specifier: ^3.0.0
         version: 3.0.0
       '@navaramap/three':
-        specifier: 0.3.1
-        version: 0.3.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
+        specifier: 0.4.0
+        version: 0.4.0(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
       '@navaramap/three-default-plugin':
-        specifier: 0.3.1
-        version: 0.3.1(@navaramap/three@0.3.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2))(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
+        specifier: 0.4.0
+        version: 0.4.0(@navaramap/three@0.4.0(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0))(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
       cesium:
         specifier: ^1.147.0
         version: 1.147.0
@@ -232,8 +232,8 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2
       postprocessing:
-        specifier: ^6.39.5
-        version: 6.39.5(three@0.183.2)
+        specifier: ^6.39.6
+        version: 6.39.6(three@0.187.0)
       proj4:
         specifier: ^2.23.0
         version: 2.23.0(geotiff@3.0.5)
@@ -244,8 +244,8 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(react@19.3.0)
       three:
-        specifier: ^0.183.2
-        version: 0.183.2
+        specifier: ^0.187.0
+        version: 0.187.0
       zustand:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0))
@@ -369,54 +369,56 @@ packages:
   '@maplibre/vt-pbf@4.3.3':
     resolution: {integrity: sha512-dEe5XUd64RQbxNxy2OzIkJnwNDWjVmSXjCd0A7zLirm7QJ/WWbmtDFIkfsiM4yt1cplqzG6oSivRYeWx1SM1yg==}
 
-  '@navaramap/core@0.3.1':
-    resolution: {integrity: sha512-vsS9pWT/uSde7Ohiq3WFTv6Av8iukmxaQT74t26gKyPRfS1wVjk1qapawqyUEtUnRBo0f575rn8zQtsODgZpgw==}
+  '@navaramap/core@0.4.0':
+    resolution: {integrity: sha512-YJcodcywi4cr97PL9WkzORwThCeFqJH8q4I/j0wmuC1OnMkk2EjlezQHpgHT9D5u37sYKQqJDjfGzzkKXPE0Aw==}
 
-  '@navaramap/engine-api@0.3.1':
-    resolution: {integrity: sha512-0nmfcUdoNdTYVYfhin72AHLEgkiyP16M+qonTAAP6H6ERXzzZoeB8bOX4jyl2o5XNBKU9/QTRvndNZ1qwETKSw==}
+  '@navaramap/engine-api@0.4.0':
+    resolution: {integrity: sha512-SxKRa8ujwjTfSzINMKAhvb6b7KEeQz9pvPok2r2puMNyVlzGGWqB0/WijZSvdDigZctBGnn8glIyougg50mJaA==}
 
-  '@navaramap/engine-font-worker@0.3.1':
-    resolution: {integrity: sha512-toG1G5phWB7luuPLZNMBOg7bdFOs37MQGDkNjvtr4mM/wmZZn5Mj12VHImLjFMjnI/R/MRfk2hzolkzT7mQj1A==}
+  '@navaramap/engine-font-worker@0.4.0':
+    resolution: {integrity: sha512-h1+yzxZQWOCzQEtW2j3d9Tq9BnT9lapRNuB2phz0DWXaCA/tuIfP2DiC9PdfFhn4kacO8LQ2LIvEjYcfdIjzmA==}
 
-  '@navaramap/engine-worker@0.3.1':
-    resolution: {integrity: sha512-QCPEyG+ipJS6IwvEWqqrReOHq3i/Svc8HgC29Kkv1GQgvDf6Iw7aY144jT3sTPDYfSxdPVeAXyXWhrd7QD5VGQ==}
+  '@navaramap/engine-worker@0.4.0':
+    resolution: {integrity: sha512-4U0qY1GIVpHIZybSY/Adm14oWrJqWVpBHjnGFEFsTJQjBcU9MeDBfKAaAglPIq8NeFU3C+CCqm/L9C+dqG61Cw==}
 
-  '@navaramap/engine@0.3.1':
-    resolution: {integrity: sha512-SvgE6JjSrI+hKfqVhAPvbtoVDk2hUCFR/Mf1te1xmBLauuotnkKVcX6a3D0LOl9RJkMRSyrFPjgFOOXSjdPx9g==}
+  '@navaramap/engine@0.4.0':
+    resolution: {integrity: sha512-nGUhPjhPFM9s0XfCkI0zTolb4VawRdyaIVkhyHVGUf7EzuKextkHxQPFuj69bHcAdbLm6gXOyEypUgUFpIVOwA==}
 
-  '@navaramap/font@0.3.1':
-    resolution: {integrity: sha512-Ja6MwF2kP+sV9G0L4hgzq1QdSHw7FlEXvRKFJD6zCO50bk3TN4bmU/6gV9kfahpaR5koyQ/SaCzVIkCCnpb/Dg==}
-
-  '@navaramap/three-api@0.3.1':
-    resolution: {integrity: sha512-q2L0wTdO4cRcDcOKTGaZL/d0MaOotfSBSp6wzMGaIpEnAKAlzkLwyHHB2XHa5Qi1896FTEqO5RrFGt0GqApA8g==}
+  '@navaramap/font@0.4.0':
+    resolution: {integrity: sha512-xy9mjnXMPsWiCmRmV6gLE0jTOa0yO4YWAR6mf+NIL+KvPLvcXjeq2I+UMp+kiSPDxQ6o+clNdRgnYt4e+Y46Iw==}
     peerDependencies:
-      three: '>=0.183.0'
+      three: '>=0.187.0'
 
-  '@navaramap/three-csm@0.3.1':
-    resolution: {integrity: sha512-SVuUMHiKIqDIxBHTNm+Z7tUePBH52TGb33peDN7u9ECvnjLNXZ6AD4fOHzARqAJgdPMQzCCNmO88RSmDQE98hQ==}
+  '@navaramap/three-api@0.4.0':
+    resolution: {integrity: sha512-dmXtnsebXG5cnnBpWpHnyJMCqmc/Rx7Xkc+g8kwigf7dzyUaUHPu6DkVzCYVE6lNfrILg2C5aPkP3lL9ZHYMgA==}
     peerDependencies:
-      three: '>=0.183.0'
+      three: '>=0.187.0'
 
-  '@navaramap/three-default-descs@0.3.1':
-    resolution: {integrity: sha512-4AlEGzmrZ7kbQz1a/3iPeDwXKAS7OvivRvHd1H/yFRAeDIY2i3bWp9CPOkotYQsj2cYr0SqewqcT34Z67gsYEg==}
+  '@navaramap/three-csm@0.4.0':
+    resolution: {integrity: sha512-bWkLvnBZNA6E7LCGZ2Yyj2ESN87rXQfZHEZ+cOQaJ6693f1oqWXghk9T9GrTtMm0q0T0HupqXb77dNVYFmm95A==}
     peerDependencies:
-      '@navaramap/three': 0.3.1
+      three: '>=0.187.0'
+
+  '@navaramap/three-default-descs@0.4.0':
+    resolution: {integrity: sha512-16VW5JZk3BwYP/Flv5jz1hrV881xrl4obe4cSlePoYnEdWXuVj9a236G9wNXYQMDX0Z3Oxf1O6uOZ+YKjEuPIg==}
+    peerDependencies:
+      '@navaramap/three': 0.4.0
       postprocessing: '>=6.38.0'
-      three: '>=0.183.0'
+      three: '>=0.187.0'
 
-  '@navaramap/three-default-plugin@0.3.1':
-    resolution: {integrity: sha512-1nB626ctrUzy0ufgIQF3hYeINbqbc+wZT2p1Xiz8IYPpUyXjzmitLoHyh8ex04onRo2dd3EFUEGH8T8yXhdIgw==}
+  '@navaramap/three-default-plugin@0.4.0':
+    resolution: {integrity: sha512-Mq68ecbXxKHW1qVK7eZgG04Z2hSdc+9Klfhr01sPfKwHefyFV7/5Ye8BhtLWTbDQMMfXMcLP1n3fkmXBmN0bCg==}
     peerDependencies:
-      '@navaramap/three': 0.3.1
+      '@navaramap/three': 0.4.0
 
-  '@navaramap/three@0.3.1':
-    resolution: {integrity: sha512-J1DKd2KUijLENm2kDqPexzOo0CsoNiCnw+IPGfKcdh/pNhptXLMajTC4JTrgeb43oeXUTKUUGxuxTSIvWseKGg==}
+  '@navaramap/three@0.4.0':
+    resolution: {integrity: sha512-Q2gWr91pqxZ162vZee+ux2x1U5wtAKMSmsM/4xYmsY+BPpyKu3frNtZd4YKrPAmesWPr6EIv3+2XDk3U7AEHLw==}
     peerDependencies:
       postprocessing: '>=6.38.0'
-      three: '>=0.183.0'
+      three: '>=0.187.0'
 
-  '@navaramap/worker@0.3.1':
-    resolution: {integrity: sha512-YcacQ4S/Fcm3OTKbTyLZrIrR9Y7inurwjpJDO0ZDWucrzmMy8TSYd2H6GapHscuIVlLsfE3wamIPyYHP3+1+KA==}
+  '@navaramap/worker@0.4.0':
+    resolution: {integrity: sha512-APQMRkijIMLsPlvHehek1ibbNBEGGIPMWOhRUW3UGrNjh9AS413JOuvV3fLRpfIVw/m71DQs6CyoGzK3wdJk8Q==}
 
   '@oxc-project/types@0.149.0':
     resolution: {integrity: sha512-Efcc+iF0j3Bf67YjEqIqWXbX5XddXoK/Mw4K1/JuXwRCZ8N16VR7iT23nlCc9XrveFVh/E5Rqs2StT0V8v9LdA==}
@@ -906,36 +908,52 @@ packages:
     resolution: {integrity: sha512-tdQAmyA18i4J7wprpYq8ClcxZy3SC31QMeByyCFyRt7BVHdREQZ5lpzoe5mFEYZUWe+oq8HBvk9JjpibyEV4Jg==}
     engines: {node: '>=12'}
 
-  d3-axis@3.0.0:
-    resolution: {integrity: sha512-IH5tgjV4jE/GhHkRV0HiVYPDtvfjHQlQfJHs0usq7M30XcSBvOotpmH1IgkcXsO/5gEQZD43B//fc7SRT5S+xw==}
+  d3-array@3.2.5:
+    resolution: {integrity: sha512-Th8qGXoBalmWsstpkuhmBuTsBQIFqYOJtjlBvNVvBfJ8E3uYusBUwUR8HU20U0qKKQkgCvKyR1YjiozWadk5QA==}
     engines: {node: '>=12'}
 
-  d3-brush@3.0.0:
-    resolution: {integrity: sha512-ALnjWlVYkXsVIGlOsuWH1+3udkYFI48Ljihfnh8FZPF2QS9o+PzGLBslO0PjzVoHLZ2KCVgAM8NVkXPJB2aNnQ==}
+  d3-axis@3.0.1:
+    resolution: {integrity: sha512-E5QCXfaf/uJZEHHiqoWRq+bQEm2PzoVFv2rDC7CZ3wwI0MjfMW3w83J3ubobG4IJj3lShAI5eiPJhOu/8wHofA==}
     engines: {node: '>=12'}
 
-  d3-chord@3.0.1:
-    resolution: {integrity: sha512-VE5S6TNa+j8msksl7HwjxMHDM2yNK3XCkusIlpX5kwauBfXuyLAtNg9jCp/iHH61tgI4sb6R/EIMWCqEIdjT/g==}
+  d3-brush@3.0.1:
+    resolution: {integrity: sha512-L5Glqa/Gb7LU3ndIOMtA5mDzlJ0aXKp5ELP2X09ctWF23jO7+faIUVDbmaIi+D6k3EemXFWn1F3lkfguExoVhA==}
+    engines: {node: '>=12'}
+
+  d3-chord@3.0.2:
+    resolution: {integrity: sha512-cGmADo5M2PTi3ewJZ2lcE32eURd4JmHtQ5JwRIUcas5L1SXqufG9yPyjWp8fW0gRi7aZi9bgbZPFZO1eyZ+1CQ==}
     engines: {node: '>=12'}
 
   d3-color@3.1.0:
     resolution: {integrity: sha512-zg/chbXyeBtMQ1LbD/WSoW2DpC3I0mpmPdW+ynRTj/x2DAWYrIY7qeZIHidozwV24m4iavr15lNwIwLxRmOxhA==}
     engines: {node: '>=12'}
 
-  d3-contour@4.0.2:
-    resolution: {integrity: sha512-4EzFTRIikzs47RGmdxbeUvLWtGedDUNkTcmzoeyg4sP/dvCexO47AaQL7VKy/gul85TOxw+IBgA8US2xwbToNA==}
+  d3-color@3.1.1:
+    resolution: {integrity: sha512-lfab8x0Bj0UO7SNsY8dZSbNIA6ipbkE3X0NG9nqjCu6CfCHZseuDnOSJY7hidKrjpP++i1M2qT+FlAdPKYRilA==}
     engines: {node: '>=12'}
 
-  d3-delaunay@6.0.4:
-    resolution: {integrity: sha512-mdjtIZ1XLAM8bm/hx3WwjfHt6Sggek7qH043O8KEjDXN40xi3vx/6pYSVTwLjEgiXQTbvaouWKynLBiUZ6SK6A==}
+  d3-contour@4.0.3:
+    resolution: {integrity: sha512-5DYURc8KwXPOhSUBblU0P9rVcArsSPxPOxsfO0Eud0s28oU0sB2e80aRHRL9AZW3usT8ikFKyIHpHHLNWLdRVA==}
+    engines: {node: '>=12'}
+
+  d3-delaunay@6.0.6:
+    resolution: {integrity: sha512-DMQIEvSJhZCB6pwedcXaAlQ+MeKU5LlM2XakKtc73b/VM+RBiI1SRXycOEOKg2jsKj4zZ9F0KGYG6nCGwwWu/g==}
     engines: {node: '>=12'}
 
   d3-dispatch@3.0.1:
     resolution: {integrity: sha512-rzUyPU/S7rwUflMyLc1ETDeBj0NRuHKKAcvukozwhshr6g6c5d8zh4c2gQjY2bZ0dXeGLWc1PF174P2tVvKhfg==}
     engines: {node: '>=12'}
 
+  d3-dispatch@3.0.2:
+    resolution: {integrity: sha512-sAzH4Y4nsLo8eSqw5jKiZt+LU2wZmL/qS+OkxQGjhwazB/D7TY34R/QK1eshfGr7cZEKymKZ/Haem7m+lu98Sg==}
+    engines: {node: '>=12'}
+
   d3-drag@3.0.0:
     resolution: {integrity: sha512-pWbUJLdETVA8lQNJecMxoXfH6x+mO2UQo8rSmZ+QqxcbyA3hfeprFgIT//HW2nlHChWeIIMwS2Fq+gEARkhTkg==}
+    engines: {node: '>=12'}
+
+  d3-drag@3.0.1:
+    resolution: {integrity: sha512-OWeoayCq8J69hUIjvL+Mb6Q6Oaj/fyHV5XaXByEUAG+JUjIfTGDnk3qGpcXrD3VmQ3BSV96fcbM6fqq7C0tbPA==}
     engines: {node: '>=12'}
 
   d3-dsv@3.0.1:
@@ -943,76 +961,121 @@ packages:
     engines: {node: '>=12'}
     hasBin: true
 
+  d3-dsv@3.0.2:
+    resolution: {integrity: sha512-FUnXhX7I4/AXyRCZzwfZTDGSq8PGZ4oR0tiCBqNGOZMsDrQ+6sIWNQnBzcCGhzJKZ6uCvCezTwflUqI209RRiQ==}
+    engines: {node: '>=12'}
+    hasBin: true
+
   d3-ease@3.0.1:
     resolution: {integrity: sha512-wR/XK3D3XcLIZwpbvQwQ5fK+8Ykds1ip7A2Txe0yxncXSdq1L9skcG7blcedkOX+ZcgxGAmLX1FrRGbADwzi0w==}
     engines: {node: '>=12'}
 
-  d3-fetch@3.0.1:
-    resolution: {integrity: sha512-kpkQIM20n3oLVBKGg6oHrUchHM3xODkTzjMoj7aWQFq5QEM+R6E4WkzT5+tojDY7yjez8KgCBRoj4aEr99Fdqw==}
+  d3-ease@3.0.2:
+    resolution: {integrity: sha512-B5znKqRmKROAN4oHWQ50W/qisVjA9GXh2WMsVKdFVp4DxWmcrOsweqgUOUVsv5th96kwaZlokU6SlV4J3gak1w==}
     engines: {node: '>=12'}
 
-  d3-force@3.0.0:
-    resolution: {integrity: sha512-zxV/SsA+U4yte8051P4ECydjD/S+qeYtnaIyAs9tgHCqfguma/aAQDjo85A9Z6EKhBirHRJHXIgJUlffT4wdLg==}
+  d3-fetch@3.0.2:
+    resolution: {integrity: sha512-1wGF62bgjMRbF6mqbD+6rRWBL2hwWVYQjFO2UP3Wm1nIAvJZKaQxXM5caVY7athoCa8wIq9lCf7g44lPWFk50g==}
+    engines: {node: '>=12'}
+
+  d3-force@3.0.1:
+    resolution: {integrity: sha512-kAaaHLFebBYwgi5cYBXAI8vKrQFMCD2MEswj2QuPKKbdU1wYLc8WXtS7O8F/b6POCIe3gJjY6hkDstHi1yMETQ==}
     engines: {node: '>=12'}
 
   d3-format@3.1.2:
     resolution: {integrity: sha512-AJDdYOdnyRDV5b6ArilzCPPwc1ejkHcoyFarqlPqT7zRYjhavcT3uSrqcMvsgh2CgoPbK3RCwyHaVyxYcP2Arg==}
     engines: {node: '>=12'}
 
-  d3-geo@3.1.1:
-    resolution: {integrity: sha512-637ln3gXKXOwhalDzinUgY83KzNWZRKbYubaG+fGVuc/dxO64RRljtCTnf5ecMyE1RIdtqpkVcq0IbtU2S8j2Q==}
+  d3-format@3.1.3:
+    resolution: {integrity: sha512-+F+/49swqmGuQJmSKnVMIDH/QkEFV5li9QRj0xm/KhyAUBv099O5PrvpQFxBp24PYph17Mnvt9mjKQV0ii0nMA==}
     engines: {node: '>=12'}
 
-  d3-hierarchy@3.1.2:
-    resolution: {integrity: sha512-FX/9frcub54beBdugHjDCdikxThEqjnR93Qt7PvQTOHxyiNCAlvMrHhclk3cD5VeAaq9fxmfRp+CnWw9rEMBuA==}
+  d3-geo@3.1.2:
+    resolution: {integrity: sha512-5R8ZgDQorIxmauv7R6gpE/ndz+Z0qAZssigq0aXFdvPHdY41RqtW02jrRUQAL724NdPABYXo1+gQEGBBr7uKNg==}
+    engines: {node: '>=12'}
+
+  d3-hierarchy@3.1.3:
+    resolution: {integrity: sha512-GRajN5ZcnEwYFWqqdzhG1qJ3+fDg6WWzk47TJg7ePY7yvYAgRfD2r1mUx+wviBOWuCwamCUzjwMSdato43jbGA==}
     engines: {node: '>=12'}
 
   d3-interpolate@3.0.1:
     resolution: {integrity: sha512-3bYs1rOD33uo8aqJfKP3JWPAibgw8Zm2+L9vBKEHJ2Rg+viTR7o5Mmv5mZcieN+FRYaAOWX5SJATX6k1PWz72g==}
     engines: {node: '>=12'}
 
+  d3-interpolate@3.0.2:
+    resolution: {integrity: sha512-IRzGU62DtxhvsnSTWMQIdnoZ6gA+BCWwBon1EJI6SjoN595799b6z/QRBzXfFhE8iupUPp3042yBNo0STPqnzQ==}
+    engines: {node: '>=12'}
+
   d3-path@3.1.0:
     resolution: {integrity: sha512-p3KP5HCf/bvjBSSKuXid6Zqijx7wIfNW+J/maPs+iwR35at5JCbLUT0LzF1cnjbCHWhqzQTIN2Jpe8pRebIEFQ==}
     engines: {node: '>=12'}
 
-  d3-polygon@3.0.1:
-    resolution: {integrity: sha512-3vbA7vXYwfe1SYhED++fPUQlWSYTTGmFmQiany/gdbiWgU/iEyQzyymwL9SkJjFFuCS4902BSzewVGsHHmHtXg==}
+  d3-path@3.1.1:
+    resolution: {integrity: sha512-jsbgV8zIT38ReB9O7X7gcLndTQRONSqNNd+oGIaTBdUug4r5jFmp0N6RY9R5GWbdUDucn0qoTGyfjapT4tDhcg==}
+    engines: {node: '>=12'}
+
+  d3-polygon@3.0.2:
+    resolution: {integrity: sha512-WAUvPudGU1Dn4mDPfb6+JnnbeVEV53hG/BoT+bxts6AkZsOpTEiV1jHYX+2vtwCICNFG9Wxv8QS+eW1zE/Dwfg==}
     engines: {node: '>=12'}
 
   d3-quadtree@3.0.1:
     resolution: {integrity: sha512-04xDrxQTDTCFwP5H6hRhsRcb9xxv2RzkcsygFzmkSIOJy3PeRJP7sNk3VRIbKXcog561P9oU0/rVH6vDROAgUw==}
     engines: {node: '>=12'}
 
-  d3-random@3.0.1:
-    resolution: {integrity: sha512-FXMe9GfxTxqd5D6jFsQ+DJ8BJS4E/fT5mqqdjovykEB2oFbTMDVdg1MGFxfQW+FBOGoB++k8swBrgwSHT1cUXQ==}
+  d3-quadtree@3.0.2:
+    resolution: {integrity: sha512-9Lu9mqJKRbIk0d6mKDjpvPURaPdwHVK5CYbcdd0/4vBgz4ldz/7TIOse3kNERsByGNfld58KEco507AztJWyTQ==}
     engines: {node: '>=12'}
 
-  d3-scale-chromatic@3.1.0:
-    resolution: {integrity: sha512-A3s5PWiZ9YCXFye1o246KoscMWqf8BsD9eRiJ3He7C9OBaxKhAd5TFCdEx/7VbKtxxTsu//1mMJFrEt572cEyQ==}
+  d3-random@3.0.2:
+    resolution: {integrity: sha512-PxJi9LNV+7mulaYO77nd+oGurXGL1fhedXjHnB3pWLUcqDnQtF4VASoqnQGHgoXLByVdv5QJ/2kfwkGn5HTS8g==}
+    engines: {node: '>=12'}
+
+  d3-scale-chromatic@3.1.1:
+    resolution: {integrity: sha512-lA5gfN2yMvmChubmptnDiBfeGpHD7Yb1EbvCz0TZE0WHXhyR6W2allPuhKtzV5ILQRqeOdefF0qYtERReLUBDg==}
     engines: {node: '>=12'}
 
   d3-scale@4.0.2:
     resolution: {integrity: sha512-GZW464g1SH7ag3Y7hXjf8RoUuAFIqklOAq3MRl4OaWabTFJY9PN/E1YklhXLh+OQ3fM9yS2nOkCoS+WLZ6kvxQ==}
     engines: {node: '>=12'}
 
+  d3-scale@4.0.3:
+    resolution: {integrity: sha512-66cWobCNzcMvlfoaDHCxuIv9TBUWG1BLOWdv9kHHFuCr1JdqAWPvTmsaEYDD5NRMyWZ5+7u0GqiCDfMXMqh3hg==}
+    engines: {node: '>=12'}
+
   d3-selection@3.0.0:
     resolution: {integrity: sha512-fmTRWbNMmsmWq6xJV8D19U/gw/bwrHfNXxrIN+HfZgnzqTHp9jOmKMhsTUjXOJnZOdZY9Q28y4yebKzqDKlxlQ==}
     engines: {node: '>=12'}
 
-  d3-shape@3.2.0:
-    resolution: {integrity: sha512-SaLBuwGm3MOViRq2ABk3eLoxwZELpH6zhl3FbAoJ7Vm1gofKx6El1Ib5z23NUEhF9AsGl7y+dzLe5Cw2AArGTA==}
+  d3-selection@3.0.1:
+    resolution: {integrity: sha512-ODSf35vqCrlCfp7hrm0eZjvOosSXSYLjqvIlhMBV9q9VOx7EBJG6pc+uXBswEZNJgCGJ+qnKYcWutbZDIxe/Xg==}
+    engines: {node: '>=12'}
+
+  d3-shape@3.2.1:
+    resolution: {integrity: sha512-dm2o+lbKdzg9tY7GEag/dB9hcbodLfwkE/DkvqbELJXaMz0yKzWWhZqhbI7CKubukA7HnRyz0avdtvi7EPxPvw==}
     engines: {node: '>=12'}
 
   d3-time-format@4.1.0:
     resolution: {integrity: sha512-dJxPBlzC7NugB2PDLwo9Q8JiTR3M3e4/XANkreKSUxF8vvXKqm1Yfq4Q5dl8budlunRVlUUaDUgFt7eA8D6NLg==}
     engines: {node: '>=12'}
 
+  d3-time-format@4.1.1:
+    resolution: {integrity: sha512-22XaqjyCjpqgda20erhsOjGmC3vvYwTNYniKAd45W5UWLDF43moeOuV9qYpRqobIlsnK0UhnKZjUUJm3VgORUA==}
+    engines: {node: '>=12'}
+
   d3-time@3.1.0:
     resolution: {integrity: sha512-VqKjzBLejbSMT4IgbmVgDjpkYrNWUYJnbCGo874u7MMKIWsILRX+OpX/gTk8MqjpT1A/c6HY2dCA77ZN0lkQ2Q==}
     engines: {node: '>=12'}
 
+  d3-time@3.1.1:
+    resolution: {integrity: sha512-Ze7rjrhMzdeulh0/hjcfFj7XLAHOfowtEMfsoG6DU866HPynQNW7Wfen6hzXcqKTv8XzxvF6Hzr5XD6bMHr2ug==}
+    engines: {node: '>=12'}
+
   d3-timer@3.0.1:
     resolution: {integrity: sha512-ndfJ/JxxMd3nw31uyKoY2naivF+r29V+Lc0svZxe1JvvIRmi8hUsrMvdOwgS1o6uBHmiz91geQ0ylPP0aj1VUA==}
+    engines: {node: '>=12'}
+
+  d3-timer@3.0.2:
+    resolution: {integrity: sha512-1Il1aliroVSErrv5aulRBxAY+7+DnaoLIWGd1C6SsBTWDeobWiP/V69vwb8vT6abR1kKwaNe1196pmaQ1fK90A==}
     engines: {node: '>=12'}
 
   d3-transition@3.0.1:
@@ -1021,12 +1084,18 @@ packages:
     peerDependencies:
       d3-selection: 2 - 3
 
-  d3-zoom@3.0.0:
-    resolution: {integrity: sha512-b8AmV3kfQaqWAuacbPuNbL6vahnOJflOhexLzMMNLga62+/nh0JzvJ0aO/5a5MVgUFGS7Hu1P9P03o3fJkDCyw==}
+  d3-transition@3.0.2:
+    resolution: {integrity: sha512-RcjCsdFgyFoDB+QXLC5m60ZkTN0k9zH+ovoLlTdJnDS1AbfbcuowiM4pCKSTOclNibS4f4J4cbv2m7O7y8NTOQ==}
+    engines: {node: '>=12'}
+    peerDependencies:
+      d3-selection: 2 - 3
+
+  d3-zoom@3.0.1:
+    resolution: {integrity: sha512-kfjD3BDQu/FOatpZ6JdMSyIoDwTxIpI29ySTI2J5ZlDaH1WbuJGQJ2Q9oJkWTEZEW98j6idezoomSD3Cn2zwiw==}
     engines: {node: '>=12'}
 
-  d3@7.9.0:
-    resolution: {integrity: sha512-e1U46jVP+w7Iut8Jt8ri1YsPOvFpg46k+K8TpCb0P+zjCkjkPnV7WzfDJzMHy1LnA+wj5pLT1wjO901gLXeEhA==}
+  d3@7.9.2:
+    resolution: {integrity: sha512-ZKb/mONPVKzaO5UlcWcwN8bS4ezvQaYu+bsou+XgNABdGC800kwH651ADTbbTxMPHW13UlvbQafdmJQDk1w7Mg==}
     engines: {node: '>=12'}
 
   delaunator@5.1.0:
@@ -1240,8 +1309,8 @@ packages:
   murmurhash-js@1.0.0:
     resolution: {integrity: sha512-TvmkNhkv8yct0SVBSy+o8wYzXjE4Zz3PCesbfs8HiCXXdcTuocApFv11UWlNFWKYsP2okqrhb7JNlSm9InBhIw==}
 
-  n8ao@2.0.1:
-    resolution: {integrity: sha512-MoP1QKUdj4/3cKEnhFl917t0eQwWGER1l43ckz5mNOPyYWGRDGQbVoTOQz/VBvy01in6QVNG+AL6Xxx5AjZBYA==}
+  n8ao@2.1.1:
+    resolution: {integrity: sha512-nVcief0/xyafRn8z7ARhTIPSK3it0SGprY305yCPw22zfO+5Bk3G7jYnpnHRXlvPtIdhXDf96fWnywtO4gbpyg==}
     peerDependencies:
       postprocessing: '>=6.30.0'
       three: '>=0.137'
@@ -1257,6 +1326,10 @@ packages:
   obug@2.2.1:
     resolution: {integrity: sha512-XrsrhT5sybtKI6wakr2SPOlGZWWYbUXZ7a0jT8/QOeAPau+1X/bSegNe5YR75oJmEZQbKningirmGOEJCIk61Q==}
     engines: {node: '>=12.20.0'}
+
+  opentype.js@2.0.1:
+    resolution: {integrity: sha512-P4rQdJ4EY09DSqRk41cFK6Qo25bPVIZXOi23g4E9iJCTFXMsalX+QQfsaSepDAdGDmbO3LzYyF/ksiFDB9E+5Q==}
+    hasBin: true
 
   pako@2.2.0:
     resolution: {integrity: sha512-zJq6RP/5q+TO2OpFV3FHzlPnFjmkb7Nc99a5SNjJE+uu/PkpChs+NIZSSzbBoD+6kjiISXjfYdwj1ZRQ81dz/w==}
@@ -1299,10 +1372,10 @@ packages:
     resolution: {integrity: sha512-RRuzqDtt5Y9h3quz5hWhK+TPnsmVs6WwSU6LkJMeY4HstUEDuYTG8UJSdawMRzmzAtV+KEoG8N3Qg2qLy5vM/A==}
     engines: {node: ^10 || ^12 || >=14}
 
-  postprocessing@6.39.5:
-    resolution: {integrity: sha512-YmH+t74J2X1lwYjKzK/tgs9C9kqWWPB9JwZiDF5mEf4BdCEAmEFbO8lXBA7NM0/j4g+x6FgD/Tt5/kT7ogbEDA==}
+  postprocessing@6.39.6:
+    resolution: {integrity: sha512-HIVhnU8R9tF2YBMXOF2x+TKt3ia+caSHGsycSqrfkd426vH/jwm7w19YQCWsA8jMQJXvAsniLYMiJaNugxUFtA==}
     peerDependencies:
-      three: '>= 0.168.0 < 0.187.0'
+      three: '>= 0.168.0 < 0.188.0'
 
   potpack@1.0.2:
     resolution: {integrity: sha512-choctRBIV9EMT9WGAZHn3V7t0Z2pMQyl0EZE6pFc/6ml3ssw7Dlf/oAOvFwjm1HVsqfQN8GfeFyJ+d8tRzqueQ==}
@@ -1422,11 +1495,8 @@ packages:
     peerDependencies:
       three: '>=0.128.0'
 
-  three@0.183.2:
-    resolution: {integrity: sha512-di3BsL2FEQ1PA7Hcvn4fyJOlxRRgFYBpMTcyOgkwJIaDOdJMebEFPA+t98EvjuljDx4hNulAGwF6KIjtwI5jgQ==}
-
-  three@0.186.1:
-    resolution: {integrity: sha512-blFeqb49wRCSGUGj7gtpfnSGHy2lwDk94RhUmS1c/hTby70kvChbWpkJ4Pm1390LqzzvTmzgXKHPEafJwCb8jA==}
+  three@0.187.0:
+    resolution: {integrity: sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==}
 
   tiny-invariant@1.3.3:
     resolution: {integrity: sha512-+FbBPE1o9QAYvviau/qC5SE3caw21q3xkvWKBtja5vgqOWIHHJ3ioaq1VPfn/Szqctz2bU/oYeKd9/z5BL+PVg==}
@@ -1742,46 +1812,47 @@ snapshots:
       '@types/geojson': 7946.0.16
       pbf: 5.2.0
 
-  '@navaramap/core@0.3.1':
+  '@navaramap/core@0.4.0':
     dependencies:
-      d3: 7.9.0
+      d3: 7.9.2
 
-  '@navaramap/engine-api@0.3.1': {}
+  '@navaramap/engine-api@0.4.0': {}
 
-  '@navaramap/engine-font-worker@0.3.1': {}
+  '@navaramap/engine-font-worker@0.4.0': {}
 
-  '@navaramap/engine-worker@0.3.1': {}
+  '@navaramap/engine-worker@0.4.0': {}
 
-  '@navaramap/engine@0.3.1': {}
+  '@navaramap/engine@0.4.0': {}
 
-  '@navaramap/font@0.3.1':
+  '@navaramap/font@0.4.0(three@0.187.0)':
     dependencies:
-      '@navaramap/engine-api': 0.3.1
-      '@navaramap/engine-font-worker': 0.3.1
-      '@navaramap/worker': 0.3.1
-      three: 0.186.1
+      '@navaramap/engine-api': 0.4.0
+      '@navaramap/engine-font-worker': 0.4.0
+      '@navaramap/worker': 0.4.0
+      three: 0.187.0
 
-  '@navaramap/three-api@0.3.1(three@0.183.2)':
+  '@navaramap/three-api@0.4.0(three@0.187.0)':
     dependencies:
-      '@navaramap/core': 0.3.1
-      '@navaramap/engine-api': 0.3.1
-      three: 0.183.2
+      '@navaramap/core': 0.4.0
+      '@navaramap/engine-api': 0.4.0
+      three: 0.187.0
 
-  '@navaramap/three-csm@0.3.1(three@0.183.2)':
+  '@navaramap/three-csm@0.4.0(three@0.187.0)':
     dependencies:
-      three: 0.183.2
+      three: 0.187.0
 
-  '@navaramap/three-default-descs@0.3.1(@navaramap/three@0.3.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2))(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)':
+  '@navaramap/three-default-descs@0.4.0(@navaramap/three@0.4.0(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0))(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)':
     dependencies:
-      '@navaramap/three': 0.3.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@sparkjsdev/spark': 2.4.0(three@0.183.2)
-      '@takram/three-atmosphere': 0.19.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@takram/three-clouds': 0.7.6(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@takram/three-geospatial-effects': 0.6.4(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      n8ao: 2.0.1(postprocessing@6.39.5(three@0.183.2))(three@0.183.2)
-      postprocessing: 6.39.5(three@0.183.2)
-      three: 0.183.2
+      '@navaramap/three': 0.4.0(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@sparkjsdev/spark': 2.4.0(three@0.187.0)
+      '@takram/three-atmosphere': 0.19.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@takram/three-clouds': 0.7.6(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@takram/three-geospatial-effects': 0.6.4(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      n8ao: 2.1.1(postprocessing@6.39.6(three@0.187.0))(three@0.187.0)
+      opentype.js: 2.0.1
+      postprocessing: 6.39.6(three@0.187.0)
+      three: 0.187.0
       tiny-invariant: 1.3.3
     transitivePeerDependencies:
       - '@react-three/drei'
@@ -1789,10 +1860,10 @@ snapshots:
       - '@react-three/postprocessing'
       - react
 
-  '@navaramap/three-default-plugin@0.3.1(@navaramap/three@0.3.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2))(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)':
+  '@navaramap/three-default-plugin@0.4.0(@navaramap/three@0.4.0(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0))(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)':
     dependencies:
-      '@navaramap/three': 0.3.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@navaramap/three-default-descs': 0.3.1(@navaramap/three@0.3.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2))(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
+      '@navaramap/three': 0.4.0(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@navaramap/three-default-descs': 0.4.0(@navaramap/three@0.4.0(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0))(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
     transitivePeerDependencies:
       - '@react-three/drei'
       - '@react-three/fiber'
@@ -1801,37 +1872,37 @@ snapshots:
       - react
       - three
 
-  '@navaramap/three@0.3.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)':
+  '@navaramap/three@0.4.0(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)':
     dependencies:
-      '@navaramap/core': 0.3.1
-      '@navaramap/engine': 0.3.1
-      '@navaramap/engine-api': 0.3.1
-      '@navaramap/engine-font-worker': 0.3.1
-      '@navaramap/engine-worker': 0.3.1
-      '@navaramap/font': 0.3.1
-      '@navaramap/three-api': 0.3.1(three@0.183.2)
-      '@navaramap/three-csm': 0.3.1(three@0.183.2)
-      '@navaramap/worker': 0.3.1
-      '@takram/three-atmosphere': 0.19.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@takram/three-clouds': 0.7.6(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@takram/three-geospatial-effects': 0.6.4(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
+      '@navaramap/core': 0.4.0
+      '@navaramap/engine': 0.4.0
+      '@navaramap/engine-api': 0.4.0
+      '@navaramap/engine-font-worker': 0.4.0
+      '@navaramap/engine-worker': 0.4.0
+      '@navaramap/font': 0.4.0(three@0.187.0)
+      '@navaramap/three-api': 0.4.0(three@0.187.0)
+      '@navaramap/three-csm': 0.4.0(three@0.187.0)
+      '@navaramap/worker': 0.4.0
+      '@takram/three-atmosphere': 0.19.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@takram/three-clouds': 0.7.6(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@takram/three-geospatial-effects': 0.6.4(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
       astronomy-engine: 2.1.19
       draco3d: 1.5.9
-      postprocessing: 6.39.5(three@0.183.2)
+      postprocessing: 6.39.6(three@0.187.0)
       stats.js: 0.17.0
-      three: 0.183.2
-      three-stdlib: 2.36.1(three@0.183.2)
+      three: 0.187.0
+      three-stdlib: 2.36.1(three@0.187.0)
     transitivePeerDependencies:
       - '@react-three/drei'
       - '@react-three/fiber'
       - '@react-three/postprocessing'
       - react
 
-  '@navaramap/worker@0.3.1':
+  '@navaramap/worker@0.4.0':
     dependencies:
-      '@navaramap/core': 0.3.1
-      '@navaramap/engine-worker': 0.3.1
+      '@navaramap/core': 0.4.0
+      '@navaramap/engine-worker': 0.4.0
       workerpool: 10.0.3
 
   '@oxc-project/types@0.149.0': {}
@@ -1846,7 +1917,7 @@ snapshots:
 
   '@rapideditor/temaki@5.13.0': {}
 
-  '@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2)':
+  '@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0)':
     dependencies:
       '@babel/runtime': 7.29.7
       '@types/webxr': 0.5.24
@@ -1857,7 +1928,7 @@ snapshots:
       react-use-measure: 2.1.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       scheduler: 0.27.0
       suspend-react: 0.1.3(react@19.3.0)
-      three: 0.183.2
+      three: 0.187.0
       use-sync-external-store: 1.7.0(react@19.3.0)
       zustand: 5.1.0(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0))
     optionalDependencies:
@@ -1913,52 +1984,52 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@sparkjsdev/spark@2.4.0(three@0.183.2)':
+  '@sparkjsdev/spark@2.4.0(three@0.187.0)':
     dependencies:
-      three: 0.183.2
+      three: 0.187.0
 
   '@spz-loader/core@0.3.1': {}
 
-  '@takram/three-atmosphere@0.19.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)':
+  '@takram/three-atmosphere@0.19.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)':
     dependencies:
-      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(react@19.3.0)(three@0.183.2)
+      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(react@19.3.0)(three@0.187.0)
       astronomy-engine: 2.1.19
-      postprocessing: 6.39.5(three@0.183.2)
+      postprocessing: 6.39.6(three@0.187.0)
       react-merge-refs: 3.0.2(react@19.3.0)
-      three: 0.183.2
+      three: 0.187.0
       tiny-invariant: 1.3.3
       url-join: 5.0.0
     optionalDependencies:
-      '@react-three/fiber': 9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2)
+      '@react-three/fiber': 9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0)
       react: 19.3.0
 
-  '@takram/three-clouds@0.7.6(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)':
+  '@takram/three-clouds@0.7.6(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)':
     dependencies:
-      '@takram/three-atmosphere': 0.19.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      postprocessing: 6.39.5(three@0.183.2)
-      three: 0.183.2
+      '@takram/three-atmosphere': 0.19.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      postprocessing: 6.39.6(three@0.187.0)
+      three: 0.187.0
       tiny-invariant: 1.3.3
       type-fest: 5.9.0
     optionalDependencies:
-      '@react-three/fiber': 9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2)
+      '@react-three/fiber': 9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0)
       react: 19.3.0
 
-  '@takram/three-geospatial-effects@0.6.4(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(postprocessing@6.39.5(three@0.183.2))(react@19.3.0)(three@0.183.2)':
+  '@takram/three-geospatial-effects@0.6.4(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(postprocessing@6.39.6(three@0.187.0))(react@19.3.0)(three@0.187.0)':
     dependencies:
-      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(react@19.3.0)(three@0.183.2)
-      postprocessing: 6.39.5(three@0.183.2)
-      three: 0.183.2
+      '@takram/three-geospatial': 0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(react@19.3.0)(three@0.187.0)
+      postprocessing: 6.39.6(three@0.187.0)
+      three: 0.187.0
     optionalDependencies:
-      '@react-three/fiber': 9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2)
+      '@react-three/fiber': 9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0)
       react: 19.3.0
 
-  '@takram/three-geospatial@0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2))(react@19.3.0)(three@0.183.2)':
+  '@takram/three-geospatial@0.9.1(@react-three/fiber@9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0))(react@19.3.0)(three@0.187.0)':
     dependencies:
       '@petamoriken/float16': 3.9.3
-      '@react-three/fiber': 9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.183.2)
+      '@react-three/fiber': 9.7.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.187.0)
       react: 19.3.0
-      three: 0.183.2
+      three: 0.187.0
       tiny-invariant: 1.3.3
       type-fest: 5.9.0
 
@@ -2161,9 +2232,13 @@ snapshots:
     dependencies:
       internmap: 2.0.3
 
-  d3-axis@3.0.0: {}
+  d3-array@3.2.5:
+    dependencies:
+      internmap: 2.0.3
 
-  d3-brush@3.0.0:
+  d3-axis@3.0.1: {}
+
+  d3-brush@3.0.1:
     dependencies:
       d3-dispatch: 3.0.1
       d3-drag: 3.0.0
@@ -2171,23 +2246,32 @@ snapshots:
       d3-selection: 3.0.0
       d3-transition: 3.0.1(d3-selection@3.0.0)
 
-  d3-chord@3.0.1:
+  d3-chord@3.0.2:
     dependencies:
       d3-path: 3.1.0
 
   d3-color@3.1.0: {}
 
-  d3-contour@4.0.2:
+  d3-color@3.1.1: {}
+
+  d3-contour@4.0.3:
     dependencies:
       d3-array: 3.2.4
 
-  d3-delaunay@6.0.4:
+  d3-delaunay@6.0.6:
     dependencies:
       delaunator: 5.1.0
 
   d3-dispatch@3.0.1: {}
 
+  d3-dispatch@3.0.2: {}
+
   d3-drag@3.0.0:
+    dependencies:
+      d3-dispatch: 3.0.1
+      d3-selection: 3.0.0
+
+  d3-drag@3.0.1:
     dependencies:
       d3-dispatch: 3.0.1
       d3-selection: 3.0.0
@@ -2198,13 +2282,21 @@ snapshots:
       iconv-lite: 0.6.3
       rw: 1.3.3
 
+  d3-dsv@3.0.2:
+    dependencies:
+      commander: 7.2.0
+      iconv-lite: 0.6.3
+      rw: 1.3.3
+
   d3-ease@3.0.1: {}
 
-  d3-fetch@3.0.1:
+  d3-ease@3.0.2: {}
+
+  d3-fetch@3.0.2:
     dependencies:
       d3-dsv: 3.0.1
 
-  d3-force@3.0.0:
+  d3-force@3.0.1:
     dependencies:
       d3-dispatch: 3.0.1
       d3-quadtree: 3.0.1
@@ -2212,28 +2304,39 @@ snapshots:
 
   d3-format@3.1.2: {}
 
-  d3-geo@3.1.1:
+  d3-format@3.1.3: {}
+
+  d3-geo@3.1.2:
     dependencies:
       d3-array: 3.2.4
 
-  d3-hierarchy@3.1.2: {}
+  d3-hierarchy@3.1.3: {}
 
   d3-interpolate@3.0.1:
     dependencies:
       d3-color: 3.1.0
 
+  d3-interpolate@3.0.2:
+    dependencies:
+      d3-color: 3.1.0
+
   d3-path@3.1.0: {}
 
-  d3-polygon@3.0.1: {}
+  d3-path@3.1.1: {}
+
+  d3-polygon@3.0.2: {}
 
   d3-quadtree@3.0.1: {}
 
-  d3-random@3.0.1: {}
+  d3-quadtree@3.0.2: {}
 
-  d3-scale-chromatic@3.1.0:
+  d3-random@3.0.2: {}
+
+  d3-scale-chromatic@3.1.1:
     dependencies:
       d3-color: 3.1.0
       d3-interpolate: 3.0.1
+      d3-scale: 4.0.2
 
   d3-scale@4.0.2:
     dependencies:
@@ -2243,13 +2346,27 @@ snapshots:
       d3-time: 3.1.0
       d3-time-format: 4.1.0
 
+  d3-scale@4.0.3:
+    dependencies:
+      d3-array: 3.2.4
+      d3-format: 3.1.2
+      d3-interpolate: 3.0.1
+      d3-time: 3.1.0
+      d3-time-format: 4.1.0
+
   d3-selection@3.0.0: {}
 
-  d3-shape@3.2.0:
+  d3-selection@3.0.1: {}
+
+  d3-shape@3.2.1:
     dependencies:
-      d3-path: 3.1.0
+      d3-path: 3.1.1
 
   d3-time-format@4.1.0:
+    dependencies:
+      d3-time: 3.1.0
+
+  d3-time-format@4.1.1:
     dependencies:
       d3-time: 3.1.0
 
@@ -2257,7 +2374,13 @@ snapshots:
     dependencies:
       d3-array: 3.2.4
 
+  d3-time@3.1.1:
+    dependencies:
+      d3-array: 3.2.4
+
   d3-timer@3.0.1: {}
+
+  d3-timer@3.0.2: {}
 
   d3-transition@3.0.1(d3-selection@3.0.0):
     dependencies:
@@ -2268,7 +2391,16 @@ snapshots:
       d3-selection: 3.0.0
       d3-timer: 3.0.1
 
-  d3-zoom@3.0.0:
+  d3-transition@3.0.2(d3-selection@3.0.1):
+    dependencies:
+      d3-color: 3.1.0
+      d3-dispatch: 3.0.1
+      d3-ease: 3.0.1
+      d3-interpolate: 3.0.1
+      d3-selection: 3.0.1
+      d3-timer: 3.0.1
+
+  d3-zoom@3.0.1:
     dependencies:
       d3-dispatch: 3.0.1
       d3-drag: 3.0.0
@@ -2276,38 +2408,38 @@ snapshots:
       d3-selection: 3.0.0
       d3-transition: 3.0.1(d3-selection@3.0.0)
 
-  d3@7.9.0:
+  d3@7.9.2:
     dependencies:
-      d3-array: 3.2.4
-      d3-axis: 3.0.0
-      d3-brush: 3.0.0
-      d3-chord: 3.0.1
-      d3-color: 3.1.0
-      d3-contour: 4.0.2
-      d3-delaunay: 6.0.4
-      d3-dispatch: 3.0.1
-      d3-drag: 3.0.0
-      d3-dsv: 3.0.1
-      d3-ease: 3.0.1
-      d3-fetch: 3.0.1
-      d3-force: 3.0.0
-      d3-format: 3.1.2
-      d3-geo: 3.1.1
-      d3-hierarchy: 3.1.2
-      d3-interpolate: 3.0.1
-      d3-path: 3.1.0
-      d3-polygon: 3.0.1
-      d3-quadtree: 3.0.1
-      d3-random: 3.0.1
-      d3-scale: 4.0.2
-      d3-scale-chromatic: 3.1.0
-      d3-selection: 3.0.0
-      d3-shape: 3.2.0
-      d3-time: 3.1.0
-      d3-time-format: 4.1.0
-      d3-timer: 3.0.1
-      d3-transition: 3.0.1(d3-selection@3.0.0)
-      d3-zoom: 3.0.0
+      d3-array: 3.2.5
+      d3-axis: 3.0.1
+      d3-brush: 3.0.1
+      d3-chord: 3.0.2
+      d3-color: 3.1.1
+      d3-contour: 4.0.3
+      d3-delaunay: 6.0.6
+      d3-dispatch: 3.0.2
+      d3-drag: 3.0.1
+      d3-dsv: 3.0.2
+      d3-ease: 3.0.2
+      d3-fetch: 3.0.2
+      d3-force: 3.0.1
+      d3-format: 3.1.3
+      d3-geo: 3.1.2
+      d3-hierarchy: 3.1.3
+      d3-interpolate: 3.0.2
+      d3-path: 3.1.1
+      d3-polygon: 3.0.2
+      d3-quadtree: 3.0.2
+      d3-random: 3.0.2
+      d3-scale: 4.0.3
+      d3-scale-chromatic: 3.1.1
+      d3-selection: 3.0.1
+      d3-shape: 3.2.1
+      d3-time: 3.1.1
+      d3-time-format: 4.1.1
+      d3-timer: 3.0.2
+      d3-transition: 3.0.2(d3-selection@3.0.1)
+      d3-zoom: 3.0.1
 
   delaunator@5.1.0:
     dependencies:
@@ -2499,16 +2631,18 @@ snapshots:
 
   murmurhash-js@1.0.0: {}
 
-  n8ao@2.0.1(postprocessing@6.39.5(three@0.183.2))(three@0.183.2):
+  n8ao@2.1.1(postprocessing@6.39.6(three@0.187.0))(three@0.187.0):
     dependencies:
-      postprocessing: 6.39.5(three@0.183.2)
-      three: 0.183.2
+      postprocessing: 6.39.6(three@0.187.0)
+      three: 0.187.0
 
   nanoid@3.3.19: {}
 
   nosleep.js@0.12.0: {}
 
   obug@2.2.1: {}
+
+  opentype.js@2.0.1: {}
 
   pako@2.2.0: {}
 
@@ -2542,9 +2676,9 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.1
 
-  postprocessing@6.39.5(three@0.183.2):
+  postprocessing@6.39.6(three@0.187.0):
     dependencies:
-      three: 0.183.2
+      three: 0.187.0
 
   potpack@1.0.2: {}
 
@@ -2647,19 +2781,17 @@ snapshots:
 
   tagged-tag@1.0.0: {}
 
-  three-stdlib@2.36.1(three@0.183.2):
+  three-stdlib@2.36.1(three@0.187.0):
     dependencies:
       '@types/draco3d': 1.4.10
       '@types/offscreencanvas': 2019.7.3
       '@types/webxr': 0.5.24
-      draco3d: 1.5.7
+      draco3d: 1.5.9
       fflate: 0.6.11
       potpack: 1.0.2
-      three: 0.183.2
+      three: 0.187.0
 
-  three@0.183.2: {}
-
-  three@0.186.1: {}
+  three@0.187.0: {}
 
   tiny-invariant@1.3.3: {}
 

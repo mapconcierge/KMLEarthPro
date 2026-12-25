@@ -21,6 +21,7 @@ export function featureAtPath(doc: KmlDocument, path: FeaturePath): Feature | un
 function geometryCoords(g: Geometry, out: Coord[]): void {
   switch (g.type) {
     case 'Point':
+    case 'Model':
       out.push(g.coordinates)
       break
     case 'LineString':
@@ -129,7 +130,8 @@ export function parseFeaturePath(s: unknown): FeaturePath | undefined {
 /** Placemark の最初の座標（経度, 緯度）。ジオメトリが無ければ undefined */
 function firstLonLat(g: NonNullable<Placemark['geometry']>): [number, number] | undefined {
   switch (g.type) {
-    case 'Point': return [g.coordinates[0], g.coordinates[1]]
+    case 'Point':
+    case 'Model': return [g.coordinates[0], g.coordinates[1]]
     case 'LineString': return g.coordinates[0] && [g.coordinates[0][0], g.coordinates[0][1]]
     case 'Polygon': return g.outer[0] && [g.outer[0][0], g.outer[0][1]]
     case 'MultiGeometry': for (const x of g.geometries) { const c = firstLonLat(x); if (c) return c }

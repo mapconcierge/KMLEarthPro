@@ -116,6 +116,29 @@ function parseGeometry(el: Element, warnings: string[]): Geometry | undefined {
         tessellate: bool(el, 'tessellate', false),
       }
     }
+    case 'Model': {
+      const loc = child(el, 'Location')
+      const ori = child(el, 'Orientation')
+      const sc = child(el, 'Scale')
+      const lon = loc ? num(loc, 'longitude') : 0
+      const lat = loc ? num(loc, 'latitude') : 0
+      if (Math.abs(lon) > 180 || Math.abs(lat) > 90) {
+        warnings.push(`不正な座標の Model を無視: "${lon},${lat}"`)
+        return undefined
+      }
+      const map = child(el, 'ResourceMap')
+      return {
+        type: 'Model',
+        coordinates: [lon, lat, loc ? num(loc, 'altitude') : 0],
+        altitudeMode: altMode(el),
+        heading: ori ? num(ori, 'heading') : 0,
+        tilt: ori ? num(ori, 'tilt') : 0,
+        roll: ori ? num(ori, 'roll') : 0,
+        scale: { x: sc ? num(sc, 'x', 1) : 1, y: sc ? num(sc, 'y', 1) : 1, z: sc ? num(sc, 'z', 1) : 1 },
+        link: parseLink(child(el, 'Link')),
+        aliases: map ? children(map, 'Alias').map((a) => ({ targetHref: text(a, 'targetHref'), sourceHref: text(a, 'sourceHref') })) : [],
+      }
+    }
     case 'MultiGeometry': {
       const geometries = children(el)
         .map((c) => parseGeometry(c, warnings))
@@ -359,7 +382,7 @@ function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
 
   if (name === 'Placemark') {
     const geomEl = children(el).find((c) =>
-      ['Point', 'LineString', 'Polygon', 'MultiGeometry'].includes(c.localName),
+      ['Point', 'LineString', 'Polygon', 'Model', 'MultiGeometry'].includes(c.localName),
     )
     const pm: Placemark = {
       kind: 'Placemark',

@@ -91,6 +91,7 @@ function withAltitudePatch(g: Geometry | undefined, patch: PlacemarkPatch): Geom
   if (patch.altitudeMode === undefined && patch.altitude === undefined && patch.extrude === undefined && patch.tessellate === undefined) return g
   const altitudeMode = patch.altitudeMode ?? g.altitudeMode
   const setZ = (c: Coord): Coord => (patch.altitude === undefined ? c : [c[0], c[1], patch.altitude])
+  if (g.type === 'Model') return { ...g, altitudeMode, coordinates: setZ(g.coordinates) }
   const extrude = isClamp(altitudeMode) ? false : (patch.extrude ?? g.extrude)
   if (g.type === 'Point') return { ...g, altitudeMode, extrude, coordinates: setZ(g.coordinates) }
   const tessellate = isClamp(altitudeMode) ? (patch.tessellate ?? g.tessellate) : false
@@ -230,10 +231,19 @@ export function referencedFiles(kml: string, files: Record<string, Uint8Array>):
   const queue: { text: string; dir: string }[] = [{ text: kml, dir: '' }]
   for (const [name, data] of Object.entries(out)) if (/\.kml$/i.test(name)) queue.push({ text: new TextDecoder().decode(data), dir: name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '' })
   const seenKml = new Set(Object.keys(out).filter((n) => /\.kml$/i.test(n)))
+  // 3D モデル（.dae・.gltf）が中で参照するファイル（テクスチャ・バッファ）。基準は、そのモデルのあるディレクトリ
+  const seenModel = new Set<string>()
+  const addModel = (name: string) => {
+    if (!/\.(dae|gltf)$/i.test(name) || seenModel.has(name)) return
+    seenModel.add(name)
+    const dir = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : ''
+    queue.push({ text: modelRefs(name, new TextDecoder().decode(files[name])).map((r) => `<href>${r}</href>`).join(''), dir })
+  }
+  Object.keys(out).forEach(addModel)
   while (queue.length > 0) {
     const { text, dir } = queue.pop()!
-    for (const m of text.matchAll(/<href>\s*([^<]*?)\s*<\/href>/g)) {
-      const raw = decode(m[1]).split(/[?#]/)[0]
+    for (const m of text.matchAll(/<(href|targetHref)>\s*([^<]*?)\s*<\/\1>/g)) {
+      const raw = decode(m[2]).split(/[?#]/)[0]
       if (!raw || /^([a-z][a-z0-9+.-]*:|\/)/i.test(raw)) continue
       const path = normalizeArchivePath(dir + raw)
       if (path === undefined) continue
@@ -249,6 +259,7 @@ export function referencedFiles(kml: string, files: Record<string, Uint8Array>):
       }
       if (!name) continue
       out[name] = files[name]
+      addModel(name)
       if (/\.kml$/i.test(name) && !seenKml.has(name)) {
         seenKml.add(name)
         queue.push({ text: new TextDecoder().decode(files[name]), dir: name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '' })
@@ -256,6 +267,17 @@ export function referencedFiles(kml: string, files: Record<string, Uint8Array>):
     }
   }
   return out
+}
+
+/** .gltf の buffers・images の uri と、.dae の <init_from> の参照名（XML の実体参照のまま返す） */
+export function modelRefs(name: string, text: string): string[] {
+  if (/\.dae$/i.test(name)) return [...text.matchAll(/<init_from>\s*(?:<ref>\s*)?([^<]+?)\s*<\//g)].map((m) => m[1].replace(/^file:\/\//, ''))
+  try {
+    const json = JSON.parse(text) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] }
+    return [...(json.buffers ?? []), ...(json.images ?? [])].flatMap((x) => (x.uri && !x.uri.startsWith('data:') ? [x.uri.replace(/&/g, '&amp;').replace(/</g, '&lt;')] : []))
+  } catch {
+    return []
+  }
 }
 
 /** フォルダの中身（子孫）の件数。削除の確認に出す */

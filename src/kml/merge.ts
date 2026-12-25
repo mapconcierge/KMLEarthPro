@@ -1,5 +1,5 @@
 import { folderOf, PENDING_ID, type KmlEntry, type PanelFolder } from '../store/kmlStore'
-import type { Feature, Folder, KmlDocument, Style, StyleMap } from './types'
+import type { Feature, Folder, KmlDocument, Style, StyleMap, Geometry } from './types'
 
 // 「場所」パネルのフォルダ以下の KML レイヤーを、1 つの文書（KML / KMZ）にまとめる。
 // フォルダ → KML の Folder、レイヤー → その文書の中身を持つ Folder（名前はレイヤー名）。
@@ -62,10 +62,22 @@ export function mapRelativeHrefs(doc: KmlDocument, fix: (href: string) => string
   const root = mapFeature(doc.root, (f) => {
     const g = f.style ? { ...f, style: mapStyle(f.style, only) } : f
     if ((g.kind === 'GroundOverlay' || g.kind === 'ScreenOverlay' || g.kind === 'PhotoOverlay') && g.href) return { ...g, href: only(g.href) }
+    if (g.kind === 'Placemark' && g.geometry) return { ...g, geometry: mapModelHrefs(g.geometry, only) }
     if (g.kind === 'NetworkLink' && g.link?.href) return { ...g, link: { ...g.link, href: only(g.link.href) } }
     return g
   }) as Folder
   return { ...doc, root, styles, styleMaps }
+}
+
+/** <Model> の Link と ResourceMap の targetHref（どちらも KML 基準）を fix で書き換える */
+function mapModelHrefs(g: Geometry, fix: (href: string) => string): Geometry {
+  if (g.type === 'MultiGeometry') return { ...g, geometries: g.geometries.map((c) => mapModelHrefs(c, fix)) }
+  if (g.type !== 'Model') return g
+  return {
+    ...g,
+    link: g.link?.href ? { ...g.link, href: fix(g.link.href) } : g.link,
+    aliases: g.aliases.map((a) => (a.targetHref ? { ...a, targetHref: fix(a.targetHref) } : a)),
+  }
 }
 
 /** 文書内の相対 href に、ディレクトリの接頭辞（`l0/` など）を付ける */

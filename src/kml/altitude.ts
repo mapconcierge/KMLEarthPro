@@ -83,7 +83,8 @@ export function elevatedGeometries(doc: KmlDocument): Geometry[] {
   const out: Geometry[] = []
   const add = (g: Geometry) => {
     if (g.type === 'MultiGeometry') g.geometries.forEach(add)
-    else if (!isClamp(g.altitudeMode)) out.push(g)
+    // Model の高さは、モデルの描画側で解決する（model-pose.ts）
+    else if (g.type !== 'Model' && !isClamp(g.altitudeMode)) out.push(g)
   }
   const walk = (f: Feature) => {
     if (f.kind === 'Placemark') {

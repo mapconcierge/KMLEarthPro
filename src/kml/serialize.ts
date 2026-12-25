@@ -42,6 +42,12 @@ function geometry(g: Geometry): string {
       const ring = (c: Coord[]) => `<LinearRing>${tag('coordinates', coords(c))}</LinearRing>`
       return `<Polygon>${tag('extrude', g.extrude ? 1 : undefined)}${tag('tessellate', g.tessellate ? 1 : undefined)}${tag(altModeTagName(g.altitudeMode), g.altitudeMode)}<outerBoundaryIs>${ring(g.outer)}</outerBoundaryIs>${g.inner.map((r) => `<innerBoundaryIs>${ring(r)}</innerBoundaryIs>`).join('')}</Polygon>`
     }
+    case 'Model': {
+      const [lon, lat, alt] = g.coordinates
+      const aliases = g.aliases.map((a) => `<Alias>${tag('targetHref', a.targetHref)}${tag('sourceHref', a.sourceHref)}</Alias>`).join('')
+      // XSD の順序: altitudeMode → Location → Orientation → Scale → Link → ResourceMap
+      return `<Model>${tag(altModeTagName(g.altitudeMode), g.altitudeMode)}<Location>${tag('longitude', lon)}${tag('latitude', lat)}${tag('altitude', alt)}</Location><Orientation>${tag('heading', g.heading)}${tag('tilt', g.tilt)}${tag('roll', g.roll)}</Orientation><Scale>${tag('x', g.scale.x)}${tag('y', g.scale.y)}${tag('z', g.scale.z)}</Scale>${link(g.link)}${aliases ? `<ResourceMap>${aliases}</ResourceMap>` : ''}</Model>`
+    }
     case 'MultiGeometry':
       return `<MultiGeometry>${g.geometries.map(geometry).join('')}</MultiGeometry>`
   }

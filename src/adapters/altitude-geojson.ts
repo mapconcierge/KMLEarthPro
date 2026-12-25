@@ -67,7 +67,7 @@ export function levelRuns(coords: Coord[]): { height: number; positions: Positio
  *   （壁の近似。上端は区間の高い側で水平）にする
  * - Polygon: 平らな上面（高さは頂点の最大）の角柱にする
  */
-export function elevatedFeatures(g: Resolved & Exclude<Geometry, { type: 'MultiGeometry' }>, props: object): GjFeature[] {
+export function elevatedFeatures(g: Resolved & Exclude<Geometry, { type: 'MultiGeometry' | 'Model' }>, props: object): GjFeature[] {
   const base = { ...props, elevated: true }
   const feat = (geometry: GjFeature['geometry'], extra: object = {}): GjFeature => ({ type: 'Feature', geometry, properties: { ...base, ...extra } })
   const ground = g.ground

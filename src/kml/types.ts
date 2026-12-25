@@ -31,7 +31,27 @@ export interface MultiGeometryGeom {
   type: 'MultiGeometry'
   geometries: Geometry[]
 }
-export type Geometry = PointGeom | LineStringGeom | PolygonGeom | MultiGeometryGeom
+/** <ResourceMap> の <Alias>。モデルの中の参照名（sourceHref。モデル基準）を、KML 基準のファイル（targetHref）に対応づける */
+export interface ModelAlias {
+  targetHref?: string
+  sourceHref?: string
+}
+/**
+ * <Model>（3D モデル）。coordinates は <Location>（原点を置く位置）。角度は度、scale は軸ごとの倍率。
+ * 軸と回転の向きの扱いは docs/model-profile.md
+ */
+export interface ModelGeom {
+  type: 'Model'
+  coordinates: Coord
+  altitudeMode: AltitudeMode
+  heading: number
+  tilt: number
+  roll: number
+  scale: { x: number; y: number; z: number }
+  link?: Link
+  aliases: ModelAlias[]
+}
+export type Geometry = PointGeom | LineStringGeom | PolygonGeom | ModelGeom | MultiGeometryGeom
 
 /** 色は CSS の #rrggbb と不透明度 0..1 に分けて持つ（KML の aabbggrr から変換済み） */
 export interface KmlColor {

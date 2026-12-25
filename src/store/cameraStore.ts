@@ -36,6 +36,11 @@ export interface CameraAccess {
   ) => Promise<{ lng: number; lat: number; height: number } | null>
   /** 経緯度の地表の楕円体高（m）。既存の目印を編集するときに、ピンを地表に置く（project の高さ）ために使う。分からなければ 0 */
   groundHeight?: (lng: number, lat: number) => Promise<number>
+  /**
+   * 経緯度の地表の楕円体高（m）を、groundHeight と別の方法で返す（観光ツアーの注視点・LookAt のコピー用）。
+   * MapLibre だけが持つ（MapLibre の groundHeight は、ピンの投影に合わせて 0 を返すため）。無ければ groundHeight を使う
+   */
+  surfaceHeight?: (lng: number, lat: number) => Promise<number>
 }
 
 interface CameraState {

@@ -186,7 +186,9 @@ export default function MapView() {
       map.once('idle', () => {
         const c = map.getCenter()
         const unmoved =
-          Math.abs(c.lng - first.center[0]) < 1e-4 && Math.abs(c.lat - first.center[1]) < 1e-4 && Math.abs(map.getZoom() - first.zoom) < 0.01
+          Math.abs(c.lng - first.center[0]) < 1e-4 && Math.abs(c.lat - first.center[1]) < 1e-4 && Math.abs(map.getZoom() - first.zoom) < 0.01 &&
+          // 向きも見る（観光ツアーの回り込みは、中心とズームを変えずに向きだけを変える）
+          Math.abs(((map.getBearing() - first.bearing + 540) % 360) - 180) < 0.1 && Math.abs(map.getPitch() - first.pitch) < 0.1
         if (!unmoved) return
         const v = poseToCenterZoom(pose, h, groundAt(n), 85)
         map.jumpTo({ center: v.center, zoom: v.zoom, bearing: v.bearing, pitch: v.pitch })
@@ -229,6 +231,7 @@ export default function MapView() {
         return Number.isFinite(l.lng) && Number.isFinite(l.lat) ? { lng: l.lng, lat: l.lat, height: 0 } : null
       },
       groundHeight: async () => 0, // MapLibre の project は高さを使わない（地形があれば、標高込みで投影する）
+      surfaceHeight: async (lng, lat) => groundAt(await geoidOrZero(lng, lat))(lng, lat),
     })
     map.on('moveend', prefetchGeoid)
 

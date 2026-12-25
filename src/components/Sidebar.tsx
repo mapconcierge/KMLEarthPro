@@ -7,9 +7,11 @@ import { useLayerStore } from '../store/layerStore'
 import {
   FAVORITE_PLACES,
   TOUR_INTERVAL_MS,
+  createTourQueue,
+  groupByCountry,
   usePlaceStore,
-  type Place,
 } from '../store/placeStore'
+import { cancelVisit, visitPlace } from '../store/tourVisit'
 import { clipFromLayer } from '../kml/clipboard'
 import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc, startOverlayDraft, startPathDraft, startPhotoDraft, startPlacemarkDraft } from '../kml/entry-actions'
 import { saveKml } from '../kml/save'
@@ -19,6 +21,8 @@ import KmlTree from './KmlTree'
 import PendingTree from './PendingTree'
 import SearchBox from './SearchBox'
 import './Sidebar.css'
+
+const TOUR_GROUPS = groupByCountry(FAVORITE_PLACES)
 
 const ENGINES: { id: Engine; label: string; badge: string; version: string }[] = [
   { id: '2d-maplibre', label: 'MapLibre GL JS', badge: '2.75D', version: __ENGINE_VERSIONS__.maplibre },
@@ -48,6 +52,9 @@ export default function Sidebar() {
   const [favoritesOpen, setFavoritesOpen] = useState(true)
   // お気に入りの中の「観光ツアー」フォルダの開閉
   const [toursOpen, setToursOpen] = useState(false)
+  // 国フォルダの開閉。利用者が触っていない国は、今いる都市の国だけ開く
+  const [countryOpen, setCountryOpen] = useState<Record<string, boolean>>({})
+  const currentCountry = FAVORITE_PLACES.find((p) => p.id === currentPlaceId)?.country
   // レイヤー名の右クリックメニューと、プロパティのダイアログ
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
   const [propsId, setPropsId] = useState<string | null>(null)
@@ -74,27 +81,18 @@ export default function Sidebar() {
   // （Navara / CesiumJS は選択されるまで初期化されない）
   const canFly = fliers[engine] !== undefined
 
-  const flyToPlace = (place: Place) => {
-    usePlaceStore.getState().setCurrentId(place.id)
-    usePlaceStore.getState().fliers[engine]?.(place)
-  }
-
-  // 巡回。エンジンを切り替えても続くよう、毎回その時点のエンジンから引く
+  // 巡回（ランダムな順）。エンジンを切り替えても続くよう、訪れるたびにその時点のエンジンを使う
   useEffect(() => {
     if (!touring) return
 
-    let index = 0
-    const go = () => {
-      const place = FAVORITE_PLACES[index % FAVORITE_PLACES.length]
-      index += 1
-      const { setCurrentId, fliers: current } = usePlaceStore.getState()
-      setCurrentId(place.id)
-      current[useEngineStore.getState().engine]?.(place)
-    }
-
+    const next = createTourQueue(FAVORITE_PLACES)
+    const go = () => void visitPlace(next())
     go()
     const timer = setInterval(go, TOUR_INTERVAL_MS)
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(timer)
+      cancelVisit()
+    }
   }, [touring])
 
   const clip = useClipboard((s) => s.clip)
@@ -234,17 +232,37 @@ export default function Sidebar() {
               </div>
               {toursOpen && (
                 <ul className="place-list">
-                  {FAVORITE_PLACES.map((place) => (
-                    <li key={place.id}>
-                      <button
-                        className={`place-name ${currentPlaceId === place.id ? 'active' : ''}`}
-                        onClick={() => flyToPlace(place)}
-                        disabled={!canFly}
-                      >
-                        {place.name}
-                      </button>
-                    </li>
-                  ))}
+                  {TOUR_GROUPS.map(({ country, places }) => {
+                    const open = countryOpen[country] ?? country === currentCountry
+                    return (
+                      <li key={country}>
+                        <button
+                          className="folder-header country-header"
+                          aria-expanded={open}
+                          onClick={() => setCountryOpen((o) => ({ ...o, [country]: !open }))}
+                        >
+                          <span className="folder-caret">{open ? '▾' : '▸'}</span>
+                          {country}
+                          <span className="folder-count">{places.length}</span>
+                        </button>
+                        {open && (
+                          <ul className="place-list">
+                            {places.map((place) => (
+                              <li key={place.id}>
+                                <button
+                                  className={`place-name ${currentPlaceId === place.id ? 'active' : ''}`}
+                                  onClick={() => void visitPlace(place)}
+                                  disabled={!canFly}
+                                >
+                                  {place.name}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </div>

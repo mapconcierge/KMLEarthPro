@@ -10,6 +10,46 @@
   font-size: 0.72rem;
   color: #888;
   font-family: 'Courier New', monospace;
+  /* 折り返さない。狭い画面では、下の @container で、ヒント類から先に隠す */
+  white-space: nowrap;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+/* カメラの値は、桁が変わっても横に揺れにくくする */
+.status-item {
+  font-variant-numeric: tabular-nums;
+}
+
+.status-copy {
+  flex: none;
+  padding: 0 8px;
+  background: #1e1e2e;
+  border: 1px solid #3a3a55;
+  border-radius: 3px;
+  color: #c8c8d8;
+  font: inherit;
+  cursor: pointer;
+}
+.status-copy:hover:not(:disabled),
+.status-copy:focus-visible {
+  color: #7eb8f7;
+  border-color: #7eb8f7;
+}
+.status-copy:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@container (max-width: 1150px) {
+  .status-keys {
+    display: none;
+  }
+}
+@container (max-width: 900px) {
+  .engine-label {
+    display: none;
+  }
 }
 
 .status-sep {

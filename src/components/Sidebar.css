@@ -307,6 +307,16 @@
   gap: 1px;
 }
 
+.country-header {
+  width: 100%;
+  font-size: 0.8rem;
+}
+
+/* 国の中の都市は、詰めて字下げする */
+.place-list .place-list {
+  margin: 0 0 4px;
+}
+
 .place-name {
   width: 100%;
   padding: 3px 6px;

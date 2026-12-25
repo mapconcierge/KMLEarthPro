@@ -1,4 +1,5 @@
 import { useEngineStore } from '../store/engineStore'
+import CameraStatus from './CameraStatus'
 import './Statusbar.css'
 
 const REPO_URL = 'https://github.com/mapconcierge/KMLEarthPro'
@@ -14,9 +15,7 @@ export default function Statusbar() {
 
   return (
     <footer className="statusbar">
-      <span className="status-item">経度: —</span>
-      <span className="status-item">緯度: —</span>
-      <span className="status-item">標高: —</span>
+      <CameraStatus />
       <span className="status-sep" />
       <span className="status-item status-keys" title="ショートカットキー（3 エンジン共通）: N = 北を上に向ける、U = カメラを直下視にする、R = 北を上＆直下視">
         <kbd>N</kbd> 北 <kbd>U</kbd> 直下 <kbd>R</kbd> リセット

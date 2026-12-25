@@ -4,6 +4,8 @@ import NavaraView from './components/NavaraView'
 import CesiumView from './components/CesiumView'
 import PhotoDialog from './components/PhotoDialog'
 import PhotoDraftLayer from './components/PhotoDraftLayer'
+import ModelDialog from './components/ModelDialog'
+import ModelDraftLayer from './components/ModelDraftLayer'
 import PhotoViewer from './components/PhotoViewer'
 import Balloon from './components/Balloon'
 import ScreenOverlays from './components/ScreenOverlays'
@@ -47,6 +49,7 @@ export default function App() {
         <PathDraftLayer />
         <OverlayDraftLayer />
         <PhotoDraftLayer />
+        <ModelDraftLayer />
         <Balloon />
         <PhotoViewer />
       </main>
@@ -55,6 +58,7 @@ export default function App() {
       <PathDialog />
       <OverlayDialog />
       <PhotoDialog />
+      <ModelDialog />
     </div>
   )
 }

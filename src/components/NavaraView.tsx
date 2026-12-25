@@ -4,6 +4,8 @@ import { DefaultPlugin, type DefaultDescriptions } from '@navaramap/three-defaul
 import { addKmlToNavara, addNavaraHighlight, flyToNavaraView, removeKmlFromNavara, setNavaraVisibleKeys, type NavaraKml } from '../adapters/navara-kml'
 import { navaraRegionView } from '../adapters/navara-view'
 import { geoidHeight } from '../adapters/geoid'
+import { attachModels } from '../adapters/model-controller'
+import { createNavaraModels } from '../adapters/navara-model'
 import { elevatedGeometries, resolveAltitudes } from '../kml/altitude'
 import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
@@ -445,6 +447,7 @@ export default function NavaraView({ visible }: Props) {
           }
         }
       }
+      attachModels(createNavaraModels(view)) // <Model>（3D モデル）
       // 選択中のフィーチャの強調（別レイヤ。選択が変わるたびに作り直す）
       let highlight: NavaraKml | null = null
       const applyHighlight = () => {

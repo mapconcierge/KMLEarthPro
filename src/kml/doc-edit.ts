@@ -5,7 +5,7 @@ import type { FullVolume } from './photo-geometry'
 import { cameraView, type PhotoGeo } from './photo-overlay'
 import { closeRing } from './path'
 import { featureAtPath, type FeaturePath } from './target'
-import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type PhotoShape, type Style } from './types'
+import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type ModelGeom, type PhotoShape, type Style } from './types'
 
 // 文書モデル（KmlDocument）の編集と一部の取り出し。どれも元の文書は変えず、経路上のフィーチャだけ作り直した新しい文書を返す（純関数）。
 
@@ -180,6 +180,15 @@ export function updatePhotoAt(doc: KmlDocument, path: FeaturePath, patch: PhotoP
     ...(patch.camera ? { view: cameraView(patch.camera) } : {}),
     ...(patch.href !== undefined ? { href: patch.href, imagePyramid: undefined } : {}),
   }
+  const index = path[path.length - 1]
+  return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))
+}
+
+/** path の <Model> の Placemark を、下書きの内容に置き換える（空の名前は変えない・空の説明は取り除く）。対象でなければ null */
+export function updateModelAt(doc: KmlDocument, path: FeaturePath, patch: { name: string; description: string; geom: ModelGeom }): KmlDocument | null {
+  const f = featureAtPath(doc, path)
+  if (!f || f.kind !== 'Placemark' || f.geometry?.type !== 'Model' || path.length === 0) return null
+  const next: Feature = { ...f, name: patch.name.trim() || f.name, description: patch.description.trim() ? patch.description : undefined, geometry: patch.geom }
   const index = path[path.length - 1]
   return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))
 }

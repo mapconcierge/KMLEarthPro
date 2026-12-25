@@ -16,6 +16,8 @@ import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
+import { attachModels } from '../adapters/model-controller'
+import { createCesiumModels } from '../adapters/cesium-model'
 import { IMAGERY_ATTRIBUTION_HTML, IMAGERY_MAX_ZOOM, IMAGERY_TILE_SIZE, IMAGERY_TILES } from '../adapters/mapterhorn-imagery'
 import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILES } from '../adapters/eox-cloudless'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
@@ -745,6 +747,7 @@ export default function CesiumView({ visible }: Props) {
       }
       useKmlStore.subscribe(syncKml)
       syncKml()
+      attachModels(createCesiumModels(Cesium, viewer)) // <Model>（3D モデル）
       // 「地形」の切り替え: 高度つき（relativeToGround・absolute）の文書は、読み込み時の標高で高さを決めているので、読み込み直す。
       // 視点は動かさない（redrawn）。高度つきのジオメトリを持たない文書は、そのまま
       useLayerStore.subscribe((st, prev) => {

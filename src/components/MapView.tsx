@@ -22,6 +22,8 @@ import { INITIAL_POSE } from '../store/initialCamera'
 import { useLayerStore } from '../store/layerStore'
 import { drawStars, makeStars, projectStars } from '../adapters/starfield'
 import { IMAGERY_ATTRIBUTION_HTML, IMAGERY_MAX_ZOOM, IMAGERY_TILE_SIZE, IMAGERY_TILES } from '../adapters/mapterhorn-imagery'
+import { attachModels } from '../adapters/model-controller'
+import { createMapLibreModels } from '../adapters/maplibre-model'
 import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILE_SIZE, EOX_TILES } from '../adapters/eox-cloudless'
 import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
@@ -116,6 +118,8 @@ export default function MapView() {
       if (s.imagery !== prev.imagery) applyImagery()
       if (s.terrain !== prev.terrain) applyTerrain()
     })
+
+    const detachModels = attachModels(createMapLibreModels(map))
 
     map.on('load', () => {
       baseLayers = captureBaseLayers(map)
@@ -475,6 +479,7 @@ export default function MapView() {
       starCanvas.remove()
       resizeObserver.disconnect()
       unsubscribeKml()
+      detachModels()
       unsubscribeLayers()
       unsubscribeEngine()
       useKmlStore.getState().setView(null)

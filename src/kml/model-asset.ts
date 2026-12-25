@@ -1,6 +1,7 @@
 // <Model> の Link が指すファイルを、3 エンジンが読める 1 つの URL（GLB か、副ファイルを埋め込んだ glTF）にする。
 // .glb はそのまま、.gltf は参照を data: URI に、.dae（COLLADA）はブラウザ内で GLB に変換する（原本は変えない）
 import { modelRefs } from './doc-edit'
+import { glbJson, hasGltfLines, prepareCollada, stripGlbEdges, stripGltfEdges } from './model-lines'
 import type { ModelGeom } from './types'
 
 export interface AssetContext {
@@ -52,6 +53,9 @@ function dataUri(bytes: Uint8Array, mime: string): string {
 }
 
 const cache = new Map<string, Promise<string>>()
+const withLines = new Set<string>()
+/** loadModelAsset が返した URL のモデルに、線（面をもたない形状の線）があるか */
+export const modelHasLines = (url: string) => withLines.has(url)
 
 /** モデルの Link を読み込んで、描画に使う blob URL を返す。同じ内容は 1 回だけ作る */
 export async function loadModelAsset(g: Pick<ModelGeom, 'link' | 'aliases'>, ctx: AssetContext): Promise<string> {
@@ -108,21 +112,31 @@ export async function loadModelAsset(g: Pick<ModelGeom, 'link' | 'aliases'>, ctx
 
 async function build(format: 'glb' | 'gltf' | 'dae', main: Uint8Array, side: Map<string, Uint8Array>): Promise<string> {
   const blobUrl = (data: BlobPart, type: string) => URL.createObjectURL(new Blob([data], { type }))
-  if (format === 'glb') return blobUrl(main as BlobPart, 'model/gltf-binary')
+  const glbUrl = (bytes: Uint8Array) => {
+    const glb = stripGlbEdges(bytes)
+    const url = blobUrl(glb as BlobPart, 'model/gltf-binary')
+    const json = glbJson(glb)
+    if (json && hasGltfLines(json)) withLines.add(url)
+    return url
+  }
+  if (format === 'glb') return glbUrl(main)
   if (format === 'gltf') {
-    const json = JSON.parse(new TextDecoder().decode(main)) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] }
+    const json = JSON.parse(new TextDecoder().decode(main)) as { buffers?: { uri?: string }[]; images?: { uri?: string }[]; meshes?: { primitives: { mode?: number }[] }[] }
     for (const [list, mime] of [[json.buffers, () => 'application/octet-stream'], [json.images, mimeOf]] as const) {
       for (const item of list ?? []) {
         const bytes = item.uri === undefined ? undefined : side.get(item.uri)
         if (bytes) item.uri = dataUri(bytes, mime(item.uri!))
       }
     }
-    return blobUrl(JSON.stringify(json), 'model/gltf+json')
+    stripGltfEdges(json)
+    const url = blobUrl(JSON.stringify(json), 'model/gltf+json')
+    if (hasGltfLines(json)) withLines.add(url)
+    return url
   }
   const { colladaToGlb } = await import('./collada-to-glb')
   const textures = new Map([...side].map(([name, bytes]) => [name, blobUrl(bytes as BlobPart, mimeOf(name))]))
   try {
-    return blobUrl(await colladaToGlb(new TextDecoder().decode(main), textures), 'model/gltf-binary')
+    return glbUrl(new Uint8Array(await colladaToGlb(prepareCollada(new TextDecoder().decode(main)), textures)))
   } finally {
     textures.forEach((u) => URL.revokeObjectURL(u))
   }

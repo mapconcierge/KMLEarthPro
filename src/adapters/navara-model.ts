@@ -1,6 +1,7 @@
 // Navara の 3D モデル: GLTFModel のメッシュ。向きの座標系は「+Y が上・+Z が北」で glTF のまま（model-pose.ts の規約と一致）
 import type ThreeView from '@navaramap/three'
 import type { DefaultDescriptions } from '@navaramap/three-default-plugin'
+import { modelHasLines } from '../kml/model-asset'
 import type { ModelInstance, ModelRenderer } from './model-controller'
 
 interface Handle {
@@ -39,6 +40,8 @@ export function createNavaraModels(view: ThreeView<DefaultDescriptions>): ModelR
     dispose(raw)
   }
   return {
+    // Navara は線を描かないので、線のあるモデルは、線を細いメッシュにしたものを使う
+    prepare: async (url) => (modelHasLines(url) ? (await import('./model-line-tubes')).linesToTubes(url) : url),
     sync: (list) => {
       for (const [id, item] of [...items]) if (!list.some((w) => w.id === id && w.url === item.url)) remove(id)
       for (const w of list) {

@@ -18,6 +18,8 @@ export interface ModelInstance extends ModelHeights {
 export interface ModelRenderer {
   /** 描くモデルの一覧を、いまの状態にする（id が同じものは更新、無くなったものは削除） */
   sync: (list: ModelInstance[]) => void
+  /** エンジンに合わせて、モデルの URL を作り直す（任意） */
+  prepare?: (url: string) => Promise<string>
 }
 
 interface Spec {
@@ -64,11 +66,11 @@ function specs(): Spec[] {
   return out
 }
 
-async function build({ id, geom, ctx }: Spec): Promise<ModelInstance | null> {
+async function build({ id, geom, ctx }: Spec, prepare: ModelRenderer['prepare']): Promise<ModelInstance | null> {
   try {
     const terrainOn = useLayerStore.getState().terrain
     const [lng, lat] = geom.coordinates
-    const [url, terrain, geoid] = await Promise.all([loadModelAsset(geom, ctx), terrainOn ? terrainHeight(lng, lat) : undefined, geoidHeight(lng, lat)])
+    const [url, terrain, geoid] = await Promise.all([loadModelAsset(geom, ctx).then((u) => prepare?.(u) ?? u), terrainOn ? terrainHeight(lng, lat) : undefined, geoidHeight(lng, lat)])
     const heights = modelHeights(geom, terrainOn, terrain ?? undefined, geoid ?? 0)
     if (id === 'draft') useModelDraft.getState().setDrawn(heights)
     return { id, url, geom, ...heights }
@@ -92,7 +94,7 @@ export function attachModels(renderer: ModelRenderer): () => void {
     running = true
     while (dirty && !stopped) {
       dirty = false
-      const list = (await Promise.all(specs().map(build))).filter((x): x is ModelInstance => !!x)
+      const list = (await Promise.all(specs().map((s) => build(s, renderer.prepare)))).filter((x): x is ModelInstance => !!x)
       if (stopped) break
       try {
         renderer.sync(list)

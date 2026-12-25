@@ -21,6 +21,7 @@ import { useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useLayerStore } from '../store/layerStore'
 import { drawStars, makeStars, projectStars } from '../adapters/starfield'
+import { IMAGERY_ATTRIBUTION_HTML, IMAGERY_MAX_ZOOM, IMAGERY_TILE_SIZE, IMAGERY_TILES } from '../adapters/mapterhorn-imagery'
 import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILE_SIZE, EOX_TILES } from '../adapters/eox-cloudless'
 import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
@@ -38,6 +39,8 @@ const TERRAIN_SOURCE = 'mapterhorn'
 const HILLSHADE_LAYER = 'mapterhorn-hillshade'
 const EOX_SOURCE = 'eox-cloudless'
 const EOX_LAYER = 'eox-cloudless'
+const IMAGERY_SOURCE = 'mapterhorn-imagery'
+const IMAGERY_LAYER = 'mapterhorn-imagery'
 
 export default function MapView() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -99,6 +102,9 @@ export default function MapView() {
     const applyEox = () => {
       if (map.getLayer(EOX_LAYER)) map.setLayoutProperty(EOX_LAYER, 'visibility', useLayerStore.getState().eox ? 'visible' : 'none')
     }
+    const applyImagery = () => {
+      if (map.getLayer(IMAGERY_LAYER)) map.setLayoutProperty(IMAGERY_LAYER, 'visibility', useLayerStore.getState().imagery ? 'visible' : 'none')
+    }
     const applyTerrain = () => {
       const on = useLayerStore.getState().terrain
       if (map.getSource(TERRAIN_SOURCE)) map.setTerrain(on ? { source: TERRAIN_SOURCE, exaggeration: 1 } : null)
@@ -107,6 +113,7 @@ export default function MapView() {
     const unsubscribeLayers = useLayerStore.subscribe((s, prev) => {
       if (s.basemap !== prev.basemap || s.globalBuildings !== prev.globalBuildings) applyBasemap()
       if (s.eox !== prev.eox) applyEox()
+      if (s.imagery !== prev.imagery) applyImagery()
       if (s.terrain !== prev.terrain) applyTerrain()
     })
 
@@ -115,8 +122,13 @@ export default function MapView() {
       applyBasemap() // 読み込み前にチェックが外されていた場合
       // EOxCloudless 2025: スタイルの最下層に敷く（OpenFreeMap のレイヤーは、この上。ベースマップの切り替えの対象にはしない）
       map.addSource(EOX_SOURCE, { type: 'raster', tiles: [EOX_TILES], tileSize: EOX_TILE_SIZE, maxzoom: EOX_MAX_ZOOM, attribution: EOX_ATTRIBUTION_HTML })
-      map.addLayer({ id: EOX_LAYER, type: 'raster', source: EOX_SOURCE }, map.getStyle().layers[0]?.id)
+      const firstStyleLayer = map.getStyle().layers[0]?.id
+      map.addLayer({ id: EOX_LAYER, type: 'raster', source: EOX_SOURCE }, firstStyleLayer)
       applyEox()
+      // Mapterhorn Imagery: EOxCloudless の上、OpenFreeMap の下
+      map.addSource(IMAGERY_SOURCE, { type: 'raster', tiles: [IMAGERY_TILES], tileSize: IMAGERY_TILE_SIZE, maxzoom: IMAGERY_MAX_ZOOM, attribution: IMAGERY_ATTRIBUTION_HTML })
+      map.addLayer({ id: IMAGERY_LAYER, type: 'raster', source: IMAGERY_SOURCE }, firstStyleLayer)
+      applyImagery()
       registerDebug('maplibre', () => ({
         // ベースマップ由来のレイヤーの現在の visibility（'visible' / 'none'）の一覧と、アプリが足したレイヤーの visibility
         base: [...baseLayers!.keys()].map((id) => map.getLayoutProperty(id, 'visibility') ?? 'visible'),
@@ -124,6 +136,7 @@ export default function MapView() {
         buildings: [...baseLayers!].filter(([, l]) => l.building).map(([id]) => map.getLayoutProperty(id, 'visibility') ?? 'visible'),
         hillshade: map.getLayer(HILLSHADE_LAYER) ? (map.getLayoutProperty(HILLSHADE_LAYER, 'visibility') ?? 'visible') : null,
         eox: map.getLayer(EOX_LAYER) ? (map.getLayoutProperty(EOX_LAYER, 'visibility') ?? 'visible') : null,
+        imagery: map.getLayer(IMAGERY_LAYER) ? (map.getLayoutProperty(IMAGERY_LAYER, 'visibility') ?? 'visible') : null,
         terrain: !!map.getTerrain(),
       }))
       // E2E の計測用（開発時だけ）。MapLibre の地図そのもの

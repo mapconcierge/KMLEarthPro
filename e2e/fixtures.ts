@@ -6,7 +6,7 @@ import { test as base, expect } from '@playwright/test'
  * そこで、開発サーバーだけが受ける window.__KMLEARTHPRO_LAYER_DEFAULTS__ で、従来の既定（OpenFreeMap・建物 ON、EOx OFF）にそろえる。
  * 新しい既定そのものの確認は、e2e/layers.e2e.ts の「既定」のテスト（上書きなし）で行う
  */
-export const LEGACY_LAYERS = { eox: false, basemap: true, terrain: true, plateau: true, globalBuildings: true }
+export const LEGACY_LAYERS = { eox: false, imagery: false, basemap: true, terrain: true, plateau: true, globalBuildings: true }
 
 export const test = base.extend({
   page: async ({ page }, use) => {

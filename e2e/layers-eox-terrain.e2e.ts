@@ -44,8 +44,14 @@ plain('既定: 見出しは「レイヤ」。EOxCloudless 2025 と地形だけ�
   await expect(box(page, /PLATEAU/)).not.toBeChecked()
   await expect(box(page, /建物（全世界）/)).not.toBeChecked()
   // 並び: 上から PLATEAU・建物（全世界）・OpenFreeMap・EOxCloudless 2025・地形（下から 地形・EOx・OpenFreeMap・建物・PLATEAU の重なり）
-  await expect(page.locator('.layer-list > li label')).toHaveText([/PLATEAU 建築物/, /建物（全世界）/, /OpenFreeMap/, /EOxCloudless 2025/, /地形/])
-  await expect(page.locator('.layer-note', { hasText: 'CC BY-NC-SA 4.0' })).toHaveCount(1)
+  await expect(page.locator('.layer-list > li label')).toHaveText([/PLATEAU 建築物/, /建物（全世界）/, /OpenFreeMap/, /Mapterhorn Imagery/, /EOxCloudless 2025/, /地形/])
+  // 補足情報は、ⓘ を押すまで出ない
+  const note = page.locator('.layer-note', { hasText: 'CC BY-NC-SA 4.0' })
+  await expect(note).toBeHidden()
+  await page.getByRole('button', { name: 'EOxCloudless 2025 の情報' }).click()
+  await expect(note).toBeVisible()
+  await page.getByRole('button', { name: 'EOxCloudless 2025 の情報' }).click()
+  await expect(note).toBeHidden()
   // MapLibre の背景（地球の外側）は黒 #000000。その後ろに、星の canvas が敷かれる
   expect(await page.locator('.map-view-canvas').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)')
   await expect(page.locator('.map-starfield')).toHaveCount(1)
@@ -174,5 +180,34 @@ for (const eng of [
     const poseAfter = await page.evaluate((id) => (window as any).__kmlEarthPro.camera.getState().access[id].get(), eng.id)
     expect(Math.abs(poseAfter.lat - poseBefore.lat)).toBeLessThan(0.01)
     expect(Math.abs(poseAfter.height - poseBefore.height)).toBeLessThan(500)
+  })
+}
+
+// Mapterhorn Imagery: 既定はオフ。オンでタイルを読み、オフで隠れる
+for (const eng of [
+  { id: '2d-maplibre', label: 'MapLibre GL JS' },
+  { id: '3d-navara', label: 'Navara 3D' },
+  { id: '3d-cesium', label: 'CesiumJS' },
+]) {
+  plain(`${eng.label}: Mapterhorn Imagery は既定でオフ。オンにするとタイルを読み、オフで隠れる`, async ({ page }, info) => {
+    const loaded: string[] = []
+    const requested: string[] = []
+    page.context().on('request', (r) => { if (r.url().includes('tiles.mapterhorn.com/imagery/')) requested.push(r.url()) })
+    page.context().on('response', (r) => { if (r.url().includes('tiles.mapterhorn.com/imagery/') && r.status() === 200) loaded.push(r.url()) })
+    const shown = async () =>
+      eng.id === '2d-maplibre' ? (await debug(page, 'maplibre'))?.imagery === 'visible' : await debug(page, eng.id === '3d-navara' ? 'navara-imagery-mapterhorn' : 'cesium-imagery-mapterhorn')
+    await page.goto('')
+    await page.getByRole('button', { name: new RegExp(eng.label) }).click()
+    await expect.poll(async () => (await shown()) === false, { timeout: 90_000 }).toBe(true)
+    await page.waitForTimeout(5000)
+    // Navara は、非表示のレイヤーでも最初の低ズーム（z0・z1 の 5 枚）を読む。ほかの 2 エンジンは読まない
+    expect(requested.length, 'オフの間はタイルをほとんど取りに行かない').toBeLessThanOrEqual(eng.id === '3d-navara' ? 5 : 0)
+    await box(page, /Mapterhorn Imagery/).check()
+    await expect.poll(shown).toBe(true)
+    await expect.poll(() => loaded.length, { timeout: 60_000 }).toBeGreaterThan(0)
+    await page.waitForTimeout(8000)
+    await page.screenshot({ path: info.outputPath('imagery.png') })
+    await box(page, /Mapterhorn Imagery/).uncheck()
+    await expect.poll(shown).toBe(false)
   })
 }

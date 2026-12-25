@@ -16,6 +16,7 @@ import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
+import { IMAGERY_ATTRIBUTION_HTML, IMAGERY_MAX_ZOOM, IMAGERY_TILE_SIZE, IMAGERY_TILES } from '../adapters/mapterhorn-imagery'
 import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILES } from '../adapters/eox-cloudless'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import { sseForTilt } from './cesiumTuning'
@@ -516,8 +517,25 @@ export default function CesiumView({ visible }: Props) {
       }
       applyEox() // 読み込み中にチェックが外されていた場合
       registerDebug('cesium-eox', () => eoxLayer.show)
+      // Mapterhorn Imagery: EOxCloudless の上（下から 2 枚目）
+      const imageryLayer = viewer.imageryLayers.addImageryProvider(
+        new Cesium.UrlTemplateImageryProvider({
+          url: IMAGERY_TILES,
+          tileWidth: IMAGERY_TILE_SIZE,
+          tileHeight: IMAGERY_TILE_SIZE,
+          maximumLevel: IMAGERY_MAX_ZOOM,
+          credit: new Cesium.Credit(IMAGERY_ATTRIBUTION_HTML, true),
+        }),
+        1,
+      )
+      const applyImagery = () => {
+        imageryLayer.show = useLayerStore.getState().imagery
+      }
+      applyImagery()
+      registerDebug('cesium-imagery-mapterhorn', () => imageryLayer.show)
       useLayerStore.subscribe((s, prev) => {
         if (s.eox !== prev.eox) applyEox()
+        if (s.imagery !== prev.imagery) applyImagery()
       })
       const applyBasemap = () => {
         for (const l of basemapLayers) l.show = useLayerStore.getState().basemap

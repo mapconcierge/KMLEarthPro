@@ -225,9 +225,9 @@ export default function NavaraView({ visible }: Props) {
         }
       })
 
-      // NOTE: terrain レイヤーと hillshade レイヤーは併用できない。併用すると
-      // グローブ表面が一切描画されず画面が真っ暗になる（DEM を別ソースに分けても同じ）。
-      // 地形の陰影は terrain メッシュがシーンの太陽光から受ける陰影が担当する。
+      // NOTE: 地形に太陽の陰影は付けていない（terrain レイヤーだけでは陰影が出ない）。
+      // 同じ DEM に hillshade を指定した raster レイヤーを足すと陰影が付くが、夜の側は黒くなる。
+      // 以前は併用すると地表が描画されなかったが、Navara 0.3.1 / 0.4.0 では再現しない（Issue #2・#3）。
 
       // EOxCloudless 2025（Sentinel-2 の雲なしモザイク）。Papers（OpenFreeMap 相当）より先に足して、その下に敷く。
       // ラスターは地表に貼るレイヤー数に上限がある（navara-overlay.ts）ので、基図は 2 枚（EOx・Papers）まで

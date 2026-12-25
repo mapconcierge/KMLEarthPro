@@ -200,25 +200,28 @@ export default function MapView() {
         if (!h) return null
         const c = map.getCenter()
         const n = geoidHeightCached(c.lng, c.lat) ?? lastGeoid
+        // MapLibre のカメラは、中心の標高の面を基準に置かれる。周りの地形との交点で求めると、急な地形（富士山など）で
+        // 数百 m ずれるので、中心の高さの面で逆算する
+        const ground = groundAt(n)(c.lng, c.lat)
         return centerZoomToPose(
           { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() },
           h,
-          groundAt(n),
+          () => ground,
         )
       },
-      set: async (pose) => {
+      set: async (pose, targetHeight) => {
         const h = await waitForSize()
         if (!h) return
         const n = await geoidOrZero(pose.lng, pose.lat)
-        const first = poseToCenterZoom(pose, h, groundAt(n), 85)
+        const first = poseToCenterZoom(pose, h, targetHeight === undefined ? groundAt(n) : () => targetHeight, 85)
         map.jumpTo({ center: first.center, zoom: first.zoom, bearing: first.bearing, pitch: first.pitch })
-        refineWhenIdle(pose, h, n, first)
+        if (targetHeight === undefined) refineWhenIdle(pose, h, n, first)
       },
       // アニメーションの途中のフレーム: 取得済みのジオイド高で、すぐに置く（待ち・置き直しをしない）
-      step: (pose) => {
+      step: (pose, targetHeight) => {
         const h = map.getContainer().clientHeight
         if (!h) return
-        const v = poseToCenterZoom(pose, h, groundAt(lastGeoid), 85)
+        const v = poseToCenterZoom(pose, h, targetHeight === undefined ? groundAt(lastGeoid) : () => targetHeight, 85)
         map.jumpTo({ center: v.center, zoom: v.zoom, bearing: v.bearing, pitch: v.pitch })
       },
       project: (lng, lat) => {
@@ -263,9 +266,10 @@ export default function MapView() {
     usePlaceStore.getState().registerFlier('2d-maplibre', async (place) => {
       const pose = placeToPose(place)
       const [h, n] = await Promise.all([waitForSize(), geoidOrZero(pose.lng, pose.lat)])
-      const v = poseToCenterZoom(pose, h, groundAt(n), 85)
+      const target = place.ground
+      const v = poseToCenterZoom(pose, h, target === undefined ? groundAt(n) : () => target, 85)
       map.flyTo({ center: v.center, zoom: v.zoom, pitch: v.pitch, bearing: v.bearing, duration: FLY_DURATION_MS })
-      map.once('moveend', () => refineWhenIdle(pose, h, n, v))
+      if (target === undefined) map.once('moveend', () => refineWhenIdle(pose, h, n, v))
     })
 
     // KML: kmlStore の文書を購読して描画する。エンジン切替後も文書は store に残るので、

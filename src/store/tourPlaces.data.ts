@@ -39,4 +39,5 @@ export const TOUR_CITIES: { id: string; name: string; country: string; lng: numb
   { id: 'taipei', name: '台北', country: '台湾', lng: 121.5645, lat: 25.03384 },
   { id: 'kyoto', name: '京都', country: '日本', lng: 135.77932, lat: 34.99849 },
   { id: 'santiago', name: 'サンティアゴ', country: 'チリ', lng: -70.60679, lat: -33.41693 },
+  { id: 'mt-fuji', name: '富士山', country: '日本', lng: 138.730435, lat: 35.362806 },
 ]

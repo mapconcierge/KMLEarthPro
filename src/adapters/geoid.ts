@@ -100,6 +100,32 @@ function sample(lng: number, lat: number): number | undefined {
   return count ? sum / count : undefined
 }
 
+/** 地表の高さを読むタイルのズーム（z12: 約 30 m/px） */
+const TERRAIN_ZOOM = 12
+const terrainTiles = new Map<string, Promise<Pixels | null>>()
+
+/**
+ * その地点の地表の楕円体高（m）を、楕円体高版の DEM から直接読む。地図エンジンの地形の読み込みを待たないので、
+ * 遠くの地点へ飛ぶ前にも分かる。取れなければ undefined
+ */
+export async function terrainHeight(lng: number, lat: number): Promise<number | undefined> {
+  const { x, y } = tileXY(lng, lat, TERRAIN_ZOOM)
+  const url = ELLIPSOID_TILES.replace('{z}', String(TERRAIN_ZOOM)).replace('{x}', String(Math.floor(x))).replace('{y}', String(Math.floor(y)))
+  let p = terrainTiles.get(url)
+  if (!p) {
+    p = decode(url)
+    terrainTiles.set(url, p)
+  }
+  const tile = await p
+  if (!tile) {
+    terrainTiles.delete(url)
+    return undefined
+  }
+  const px = Math.min(Math.floor((x - Math.floor(x)) * tile.size), tile.size - 1)
+  const py = Math.min(Math.floor((y - Math.floor(y)) * tile.size), tile.size - 1)
+  return elev(tile, (py * tile.size + px) * 4)
+}
+
 /** 取得済みなら即座に N（m）を返す。未取得は undefined（geoidHeight を先に呼んでおく） */
 export function geoidHeightCached(lng: number, lat: number): number | undefined {
   return sample(lng, lat)

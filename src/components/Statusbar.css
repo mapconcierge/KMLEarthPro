@@ -21,6 +21,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.status-value {
+  color: #c8c8d8;
+  user-select: all;
+}
+
 .status-copy {
   flex: none;
   padding: 0 8px;

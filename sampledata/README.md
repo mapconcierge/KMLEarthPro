@@ -27,6 +27,7 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 | `GroundImageOverlay/OSM_GroundImageOverlay.kmz` | GroundOverlay（地図画像、日本語名の同梱画像） |
 | `ScreenOverlay/habs_cc.kml` | ScreenOverlay と階層 NetworkLink |
 | `SuperOverlay/Kazawa_SuperOverlay_GoogleEarthPro.kmz` | Google Earth Pro で生成した SuperOverlay（43 MB、4896 KML + 4896 PNG） |
+| `model-check.kmz` | 3D モデル（COLLADA）の向きの確認用（CC0）。基準・tilt 30・roll 30 の 3 つ。Google Earth Pro と見比べる（`docs/model-profile.md`） |
 | `TourList/WorldCities_list.csv` | 観光ツアーの都市の一覧（日付・都市名・国・対象エリア・Instagram URL）。アプリの「お気に入り ▸ 観光ツアー」の元データ |
 | `TourList/tour_coordinates.csv` | 観光ツアーの都市の ID・緯度経度（WGS84。名所の周辺）・出典と、南側・北側のカメラの位置。CSV に無い場所（富士山）は `country` を書いた行。CSV を編集したら `node scripts/gen-tour-places.mjs` |
 | `IconList/google_maps_icons_list.csv` | Google のサンプルアイコンの一覧（© Google。464 個・16 カテゴリ + 取得できなかった 1 個）。アプリの「追加 ▸ 目印 ▸ スタイル ▸ アイコン ▸ Google互換」の元データ（`node scripts/gen-google-icons.mjs` で `src/kml/google-icons.data.ts` を生成） |

@@ -1,8 +1,10 @@
+import { canCommitModel, DEFAULT_MODEL_NAME, modelOf, startModelDraftAt } from '../store/modelActions'
+import { useModelDraft, type ModelDraft, type ModelTarget } from '../store/modelDraftStore'
 import { folderOf, folderSubtreeIds, useKmlStore, type KmlEntry } from '../store/kmlStore'
 import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
-import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updateOverlayAt, updatePhotoAt, updatePlacemarkAt, type PlacemarkPatch } from './doc-edit'
+import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updateOverlayAt, updatePhotoAt, updatePlacemarkAt, type PlacemarkPatch, updateModelAt } from './doc-edit'
 import { DEFAULT_STYLE_SPEC, newPlacemark, specFromStyle, styleFromSpec } from './placemark-style'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
@@ -25,7 +27,7 @@ import { releaseImage, useOverlayDraft, type OverlayImage, type OverlayTarget } 
 import { usePhotoDraft, type PhotoDraft, type PhotoTarget } from '../store/photoDraftStore'
 import { aimAtPoint, changeShape, defaultFarM, defaultPhotoGeo, geoFromPhotoOverlay, newPhotoOverlay, volumeForShape } from './photo-overlay'
 import { pyramidTopHref } from './photo-geometry'
-import type { PhotoShape } from './types'
+import type { PhotoShape, Placemark } from './types'
 import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
 import type { FeaturePath } from './target'
@@ -249,6 +251,7 @@ export async function startPlacemarkDraft(target: DraftTarget): Promise<void> {
   }
   usePathDraft.getState().cancel() // パスの編集とは、同時にしない
   usePhotoDraft.getState().cancel()
+  useModelDraft.getState().cancel()
   usePlacemarkDraft.getState().start(target, at)
 }
 
@@ -313,6 +316,7 @@ export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Pr
   const height = (await access?.groundHeight?.(lng, lat)) ?? 0
   usePathDraft.getState().cancel()
   usePhotoDraft.getState().cancel()
+  useModelDraft.getState().cancel()
   usePlacemarkDraft.getState().startEdit(
     { kind: 'edit', entryId, path, origin: { lng, lat } },
     {
@@ -337,6 +341,7 @@ export async function startPlacemarkEdit(entryId: string, path: FeaturePath): Pr
 export function startPathDraft(target: PathTarget, shape: PathShape = 'line'): void {
   usePlacemarkDraft.getState().cancel()
   usePhotoDraft.getState().cancel()
+  useModelDraft.getState().cancel()
   usePathDraft.getState().start(target, { shape })
 }
 
@@ -404,6 +409,7 @@ export async function startPathEdit(entryId: string, path: FeaturePath): Promise
     tessellate: f.geometry.tessellate,
     altitude: zs.size === 1 ? [...zs][0] : null,
   }
+  useModelDraft.getState().cancel()
   usePathDraft.getState().start({ kind: 'edit', entryId, path }, { shape, name: f.name ?? '', description: f.description ?? '', points, style: pathSpecFromStyle(resolveStyle(entry!.doc!, f)) ?? undefined, geom })
   return true
 }
@@ -614,6 +620,7 @@ export async function startOverlayDraft(target: OverlayTarget): Promise<void> {
   usePlacemarkDraft.getState().cancel()
   usePathDraft.getState().cancel()
   usePhotoDraft.getState().cancel()
+  useModelDraft.getState().cancel()
   useOverlayDraft.getState().start(target, anchor)
 }
 
@@ -684,6 +691,7 @@ export async function startOverlayEdit(entryId: string, path: FeaturePath): Prom
   usePlacemarkDraft.getState().cancel()
   usePathDraft.getState().cancel()
   usePhotoDraft.getState().cancel()
+  useModelDraft.getState().cancel()
   useOverlayDraft.getState().start(
     { kind: 'edit', entryId, path },
     { lng: 0, lat: 0, widthDeg: 0.01 },
@@ -706,6 +714,7 @@ export async function startPhotoDraft(target: PhotoTarget): Promise<void> {
   usePlacemarkDraft.getState().cancel()
   usePathDraft.getState().cancel()
   useOverlayDraft.getState().cancel()
+  useModelDraft.getState().cancel()
   usePhotoDraft.getState().start(target, anchor, defaultPhotoGeo(anchor, 4 / 3))
 }
 
@@ -824,11 +833,63 @@ export async function startPhotoEdit(entryId: string, path: FeaturePath): Promis
   usePlacemarkDraft.getState().cancel()
   usePathDraft.getState().cancel()
   useOverlayDraft.getState().cancel()
+  useModelDraft.getState().cancel()
   usePhotoDraft.getState().start({ kind: 'edit', entryId, path }, { ...anchor, lng: geo.point.lng, lat: geo.point.lat }, geo, {
     name: f.name ?? '',
     description: f.description ?? '',
     origin: geo,
     image: f.href ? { kind: 'existing', href: f.href, url: url ?? f.href, width: size?.width ?? 0, height: size?.height ?? 0 } : null,
   })
+  return true
+}
+
+// ---- 3D モデル（<Model>）----
+
+/** 「追加 ▸ 3Dモデル」: 下書きを始める（ファイルはまだ無い）。位置は画面の中心。ほかの編集の下書きは破棄する */
+export async function startModelDraft(target: ModelTarget): Promise<void> {
+  const anchor = await screenAnchor()
+  cancelOtherDrafts()
+  startModelDraftAt(target, anchor)
+}
+
+/** 既存の <Model> の Placemark を編集する（同じダイアログと、地図の上のハンドル）。対象でなければ false */
+export async function startModelEdit(entryId: string, path: FeaturePath): Promise<boolean> {
+  const found = modelOf(entryId, path)
+  if (!found) return false
+  cancelOtherDrafts()
+  useModelDraft.getState().start({ kind: 'edit', entryId, path }, found.geom, { name: found.placemark.name ?? '', description: found.placemark.description ?? '' })
+  return true
+}
+
+function cancelOtherDrafts(): void {
+  usePlacemarkDraft.getState().cancel()
+  usePathDraft.getState().cancel()
+  useOverlayDraft.getState().cancel()
+  usePhotoDraft.getState().cancel()
+}
+
+/**
+ * 3D モデルの下書きを確定する（OK）。モデルのファイルは KMZ の同梱ファイルにする。
+ * 確定できない（ファイルなし・NetworkLink の先）ときは false
+ */
+export function commitModelDraft(draft: ModelDraft): boolean {
+  if (!canCommitModel(draft)) return false
+  const t = draft.target
+  const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
+  if (t.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
+  const name = draft.name.trim() || DEFAULT_MODEL_NAME
+  if (t.kind === 'edit') {
+    const next = updateModelAt(entry!.doc!, t.path, { name: draft.name, description: draft.description, geom: draft.geom })
+    if (!next || !editEntryDoc(entry!, next, { files: draft.files })) return false
+  } else {
+    const placemark: Placemark = { kind: 'Placemark', name, description: draft.description.trim() ? draft.description : undefined, visibility: true, open: false, geometry: draft.geom }
+    if (t.kind === 'doc') {
+      const next = insertFeatureAt(entry!.doc!, t.folderPath, null, placemark)
+      if (!next || !editEntryDoc(entry!, next, { files: draft.files })) return false
+    } else {
+      createLayerFromMoved({ feature: placemark, styles: {}, styleMaps: {}, files: draft.files, resources: {} }, t.folderId)
+    }
+  }
+  useModelDraft.getState().cancel()
   return true
 }

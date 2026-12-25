@@ -5,7 +5,7 @@ import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
 import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
 import { clipFromFeature } from '../kml/clipboard'
-import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startPhotoDraft, startPhotoEdit, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
+import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startModelDraft, startModelEdit, startPhotoDraft, startPhotoEdit, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -141,6 +141,7 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                       { label: 'ポリゴン', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }, 'polygon') },
                       { label: 'イメージ オーバーレイ', onSelect: () => entry && void startOverlayDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                       { label: 'フォト オーバーレイ', onSelect: () => entry && void startPhotoDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
+                      { label: '3Dモデル', onSelect: () => entry && void startModelDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                     ],
                   },
                 ]
@@ -157,7 +158,8 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                 if (!entry || readOnly) return setPropsPath(menu.path)
                 // Point は目印の編集、LineString はパスの編集（どちらも、地図の上で編集できる）。ほかは従来のダイアログ
                 // GroundOverlay は、イメージ オーバーレイの編集（位置を、地図の上で直せる）
-                void startPlacemarkEdit(entry.id, menu.path)
+                void startModelEdit(entry.id, menu.path)
+                  .then((started) => started || startPlacemarkEdit(entry.id, menu.path))
                   .then((started) => started || startPathEdit(entry.id, menu.path))
                   .then((started) => started || startOverlayEdit(entry.id, menu.path))
                   .then((started) => started || startPhotoEdit(entry.id, menu.path))
@@ -250,7 +252,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
     return (
       <li className={`kml-tree-item${dnd.cls}`} ref={ref} onContextMenu={ctx} {...dnd.props}>
         <button className={cls} aria-disabled={!canFly || !onFly} onClick={canFly && onFly ? fly : undefined} title={label}>
-          <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : feature.kind === 'ScreenOverlay' ? '▭' : feature.kind === 'PhotoOverlay' ? '▣' : '●'}</span>
+          <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : feature.kind === 'ScreenOverlay' ? '▭' : feature.kind === 'PhotoOverlay' ? '▣' : feature.kind === 'Placemark' && feature.geometry?.type === 'Model' ? '⬢' : '●'}</span>
           {label}
         </button>
       </li>

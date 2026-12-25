@@ -34,7 +34,7 @@ export function collectElevated(doc: KmlDocument): ElevatedItem[] {
       if (!f.geometry) return
       const style = resolveStyle(doc, f)
       for (const g of leaves(f.geometry)) {
-        if (g.type === 'MultiGeometry' || isClamp(g.altitudeMode)) continue
+        if (g.type === 'MultiGeometry' || g.type === 'Model' || isClamp(g.altitudeMode)) continue
         const mode = toGroundMode(g.altitudeMode) as ElevatedItem['mode']
         const base = { key: path.join('/'), mode, extrude: g.extrude, name: f.name ?? '', style }
         if (g.type === 'Point') out.push({ ...base, kind: 'point', rings: [[g.coordinates]] })

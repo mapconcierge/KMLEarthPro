@@ -54,7 +54,7 @@ const KIND_LABEL: Record<Feature['kind'], string> = {
   PhotoOverlay: '写真（PhotoOverlay）',
 }
 
-const GEOMETRY_LABEL = { Point: '点', LineString: '線', Polygon: '面', MultiGeometry: '複合' } as const
+const GEOMETRY_LABEL = { Point: '点', LineString: '線', Polygon: '面', Model: '3Dモデル', MultiGeometry: '複合' } as const
 
 /** ツリーの 1 項目（フォルダ・Placemark・NetworkLink・オーバーレイ）の、プロパティに出す読み取り専用の情報（[見出し, 値] の並び） */
 export function featureInfo(f: Feature): [string, string][] {
@@ -64,8 +64,9 @@ export function featureInfo(f: Feature): [string, string][] {
       const g = f.geometry
       if (g) {
         rows.push(['形状', GEOMETRY_LABEL[g.type]])
-        const first = g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? g.coordinates[0] : g.type === 'Polygon' ? g.outer[0] : undefined
-        if (first) rows.push(['座標', `経度 ${+first[0].toFixed(6)}・緯度 ${+first[1].toFixed(6)}${g.type === 'Point' ? '' : '（最初の点）'}`])
+        const first = g.type === 'Point' || g.type === 'Model' ? g.coordinates : g.type === 'LineString' ? g.coordinates[0] : g.type === 'Polygon' ? g.outer[0] : undefined
+        if (first) rows.push(['座標', `経度 ${+first[0].toFixed(6)}・緯度 ${+first[1].toFixed(6)}${g.type === 'Point' || g.type === 'Model' ? '' : '（最初の点）'}`])
+        if (g.type === 'Model' && g.link?.href) rows.push(['モデル', g.link.href])
       }
       break
     }

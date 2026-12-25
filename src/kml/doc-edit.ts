@@ -5,7 +5,7 @@ import type { FullVolume } from './photo-geometry'
 import { cameraView, type PhotoGeo } from './photo-overlay'
 import { closeRing } from './path'
 import { featureAtPath, type FeaturePath } from './target'
-import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type PhotoShape, type Style } from './types'
+import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type ModelGeom, type PhotoShape, type Style } from './types'
 
 // 文書モデル（KmlDocument）の編集と一部の取り出し。どれも元の文書は変えず、経路上のフィーチャだけ作り直した新しい文書を返す（純関数）。
 
@@ -91,6 +91,7 @@ function withAltitudePatch(g: Geometry | undefined, patch: PlacemarkPatch): Geom
   if (patch.altitudeMode === undefined && patch.altitude === undefined && patch.extrude === undefined && patch.tessellate === undefined) return g
   const altitudeMode = patch.altitudeMode ?? g.altitudeMode
   const setZ = (c: Coord): Coord => (patch.altitude === undefined ? c : [c[0], c[1], patch.altitude])
+  if (g.type === 'Model') return { ...g, altitudeMode, coordinates: setZ(g.coordinates) }
   const extrude = isClamp(altitudeMode) ? false : (patch.extrude ?? g.extrude)
   if (g.type === 'Point') return { ...g, altitudeMode, extrude, coordinates: setZ(g.coordinates) }
   const tessellate = isClamp(altitudeMode) ? (patch.tessellate ?? g.tessellate) : false
@@ -183,6 +184,15 @@ export function updatePhotoAt(doc: KmlDocument, path: FeaturePath, patch: PhotoP
   return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))
 }
 
+/** path の <Model> の Placemark を、下書きの内容に置き換える（空の名前は変えない・空の説明は取り除く）。対象でなければ null */
+export function updateModelAt(doc: KmlDocument, path: FeaturePath, patch: { name: string; description: string; geom: ModelGeom }): KmlDocument | null {
+  const f = featureAtPath(doc, path)
+  if (!f || f.kind !== 'Placemark' || f.geometry?.type !== 'Model' || path.length === 0) return null
+  const next: Feature = { ...f, name: patch.name.trim() || f.name, description: patch.description.trim() ? patch.description : undefined, geometry: patch.geom }
+  const index = path[path.length - 1]
+  return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))
+}
+
 /** path のフォルダ（ルートは []）の末尾に、新しい空のフォルダ（KML の Folder 要素）を加える。path がフォルダでなければ null */
 export function addFolderAt(doc: KmlDocument, path: FeaturePath, name: string): KmlDocument | null {
   const folder: Folder = { kind: 'Folder', name: name.trim() || '新しいフォルダ', visibility: true, open: true, children: [] }
@@ -230,10 +240,19 @@ export function referencedFiles(kml: string, files: Record<string, Uint8Array>):
   const queue: { text: string; dir: string }[] = [{ text: kml, dir: '' }]
   for (const [name, data] of Object.entries(out)) if (/\.kml$/i.test(name)) queue.push({ text: new TextDecoder().decode(data), dir: name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '' })
   const seenKml = new Set(Object.keys(out).filter((n) => /\.kml$/i.test(n)))
+  // 3D モデル（.dae・.gltf）が中で参照するファイル（テクスチャ・バッファ）。基準は、そのモデルのあるディレクトリ
+  const seenModel = new Set<string>()
+  const addModel = (name: string) => {
+    if (!/\.(dae|gltf)$/i.test(name) || seenModel.has(name)) return
+    seenModel.add(name)
+    const dir = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : ''
+    queue.push({ text: modelRefs(name, new TextDecoder().decode(files[name])).map((r) => `<href>${r}</href>`).join(''), dir })
+  }
+  Object.keys(out).forEach(addModel)
   while (queue.length > 0) {
     const { text, dir } = queue.pop()!
-    for (const m of text.matchAll(/<href>\s*([^<]*?)\s*<\/href>/g)) {
-      const raw = decode(m[1]).split(/[?#]/)[0]
+    for (const m of text.matchAll(/<(href|targetHref)>\s*([^<]*?)\s*<\/\1>/g)) {
+      const raw = decode(m[2]).split(/[?#]/)[0]
       if (!raw || /^([a-z][a-z0-9+.-]*:|\/)/i.test(raw)) continue
       const path = normalizeArchivePath(dir + raw)
       if (path === undefined) continue
@@ -249,6 +268,7 @@ export function referencedFiles(kml: string, files: Record<string, Uint8Array>):
       }
       if (!name) continue
       out[name] = files[name]
+      addModel(name)
       if (/\.kml$/i.test(name) && !seenKml.has(name)) {
         seenKml.add(name)
         queue.push({ text: new TextDecoder().decode(files[name]), dir: name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '' })
@@ -256,6 +276,17 @@ export function referencedFiles(kml: string, files: Record<string, Uint8Array>):
     }
   }
   return out
+}
+
+/** .gltf の buffers・images の uri と、.dae の <init_from> の参照名（XML の実体参照のまま返す） */
+export function modelRefs(name: string, text: string): string[] {
+  if (/\.dae$/i.test(name)) return [...text.matchAll(/<init_from>\s*(?:<ref>\s*)?([^<]+?)\s*<\//g)].map((m) => m[1].replace(/^file:\/\//, ''))
+  try {
+    const json = JSON.parse(text) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] }
+    return [...(json.buffers ?? []), ...(json.images ?? [])].flatMap((x) => (x.uri && !x.uri.startsWith('data:') ? [x.uri.replace(/&/g, '&amp;').replace(/</g, '&lt;')] : []))
+  } catch {
+    return []
+  }
 }
 
 /** フォルダの中身（子孫）の件数。削除の確認に出す */

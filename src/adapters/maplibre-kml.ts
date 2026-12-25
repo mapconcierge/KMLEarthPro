@@ -15,6 +15,7 @@ const DEFAULT_FILL = '#ffffff'
 function toGeoJsonGeometry(g: Geometry): GjGeometry {
   switch (g.type) {
     case 'Point':
+    case 'Model':
       return { type: 'Point', coordinates: [g.coordinates[0], g.coordinates[1]] }
     case 'LineString':
       return { type: 'LineString', coordinates: g.coordinates.map((c) => [c[0], c[1]]) }
@@ -73,15 +74,28 @@ export function featureProps(name: string | undefined, s: Style | undefined, res
 export function kmlToGeoJson(doc: KmlDocument, resources?: Record<string, string>, opts: { altitude?: boolean; baseUrl?: string; drop3d?: boolean } = {}): FeatureCollection {
   const features: GjFeature[] = []
   const hasResolved = (g: Geometry): boolean => (g.type === 'MultiGeometry' ? g.geometries.some(hasResolved) : isResolved(g))
-  const leaves = (g: Geometry): Geometry[] => (g.type === 'MultiGeometry' ? g.geometries.flatMap(leaves) : [g])
+  // Model は、点のアイコンではなく 3D モデルとして別に描くので、ここには含めない
+  type Leaf = Exclude<Geometry, { type: 'MultiGeometry' | 'Model' }>
+  const leaves = (g: Geometry): Leaf[] => (g.type === 'MultiGeometry' ? g.geometries.flatMap(leaves) : g.type === 'Model' ? [] : [g])
+  const hasModel = (g: Geometry): boolean => (g.type === 'MultiGeometry' ? g.geometries.some(hasModel) : g.type === 'Model')
   const walk = (f: Feature, path: number[]) => {
     if (!f.visibility) return
     if (f.kind === 'Placemark') {
       if (!f.geometry) return
       const p = featureProps(f.name, resolveStyle(doc, f), resources, path.join('/'), opts.baseUrl)
+      if (hasModel(f.geometry)) {
+        const rest = leaves(f.geometry)
+        if (rest.length === 0) return
+        for (const g of rest) {
+          if ((opts.drop3d && !isClamp(g.altitudeMode))) continue
+          if (opts.altitude && isResolved(g)) features.push(...elevatedFeatures(g, p))
+          else features.push({ type: 'Feature', geometry: toGeoJsonGeometry(g), properties: p })
+        }
+        return
+      }
       // MapLibre 用: 高度つきの部品（clamp 系以外）は、地表のレイヤーから外す（重ねる層・fill-extrusion が描く。maplibre-elevated.ts）
-      if (opts.drop3d && leaves(f.geometry).some((g) => g.type !== 'MultiGeometry' && !isClamp(g.altitudeMode))) {
-        for (const g of leaves(f.geometry)) if (g.type !== 'MultiGeometry' && isClamp(g.altitudeMode)) features.push({ type: 'Feature', geometry: toGeoJsonGeometry(g), properties: p })
+      if (opts.drop3d && leaves(f.geometry).some((g) => !isClamp(g.altitudeMode))) {
+        for (const g of leaves(f.geometry)) if (isClamp(g.altitudeMode)) features.push({ type: 'Feature', geometry: toGeoJsonGeometry(g), properties: p })
         return
       }
       if (opts.altitude && hasResolved(f.geometry)) {

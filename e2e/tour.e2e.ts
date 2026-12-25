@@ -103,6 +103,8 @@ test('巡回はランダムな順で、停止すると回り込みも止まる',
   await expect(page.locator('.place-name.active')).toBeVisible()
   await page.waitForTimeout(8000)
   await page.getByRole('button', { name: '■ 停止' }).click()
+  // 停止の直前に置いた視点が、描画に反映されるのを待つ
+  await page.waitForTimeout(500)
   const stopped = (await poseOf(page, '3d-navara'))!
   await page.waitForTimeout(3000)
   const later = (await poseOf(page, '3d-navara'))!

@@ -67,21 +67,25 @@ export async function visitPlace(place: Place): Promise<boolean> {
   unwatch = watchInterruptions()
   const alive = () => id === visit && useEngineStore.getState().engine === engine
   const access = () => useCameraStore.getState().access[engine]
-  // 注視点の地表の高さ。地形を表示していれば DEM から直接読み、取れなければ地図エンジンに聞く
-  const surfaceHeight = async () => {
+  // 注視点の地表の高さ。地形を表示していれば DEM から直接読む。取れなければ地図エンジンに聞くが、
+  // 読み込み前は 0 が返るので、代用の値（fromDem が false）は、到着後に引き直す
+  const surfaceHeight = async (): Promise<{ height: number; fromDem: boolean }> => {
     const dem = useLayerStore.getState().terrain ? await withTimeout(terrainHeight(place.lng, place.lat), GROUND_TIMEOUT_MS) : null
-    if (dem !== null && dem !== undefined) return dem
+    if (dem !== null && dem !== undefined) return { height: dem, fromDem: true }
     const a = access()
-    const height = a?.surfaceHeight ?? a?.groundHeight
-    return height ? ((await withTimeout(height(place.lng, place.lat), GROUND_TIMEOUT_MS)) ?? 0) : 0
+    const query = a?.surfaceHeight ?? a?.groundHeight
+    return { height: query ? ((await withTimeout(query(place.lng, place.lat), GROUND_TIMEOUT_MS)) ?? 0) : 0, fromDem: false }
   }
 
-  const target = { ...place, ground: await surfaceHeight() }
+  const first = await surfaceHeight()
   if (!alive()) return false
+  let target = { ...place, ground: first.height }
   fly(target)
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const poseFor = (t: number) => tourPose(target, t)
   await wait(FLY_DURATION_MS + SETTLE_MS)
+  if (!alive()) return false
+  if (!first.fromDem) target = { ...target, ground: (await surfaceHeight()).height }
   const a = access()
   if (!alive() || !a) return false
   // 飛行の途中で地形が読み込まれると、着地点がずれることがある（MapLibre）。南側の視点に置き直す

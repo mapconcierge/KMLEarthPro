@@ -18,6 +18,11 @@ export interface CameraAccess {
   /** alive は、非同期の準備の後、置く直前に確かめる（false なら置かない）。MapLibre だけが見る */
   set: (pose: CameraPose, targetHeight?: number, alive?: () => boolean) => void | Promise<void>
   /**
+   * エンジン切替の引き継ぎ用。get がまだ正確でない（ジオイド高・地形の読み込み前）ときだけ、呼んだ時点の表示を控えて、
+   * 読み込みを待った正確なカメラを返す Promise を返す。get がそのまま使えるときは null。MapLibre だけが持つ
+   */
+  handover?: () => Promise<CameraPose> | null
+  /**
    * アニメーションの途中のフレーム用の、軽い同期の set（省略時は set を使う）。
    * 標高の取得や、地形が読み込まれたあとの置き直しなど、重い・非同期の処理をしない。最後のフレームは、通常の set で置く
    */
@@ -72,17 +77,62 @@ export const useCameraStore = create<CameraState>((set, get) => ({
 /** 方位を 0〜360 に正規化（Navara は 360 を返すことがある） */
 export const normalizeHeading = (h: number) => ((h % 360) + 360) % 360
 
+/**
+ * 置いたカメラから、動かされていないか。高さは、置いた値から upTo（正確な高さ）までを許す
+ * （地表の下に置くと、CesiumJS が地表の上へ持ち上げる）
+ */
+function unmoved(now: CameraPose, placed: CameraPose, upTo = placed.height) {
+  const turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180)
+  const slack = Math.max(1, Math.abs(placed.height) * 1e-3)
+  return (
+    Math.abs(now.lng - placed.lng) < 1e-5 && Math.abs(now.lat - placed.lat) < 1e-5 &&
+    turn(now.heading, placed.heading) < 0.1 && Math.abs(now.pitch - placed.pitch) < 0.1 &&
+    now.height > placed.height - slack && now.height < Math.max(placed.height, upTo) + slack
+  )
+}
+
 /** エンジンの切り替えを監視して、カメラ位置を引き継ぐ。アプリ起動時に 1 度だけ呼ぶ */
 export function startCameraSync(): () => void {
+  let latest = 0
+  // 読み込みを待っている引き継ぎ。from は表示の元のエンジン、placed はそれまで仮に置いた位置、settled は正確な位置
+  let waiting: { from: Engine; placed: CameraPose; settled: Promise<CameraPose> } | null = null
+  const apply = (engine: Engine, pose: CameraPose) => {
+    const next = useCameraStore.getState().access[engine]
+    if (next) void next.set(pose)
+    else useCameraStore.setState((s) => ({ pending: { ...s.pending, [engine]: pose } }))
+  }
   return useEngineStore.subscribe((state, prev) => {
     if (state.engine === prev.engine) return
-    const { access } = useCameraStore.getState()
+    const seq = ++latest
     // 切替前のエンジンはまだ画面に出ている（描画の更新前）ので、寸法が取れる
-    const pose = access[prev.engine]?.get()
-    if (!pose) return
-    const next = access[state.engine]
-    if (next) void next.set(pose)
-    else useCameraStore.setState((s) => ({ pending: { ...s.pending, [state.engine]: pose } }))
+    const source = useCameraStore.getState().access[prev.engine]
+    const now = source?.get()
+    let carried = waiting
+    waiting = null
+    // 待つ間に切替前のエンジンで動かされていたら、待っている位置は捨てて、今の位置を引き継ぐ
+    if (carried && now && !unmoved(now, carried.placed)) carried = null
+    // 元のエンジンへ戻るだけなら、そのエンジンは元の表示のまま
+    if (carried && state.engine === carried.from) return
+    const settled = carried?.settled ?? source?.handover?.() ?? null
+    const placed = carried?.placed ?? now
+    // まず、いま分かる位置にすぐ置く（待ってから置くと、その間の操作を上書きする）
+    if (placed) apply(state.engine, placed)
+    if (!settled || !placed) return
+    waiting = { from: carried?.from ?? prev.engine, placed, settled }
+    void settled.then((pose) => {
+      if (seq !== latest) return // 待つ間に、さらに切り替えられた（そちらが置き直す）
+      const { access, pending } = useCameraStore.getState()
+      const target = access[state.engine]
+      if (!target) {
+        waiting = null
+        if (pending[state.engine] === placed) apply(state.engine, pose)
+        return
+      }
+      const current = target.get()
+      waiting = null
+      if (current && !unmoved(current, placed, pose.height)) return // 利用者や KML の視点で動いた
+      void target.set(pose)
+    })
   })
 }
 

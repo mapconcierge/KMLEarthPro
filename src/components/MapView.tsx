@@ -11,7 +11,7 @@ import { registerDebug } from '../debug'
 import { captureBaseLayers, setBasemapVisible, type BaseLayers } from '../adapters/maplibre-basemap'
 import { createElevatedLayer } from '../adapters/maplibre-elevated'
 import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisibleKeys } from '../adapters/maplibre-kml'
-import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
+import { geoidHeight, geoidHeightCached, terrainHeight } from '../adapters/geoid'
 import { centerZoomToPose, poseToCenterZoom, resolveAbsoluteView, VERTICAL_FOV_DEG, viewToCenterZoom } from '../kml/camera'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
 import { ingestDrop } from '../kml/ingest'
@@ -215,6 +215,26 @@ export default function MapView() {
       })
     }
     useCameraStore.getState().register('2d-maplibre', {
+      handover: () => {
+        const h = map.getContainer().clientHeight
+        if (!h) return null
+        const c = map.getCenter()
+        const terrainOn = useLayerStore.getState().terrain
+        const cached = geoidHeightCached(c.lng, c.lat)
+        // 地形が読み込まれる前の queryTerrainElevation は 0 を返し、ジオイド高も未取得だと 0 扱いになる（東京で約 40 m 低く引き継がれる）
+        if (cached !== undefined && (!terrainOn || (map.getTerrain() && map.areTilesLoaded()))) return null
+        // 切替後は MapLibre が隠れるので、表示の状態は今控える
+        const view = { center: [c.lng, c.lat] as [number, number], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }
+        return (async () => {
+          const [n, surface] = await Promise.all([
+            geoidOrZero(c.lng, c.lat),
+            // MapLibre の地形の読み込みを待たず、同じ地形の DEM を直接読む（楕円体高）
+            terrainOn ? Promise.race([terrainHeight(c.lng, c.lat), new Promise<undefined>((r) => setTimeout(r, 2500))]) : undefined,
+          ])
+          const ground = surface ?? groundAt(n)(c.lng, c.lat)
+          return centerZoomToPose(view, h, () => ground)
+        })()
+      },
       get: () => {
         const h = map.getContainer().clientHeight
         if (!h) return null

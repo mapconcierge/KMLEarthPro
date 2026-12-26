@@ -231,5 +231,11 @@ export const useKmlStore = create<KmlState>((set) => ({
     set((s) => ({ flyers: { ...s.flyers, [engine]: fn ?? undefined } })),
 }))
 
+/**
+ * 読み込み済みの文書の id。3D のエンジンを初めて開くときに控える。これらは、ほかのエンジンで表示済みなので、
+ * 描くときに視点へ飛ばない（引き継いだカメラを保つ）
+ */
+export const loadedEntryIds = () => new Set(useKmlStore.getState().entries.filter((e) => e.status === 'loaded').map((e) => e.id))
+
 // 開発時（DEV）だけ、E2E が読み込んだ文書の数などを確かめる窓口
 registerDebug('kml-store', () => useKmlStore.getState())

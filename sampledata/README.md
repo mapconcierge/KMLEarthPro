@@ -19,6 +19,9 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 - `IconList/google_maps_icons_list.csv` は、**© Google** のサンプルアイコン画像（`maps.google.com/mapfiles/`）の一覧（カテゴリ・名称・ファイル名・URL・HTTP ステータス）です。**画像そのものは Google の著作物で、このライセンス（CC BY-SA 4.0）の対象外**です（この一覧は画像を含まず、URL を並べたものです。画像の利用は、Google の条件に従ってください）。
   `IconList/google_maps_icons_list.csv` is a list of **© Google** sample icon images (`maps.google.com/mapfiles/`) with category, name, file name, URL and HTTP status. **The images themselves are Google's and are not covered by this license (CC BY-SA 4.0)**; the list contains URLs only, not the images.
 
+- `TimeSpan/923465-TokyoPopulation1955_2025.kmz` は第三者の作品で、**このライセンス（CC BY-SA 4.0）の対象外**です。ファイル内の表示: 作成 TSUCHIYA Kazuaki（2007 年 6 月 16 日付）、人口データ 東京都、行政界 ESRI ジャパン。利用条件はファイルに書かれていないため、再利用する場合は各権利者に確認してください。
+  `TimeSpan/923465-TokyoPopulation1955_2025.kmz` is a third-party work and **is not covered by this license**. Credits in the file: author TSUCHIYA Kazuaki (dated 2007-06-16), population data from the Tokyo Metropolitan Government, municipal boundaries from ESRI Japan. The file states no terms of use; check with the rights holders before reusing it.
+
 ## 内容 / Contents
 
 | パス / Path | 内容 / Description |
@@ -27,6 +30,7 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 | `GroundImageOverlay/OSM_GroundImageOverlay.kmz` | GroundOverlay（地図画像、日本語名の同梱画像） |
 | `ScreenOverlay/habs_cc.kml` | ScreenOverlay と階層 NetworkLink |
 | `SuperOverlay/Kazawa_SuperOverlay_GoogleEarthPro.kmz` | Google Earth Pro で生成した SuperOverlay（43 MB、4896 KML + 4896 PNG） |
+| `TimeSpan/923465-TokyoPopulation1955_2025.kmz` | 時間スライダーの確認用。東京の市区町村の人口（1955〜2029 年の 5 年ごと、TimeSpan）を高さで表した面と凡例。第三者の作品（上記） |
 | `model-check.kmz` | 3D モデル（COLLADA）の向きの確認用（CC0）。基準・tilt 30・roll 30 の 3 つ。Google Earth Pro と見比べる（`docs/model-profile.md`） |
 | `TourList/WorldCities_list.csv` | 観光ツアーの都市の一覧（日付・都市名・国・対象エリア・Instagram URL）。アプリの「お気に入り ▸ 観光ツアー」の元データ |
 | `TourList/tour_coordinates.csv` | 観光ツアーの都市の ID・緯度経度（WGS84。名所の周辺）・出典と、南側・北側のカメラの位置。CSV に無い場所（富士山）は `country` を書いた行。CSV を編集したら `node scripts/gen-tour-places.mjs` |

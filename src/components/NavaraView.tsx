@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ThreeView, { geodeticToVector3, TERRARIUM_ELEVATION_DECODER, type Source } from '@navaramap/three'
 import { DefaultPlugin, type DefaultDescriptions } from '@navaramap/three-default-plugin'
+import { daylightDate } from '../adapters/daylight'
 import { addKmlToNavara, addNavaraHighlight, flyToNavaraView, removeKmlFromNavara, setNavaraVisibleKeys, type NavaraKml } from '../adapters/navara-kml'
 import { navaraRegionView } from '../adapters/navara-view'
 import { geoidHeight } from '../adapters/geoid'
@@ -104,11 +105,19 @@ export default function NavaraView({ visible }: Props) {
 
       defaultPlugin.addDefaultPhotorealScene()
 
-      // 建物 3D Tiles はシーンの光で陰影がつくが、太陽は実時刻に追従するため
-      // 日没後は光が当たらず真っ黒なシルエットになる（ラスターの基図は光を
-      // 受けないので明るいまま残り、建物だけが黒く沈む）。
-      // 一定の環境光を足して、時刻に依らず建物がグレーで読めるようにする。
-      // 昼は太陽光が主になるので陰影はそのまま残る
+      // 太陽は、見ている場所がいつも日中になる時刻にする（経度が 1 度以上変わったら合わせ直す）。
+      // 正午ではなく午前 9 時（東京で高度 約 35°）。高い太陽だと、浮かせた面（発光あり）の色が白く飛ぶ
+      let sunLng: number | undefined
+      const daylight = () => {
+        const { lng } = view.camera.positionGeographic
+        if (sunLng !== undefined && Math.abs(lng - sunLng) < 1) return
+        sunLng = lng
+        view.atmosphere.date = daylightDate(lng, 9)
+      }
+      view.on('postUpdate', daylight)
+
+      // 建物 3D Tiles はシーンの光で陰影がつく。陰になる面が黒く沈まないように、
+      // 一定の環境光を足す（昼は太陽光が主になるので陰影はそのまま残る）
       view.addLight({ ambient: { intensity: BUILDING_AMBIENT_INTENSITY } })
 
       // pitch は nose up positive → -90 で真下（地球俯瞰）、heading 0 で北が上

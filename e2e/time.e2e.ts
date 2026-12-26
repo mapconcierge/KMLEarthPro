@@ -19,6 +19,11 @@ ${polygon('ff0000ff', 138.99, when('1990'), extrude)}${polygon('ff00ffff', 138.9
 
 test.use({ screenshot: 'only-on-failure' })
 
+async function expectRange(page: Page, start: string, end: string) {
+  await expect(page.getByLabel('開始の日時')).toHaveValue(start)
+  await expect(page.getByLabel('終了の日時')).toHaveValue(end)
+}
+
 /** 地図の中ほどの、赤・黄・緑・紫の画素数 */
 async function colors(page: Page) {
   const box = (await page.locator('.map-area').boundingBox())!
@@ -61,18 +66,18 @@ for (const [engine, extrude] of ['MapLibre GL JS', 'Navara 3D', 'CesiumJS'].flat
     await dropText(page, 't.kml', kml(extrude))
 
     const slider = page.getByRole('group', { name: '時間' })
-    await expect(slider).toContainText('1990-01-01 〜 2010-12-31')
+    await expectRange(page, '1990-01-01 00:00:00', '2010-12-31 23:59:59')
     const poll = () => expect.poll(() => seen(page), { timeout: 90_000, intervals: [2000] })
     // 全期間では何も隠さない（赤は黄に隠れることがある）
     await poll().toEqual(expect.arrayContaining(['green', 'magenta']))
     await expect(page.locator('.screen-overlays img')).toHaveCount(1)
 
-    await slider.getByLabel('開始').fill('600')
+    await slider.getByRole('slider', { name: '開始' }).fill('600')
     await poll().toEqual(['green', 'yellow'])
     await expect(page.locator('.screen-overlays img')).toHaveCount(0)
 
-    await slider.getByLabel('開始').fill('0')
-    await slider.getByLabel('終了').fill('20')
+    await slider.getByRole('slider', { name: '開始' }).fill('0')
+    await slider.getByRole('slider', { name: '終了' }).fill('20')
     await poll().toEqual(['green', 'magenta', 'red'])
     await expect(page.locator('.screen-overlays img')).toHaveCount(1)
     await page.screenshot({ path: test.info().outputPath('early.png') })
@@ -95,7 +100,7 @@ test('MapLibre: 高度つきの地物が上限を超えても、時間を絞っ�
   await dropText(page, 'many.kml', `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${body}</Document></kml>`)
   const count = () => page.evaluate(() => (window as any).__kmlEarthPro.debug['maplibre-elevated']().count as number)
   await expect.poll(count).toBe(500)
-  await page.getByRole('group', { name: '時間' }).getByLabel('開始').fill('600')
+  await page.getByRole('group', { name: '時間' }).getByRole('slider', { name: '開始' }).fill('600')
   await expect.poll(count).toBe(2)
   await page.getByRole('button', { name: '全期間' }).click()
   await expect.poll(count).toBe(500)
@@ -108,9 +113,55 @@ test('期間を選んだまま文書を隠しても、表示と絞り込みが�
   await dropText(page, 'y1990.kml', one(1990))
   await dropText(page, 'y2010.kml', one(2010))
   const slider = page.getByRole('group', { name: '時間' })
-  await expect(slider).toContainText('1990-01-01 〜 2011-12-31')
-  await slider.getByLabel('終了').fill('30')
+  await expectRange(page, '1990-01-01 00:00:00', '2011-12-31 23:59:59')
+  await slider.getByRole('slider', { name: '終了' }).fill('30')
   await page.getByRole('checkbox', { name: /y1990.*を表示/ }).uncheck()
-  await expect(slider).toContainText('2010-01-01 〜 2011-12-31')
+  await expectRange(page, '2010-01-01 00:00:00', '2011-12-31 23:59:59')
   await expect(slider.getByRole('button', { name: '全期間' })).toBeDisabled()
+})
+
+test('期間を、日時まで手入力できる', async ({ page }) => {
+  const stamp = (w: string, lat: number) => `<Placemark>${when(w)}<Point><coordinates>139,${lat}</coordinates></Point></Placemark>`
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro)
+  await dropText(page, 'h.kml', `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${stamp('2020-05-01T09:00:00Z', 35)}${stamp('2020-05-01T18:30:00Z', 35.1)}</Document></kml>`)
+  await expectRange(page, '2020-05-01 09:00:00', '2020-05-01 18:30:00')
+  const start = page.getByLabel('開始の日時')
+  const end = page.getByLabel('終了の日時')
+  const all = page.getByRole('button', { name: '全期間' })
+
+  // 1 文字ずつ打っても、途中では反映せず、Enter で反映する（地図のショートカットにも取られない）
+  await start.fill('')
+  await start.pressSequentially('2020-05-01 12:15:30')
+  await expect(all).toBeDisabled()
+  await start.press('Enter')
+  await expect(start).toHaveValue('2020-05-01 12:15:30')
+  await expect(all).toBeEnabled()
+
+  await end.fill('2020-05-01 15:00')
+  await end.blur()
+  await expect(end).toHaveValue('2020-05-01 15:00:59')
+
+  // 読めない値は赤くして、離れると元に戻る
+  await end.fill('2020-02-30')
+  await expect(end).toHaveAttribute('aria-invalid', 'true')
+  await end.blur()
+  await expect(end).toHaveValue('2020-05-01 15:00:59')
+
+  // 範囲外の値は、範囲の端になる。端まで広げると全期間
+  await end.fill('2030')
+  await end.press('Enter')
+  await expect(end).toHaveValue('2020-05-01 18:30:00')
+  await start.fill('2000')
+  await start.press('Enter')
+  await expectRange(page, '2020-05-01 09:00:00', '2020-05-01 18:30:00')
+  await expect(all).toBeDisabled()
+})
+
+test('CesiumJS: 標準の時計とタイムラインは出さない', async ({ page }) => {
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro)
+  await page.getByRole('button', { name: /CesiumJS/ }).click()
+  await expect(page.locator('.cesium-widget canvas')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('.cesium-viewer-timelineContainer, .cesium-viewer-animationContainer')).toHaveCount(0)
 })

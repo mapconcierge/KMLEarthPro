@@ -4,7 +4,7 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
-  width: min(460px, calc(100% - 24px));
+  width: min(500px, calc(100% - 24px));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -16,9 +16,21 @@
   font-size: 0.78rem;
 }
 .time-slider-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.time-slider-label { display: flex; justify-content: space-between; gap: 8px; }
+.time-slider-label { display: flex; align-items: center; gap: 6px; }
 .time-slider-label span { color: #aaa; }
-.time-slider input { width: 100%; margin: 2px 0; accent-color: #7eb8f7; }
+.time-slider-input {
+  flex: 1;
+  min-width: 0;
+  background: #1d1d30;
+  color: #e0e0e0;
+  border: 1px solid #2a2a3e;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.time-slider-input[aria-invalid='true'] { border-color: #e06c75; }
+.time-slider input[type='range'] { width: 100%; margin: 2px 0; accent-color: #7eb8f7; }
 .time-slider button {
   background: #1d1d30;
   color: #e0e0e0;
@@ -30,5 +42,5 @@
 }
 .time-slider button:disabled { opacity: 0.45; cursor: default; }
 .time-slider-play { width: 34px; }
-/* CesiumJS 標準のタイムライン・帰属表示より上に */
-.time-slider.on-cesium { bottom: 72px; }
+/* CesiumJS の帰属表示より上に */
+.time-slider.on-cesium { bottom: 52px; }

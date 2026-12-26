@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { indexFeatureIds, PATH_ID } from '../src/kml/cesium-prep'
 import { parseKml } from '../src/kml/parse'
-import { docTimes, fitRange, inTime, parseKmlDate, timeDomain } from '../src/kml/time'
+import { docTimes, fitRange, formatTime, inTime, parseKmlDate, parseTimeInput, timeDomain } from '../src/kml/time'
 import type { KmlEntry } from '../src/store/kmlStore'
 import { shownKeys, timeKeys } from '../src/store/shownFeatures'
 import { useTimeStore } from '../src/store/timeStore'
@@ -24,6 +24,17 @@ describe('日時の解析', () => {
     expect(iso(parseKmlDate('1997-07-16T07:30:15+03:00'))![0]).toBe('1997-07-16T04:30:15.000Z')
     expect(iso(parseKmlDate('1997-07-16T07:30:15.5Z'))![0]).toBe('1997-07-16T07:30:15.500Z')
     expect(iso(parseKmlDate('1997-07-16T07:30'))![0]).toBe('1997-07-16T07:30:00.000Z')
+  })
+
+  it('手入力の日時: 始めと終わり、実在しない日時', () => {
+    const at = (t: number | undefined) => (t === undefined ? t : new Date(t).toISOString())
+    expect(at(parseTimeInput('2000', 'start'))).toBe('2000-01-01T00:00:00.000Z')
+    expect(at(parseTimeInput('2000', 'end'))).toBe('2000-12-31T23:59:59.999Z')
+    expect(at(parseTimeInput('2000/2/3', 'start'))).toBe('2000-02-03T00:00:00.000Z')
+    expect(at(parseTimeInput('2000-02-03 4:05', 'end'))).toBe('2000-02-03T04:05:59.999Z')
+    expect(at(parseTimeInput('2000-02-03 04:05:06', 'end'))).toBe('2000-02-03T04:05:06.999Z')
+    for (const bad of ['', 'abc', '2000-13', '2000-02-30', '2000-01-01 25:00', '20000101']) expect(parseTimeInput(bad, 'start')).toBeUndefined()
+    expect(formatTime(parseTimeInput('0079-08-24 12:00:00', 'start')!)).toBe('0079-08-24 12:00:00')
   })
 
   it('100 年より前も読む。読めないものは undefined', () => {

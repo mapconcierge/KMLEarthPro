@@ -64,6 +64,39 @@ export function inTime(doc: KmlDocument, key: string, range: Interval | null, in
   return !t || (t[0] <= range[1] && t[1] >= range[0])
 }
 
+const INPUT = /^(-?\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2})(?:[ T](\d{1,2}):(\d\d)(?::(\d\d))?)?)?)?$/
+
+/** 表示・入力用の日時（UTC）。YYYY-MM-DD HH:mm:ss */
+export function formatTime(t: number): string {
+  const d = new Date(t)
+  const y = d.getUTCFullYear()
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${y < 0 ? '-' : ''}${String(Math.abs(y)).padStart(4, '0')}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}`
+}
+
+/**
+ * 手入力の日時（UTC）。年・年月・年月日・時分・時分秒まで。side が start なら期間の始め、end なら終わりを返す
+ * （'2000' の end は 2000 年の最後）。読めない・実在しない日時は undefined
+ */
+export function parseTimeInput(text: string, side: 'start' | 'end'): number | undefined {
+  const m = INPUT.exec(text.trim())
+  if (!m) return undefined
+  const [, y, mo, d, h, mi, s] = m
+  const two = (v: string) => v.padStart(2, '0')
+  let kml = y
+  if (mo) kml += `-${two(mo)}`
+  if (d) kml += `-${two(d)}`
+  if (h) kml += `T${two(h)}:${mi}:${s ?? '00'}`
+  const range = parseKmlDate(kml)
+  if (!range) return undefined
+  // 2 月 30 日・25 時などは、繰り上がるので、書き戻して確かめる
+  const back = formatTime(range[0]).replace(' ', 'T')
+  if (!back.startsWith(kml)) return undefined
+  if (side === 'start') return range[0]
+  // 時分まで・秒までの指定は、その分・秒の終わりまで含める
+  return h ? range[0] + (s ? 999 : 59_999) : range[1]
+}
+
 /** 選んでいる期間を、スライダーの範囲に合わせる。重ならない・全体を覆うときは null（全期間） */
 export function fitRange(range: Interval | null, [min, max]: Interval): Interval | null {
   if (!range) return null

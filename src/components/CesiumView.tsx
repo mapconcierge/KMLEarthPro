@@ -7,6 +7,7 @@ import { placemarkKeys, placemarkLocator, resolveFlyView, type FeaturePath } fro
 import { PATH_ID, prepareForCesium } from '../kml/cesium-prep'
 import { elevatedGeometries, type HeightSources } from '../kml/altitude'
 import { geoidHeight } from '../adapters/geoid'
+import { daylightDate } from '../adapters/daylight'
 import { hasRegions, type RegionView } from '../kml/region'
 import { isFiltered, shownKeys } from '../store/shownFeatures'
 import { useTimeStore } from '../store/timeStore'
@@ -428,8 +429,9 @@ export default function CesiumView({ visible }: Props) {
         sceneModePicker: false,
         navigationHelpButton: false,
         fullscreenButton: false,
-        timeline: true,
-        animation: true,
+        // Cesium 標準の時計とタイムラインは出さない（時間の絞り込みは、共通の時間スライダー。太陽は日中に固定）
+        timeline: false,
+        animation: false,
         terrain,
       })
       viewerRef.current = viewer
@@ -501,6 +503,13 @@ export default function CesiumView({ visible }: Props) {
       // 既定の SunLight (intensity 2) では日中でも地図が暗くなりすぎるため明るくする
       viewer.scene.globe.enableLighting = true
       viewer.scene.light = new Cesium.SunLight({ intensity: 5 })
+      // 太陽は、見ている場所がいつも日中になる時刻にする
+      viewer.clock.shouldAnimate = false
+      const daylight = () => {
+        viewer.clock.currentTime = Cesium.JulianDate.fromDate(daylightDate(Cesium.Math.toDegrees(viewer.camera.positionCartographic.longitude)))
+      }
+      daylight()
+      viewer.scene.preRender.addEventListener(daylight)
       // layer.json の attribution は常時表示されないため明示的に出す
       viewer.creditDisplay.addStaticCredit(new Cesium.Credit(TERRAIN_CREDIT, true))
       const vectorLayer = await addVectorLayer(viewer)

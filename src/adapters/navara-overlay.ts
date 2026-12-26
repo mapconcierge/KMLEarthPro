@@ -26,6 +26,8 @@ type Item = OverlayItem
 export interface NavaraOverlay {
   /** 文書内の位置（FeaturePath を '/' で連結） */
   key: string
+  /** 時間の範囲外なら隠す */
+  setHidden(hidden: boolean): void
   /** 持ち主の解除と、画像の解放 */
   dispose(): void
 }
@@ -89,7 +91,10 @@ function addTileSource(view: View, id: string, maxZoom: number): Source {
 function schedule(c: Compositor): void {
   clearTimeout(c.timer)
   // 最初の 1 枚も待つ（Navara は、地形・ビューの準備ができる前に作ると、タイルが描かれないことがあったため。待たない版は E2E が不安定だった）
-  c.timer = setTimeout(() => rebuild(c), REBUILD_DELAY_MS)
+  c.timer = setTimeout(() => {
+    c.timer = undefined
+    rebuild(c)
+  }, REBUILD_DELAY_MS)
 }
 
 function compositorOf(view: View): Compositor {
@@ -120,6 +125,12 @@ export async function addGroundOverlaysToNavara(view: View, doc: KmlDocument, re
     schedule(c)
     out.push({
       key: f.path.join('/'),
+      setHidden: (hidden) => {
+        if (!!item.hidden === hidden) return
+        item.hidden = hidden
+        // 再生中は変化が続くので、待ちを延ばさない（延ばすと、止まるまで描き直されない）
+        if (c.timer === undefined) schedule(c)
+      },
       dispose: () => {
         disposeOverlayItem(item)
         if (!c.items.delete(item)) return

@@ -9,6 +9,8 @@ import type { Region } from './types'
 
 /** 合成する 1 枚のオーバーレイ */
 export interface CompositeItem {
+  /** 時間の範囲外（時間スライダー） */
+  hidden?: boolean
   corners: Corners
   mapping: OverlayMapping
   mips: RGBA[]
@@ -65,7 +67,7 @@ const areaOf = (c: Corners) => {
 export function itemsForTile<T extends CompositeItem>(items: Iterable<T>, z: number, x: number, y: number): T[] {
   const out: T[] = []
   for (const it of items) {
-    if (!it.visible || !tileTouches(z, x, y, it.corners)) continue
+    if (!it.visible || it.hidden || !tileTouches(z, x, y, it.corners)) continue
     if (!it.regions.every((r) => regionActiveAtTile(r, z, x, y))) continue
     out.push(it)
   }

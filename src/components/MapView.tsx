@@ -15,7 +15,10 @@ import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
 import { centerZoomToPose, poseToCenterZoom, resolveAbsoluteView, VERTICAL_FOV_DEG, viewToCenterZoom } from '../kml/camera'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
 import { ingestDrop } from '../kml/ingest'
-import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
+import type { RegionView } from '../kml/region'
+import { setMapLibreOverlayKeys } from '../adapters/maplibre-overlay'
+import { isFiltered, shownKeys, timeKeys } from '../store/shownFeatures'
+import { useTimeStore } from '../store/timeStore'
 import { useEngineStore } from '../store/engineStore'
 import { useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
@@ -358,9 +361,10 @@ export default function MapView() {
       if (!view) return
       const entries = useKmlStore.getState().entries
       for (const [id, full] of Object.entries(fullData)) {
-        const doc = entries.find((e) => e.id === id)?.doc
-        if (!doc || !hasRegions(doc)) continue
-        const keys = visiblePlacemarkKeys(doc, view)
+        const entry = entries.find((e) => e.id === id)
+        if (!entry || !isFiltered(entries, entry)) continue
+        setMapLibreOverlayKeys(map, id, timeKeys(entries, entry))
+        const keys = shownKeys(entries, entry, view)
         const prev = lastKeys[id]
         if (prev && prev.size === keys.size && [...keys].every((k) => prev.has(k))) continue
         lastKeys[id] = keys
@@ -368,6 +372,7 @@ export default function MapView() {
         elevated.setVisibleKeys(id, keys)
       }
     }
+    const unsubscribeTime = useTimeStore.subscribe(applyRegions)
     // 他のコンポーネント（NetworkLink の更新）が参照する表示範囲。2D を表示しているときだけ公開する。
     // 非表示のときは何もしない（null で上書きすると、表示中の Cesium・Navara が公開した範囲が消え、Region の判定が不能になる。
     // 非表示でもカメラの同期で moveend が出る）
@@ -479,6 +484,7 @@ export default function MapView() {
       starCanvas.remove()
       resizeObserver.disconnect()
       unsubscribeKml()
+      unsubscribeTime()
       detachModels()
       unsubscribeLayers()
       unsubscribeEngine()

@@ -1,0 +1,79 @@
+// TimeStamp・TimeSpan の解析と、時間の範囲による絞り込み。エンジンに依存しない。
+// 時刻の無い地物は、いつでも表示する。子は、自分の時刻が無ければ親の時刻を引き継ぐ
+import { featureTime, type FeatureTime } from './feature-data'
+import { childrenOf, type Feature, type KmlDocument } from './types'
+
+/** [開始, 終了]（ms。両端を含む。片側が無ければ ±Infinity） */
+export type Interval = [number, number]
+
+const PATTERN = /^(-?\d{4})(?:-(\d\d)(?:-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d)(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?)?)?$/
+
+/**
+ * KML の日時（gYear・gYearMonth・date・dateTime）が表す期間。年・月・日だけのときは、その全体。
+ * タイムゾーンの無い日時は UTC とする。読めなければ undefined
+ */
+export function parseKmlDate(text: string): Interval | undefined {
+  const m = PATTERN.exec(text.trim())
+  if (!m) return undefined
+  const [, y, mo, d, h, mi, s, frac, zone] = m
+  const utc = (year: number, month: number, day: number, hour = 0, min = 0, sec = 0, ms = 0) => {
+    const t = new Date(Date.UTC(2000, month, day, hour, min, sec, ms))
+    t.setUTCFullYear(year, month, day) // Date.UTC は 0〜99 年を 1900 年代にする
+    return t.getTime()
+  }
+  const year = Number(y)
+  if (!mo) return [utc(year, 0, 1), utc(year + 1, 0, 1) - 1]
+  if (!d) return [utc(year, Number(mo) - 1, 1), utc(year, Number(mo), 1) - 1]
+  if (!h) return [utc(year, Number(mo) - 1, Number(d)), utc(year, Number(mo) - 1, Number(d) + 1) - 1]
+  let offset = 0
+  if (zone && zone !== 'Z') offset = (zone[0] === '-' ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2))) * 60_000
+  const t = utc(year, Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s ?? 0), Math.floor(Number(frac ?? 0) * 1000)) - offset
+  return [t, t]
+}
+
+export function timeInterval(t: FeatureTime): Interval | undefined {
+  if (t.when !== undefined) return parseKmlDate(t.when)
+  const begin = t.begin === undefined ? undefined : parseKmlDate(t.begin)
+  const end = t.end === undefined ? undefined : parseKmlDate(t.end)
+  if (!begin && !end) return undefined
+  return [begin ? begin[0] : -Infinity, end ? end[1] : Infinity]
+}
+
+const cache = new WeakMap<KmlDocument, Map<string, Interval>>()
+
+/** 地物の位置（FeaturePath を '/' で連結）→ 有効な時刻（自分か、祖先の）。時刻の無い地物は含まない */
+export function docTimes(doc: KmlDocument): Map<string, Interval> {
+  let out = cache.get(doc)
+  if (out) return out
+  out = new Map()
+  const walk = (f: Feature, path: number[], inherited: Interval | undefined) => {
+    const t = featureTime(doc, f)
+    const own = (t && timeInterval(t)) ?? inherited
+    if (own) out!.set(path.join('/'), own)
+    childrenOf(f).forEach((c, i) => walk(c, [...path, i], own))
+  }
+  walk(doc.root, [], undefined)
+  cache.set(doc, out)
+  return out
+}
+
+/** 文書の中の、表示する時刻。inherited は、この文書を読み込んだ NetworkLink の時刻 */
+export function inTime(doc: KmlDocument, key: string, range: Interval | null, inherited?: Interval): boolean {
+  if (!range) return true
+  const t = docTimes(doc).get(key) ?? inherited
+  return !t || (t[0] <= range[1] && t[1] >= range[0])
+}
+
+/** 時刻の端の最小・最大（時間スライダーの範囲）。時刻が無ければ undefined */
+export function timeDomain(intervals: Iterable<Interval>): Interval | undefined {
+  let min = Infinity
+  let max = -Infinity
+  for (const t of intervals) {
+    for (const v of t) {
+      if (!Number.isFinite(v)) continue
+      min = Math.min(min, v)
+      max = Math.max(max, v)
+    }
+  }
+  return min <= max ? [min, max] : undefined
+}

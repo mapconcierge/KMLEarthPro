@@ -26,6 +26,8 @@ export const OLD_LAYER_GRACE_MS = 1500
 
 /** 合成に加える 1 枚（CompositeItem + そのソースが作るタイルの最大ズーム） */
 export interface OverlayItem extends CompositeItem {
+  /** 文書内の位置（FeaturePath を '/' で連結） */
+  key?: string
   maxZoom: number
   /** 後始末済み（読み込み中に外されたら、読み終えても mips を持たない） */
   disposed?: boolean
@@ -113,6 +115,7 @@ export function createLazyOverlayItem(f: FoundOverlay, tag: string, resources?: 
   }
   let loading: Promise<boolean> | undefined
   const item: OverlayItem = {
+    key: f.path.join('/'),
     corners,
     mapping,
     mips: [],

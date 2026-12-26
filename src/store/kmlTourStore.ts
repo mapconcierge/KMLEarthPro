@@ -38,6 +38,8 @@ let run = 0
 let nextPause = 0
 /** 直前に置いた姿勢（同じなら置き直さない。待ちの間は、カメラに触らない） */
 let applied = ''
+/** カメラを置くたび・利用者が止めるたびに増やし、遅れて届く古い set を捨てる */
+let writes = 0
 let unwatch: (() => void) | null = null
 
 const access = () => useCameraStore.getState().access[useEngineStore.getState().engine]
@@ -47,10 +49,15 @@ const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: redu
 async function absolute(view: AbstractView): Promise<AbstractView> {
   const terrain = useLayerStore.getState().terrain
   const { longitude: lng, latitude: lat } = view
+  // ジオイド高は先に読んでおく（置くときに待たないように）
+  const geoid = withTimeout(geoidHeight(lng, lat), HEIGHT_TIMEOUT_MS)
   const v = await resolveAbsoluteView(view, async () => (terrain ? await withTimeout(terrainHeight(lng, lat), HEIGHT_TIMEOUT_MS) ?? 0 : 0))
-  if (!terrain || toGroundMode(view.altitudeMode) !== 'absolute') return v
+  if (!terrain || toGroundMode(view.altitudeMode) !== 'absolute') {
+    await geoid
+    return v
+  }
   // KML の absolute は標高（ジオイド基準）なので、ジオイド高を足す
-  const n = (await withTimeout(geoidHeight(lng, lat), HEIGHT_TIMEOUT_MS)) ?? 0
+  const n = (await geoid) ?? 0
   return { ...v, altitude: v.altitude + n }
 }
 
@@ -64,8 +71,9 @@ function apply(time: number, final: boolean) {
   const key = `${useEngineStore.getState().engine}|${f.moving && !final}|${JSON.stringify(f.pose)}`
   if (key === applied) return
   applied = key
+  const seq = ++writes
   if (f.moving && !final && a.step) a.step(f.pose, f.targetHeight)
-  else void a.set(f.pose, f.targetHeight)
+  else void a.set(f.pose, f.targetHeight, () => seq === writes)
 }
 
 /** 再生中に、利用者がほかの操作をしたら一時停止する（カメラの取り合いを防ぐ）。カメラを動かさない操作は除く */
@@ -100,7 +108,7 @@ export const useKmlTourStore = create<State>((set, get) => {
         time = stopAt
         set({ time })
         apply(time, true)
-        get().pause()
+        halt()
         return
       }
       if (time >= timeline.duration) {
@@ -115,6 +123,12 @@ export const useKmlTourStore = create<State>((set, get) => {
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
+  }
+
+  const halt = () => {
+    run++
+    unwatch?.()
+    set({ status: 'paused' })
   }
 
   const start = () => {
@@ -154,9 +168,8 @@ export const useKmlTourStore = create<State>((set, get) => {
 
     pause: () => {
       if (get().status !== 'playing') return
-      run++
-      unwatch?.()
-      set({ status: 'paused' })
+      writes++
+      halt()
     },
 
     resume: () => {
@@ -167,6 +180,7 @@ export const useKmlTourStore = create<State>((set, get) => {
 
     stop: () => {
       run++
+      writes++
       unwatch?.()
       timeline = null
       set({ tour: null, status: 'idle', time: 0, duration: 0 })

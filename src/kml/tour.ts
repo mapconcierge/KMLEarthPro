@@ -17,6 +17,8 @@ interface Segment {
   t1: number
   from: Key
   to: Key
+  /** 着いたあとの値（視点の種類のまま。from・to は、種類が違うと姿勢に直してある） */
+  end: Key
   mode: 'bounce' | 'smooth'
 }
 
@@ -57,11 +59,12 @@ export function buildTimeline(start: Key, steps: Step[]): Timeline {
     if (s.type === 'pause') pauses.push(t)
     else {
       if (s.type === 'flyTo' && s.key) {
-        // 種類が違うときは、どちらもカメラの姿勢で補間する
+        // 種類が違うときは、その区間だけ、どちらもカメラの姿勢で補間する（次の区間は、視点の種類のまま）
         const from: Key = current.kind === s.key.kind ? current : poseKey(keyPose(current))
         const to = unwrap(s.key.kind === from.kind ? s.key : poseKey(keyPose(s.key)), from)
-        segments.push({ t0: t, t1: t + s.duration, from, to, mode: s.mode })
-        current = to
+        const end = from.kind === s.key.kind ? to : unwrap(s.key, s.key)
+        segments.push({ t0: t, t1: t + s.duration, from, to, end, mode: s.mode })
+        current = end
       }
       t += s.duration
     }
@@ -120,7 +123,7 @@ export function frameAt(tl: Timeline, t: number, jump = false): TourFrame {
   while (i + 1 < tl.segments.length && tl.segments[i + 1].t0 <= t) i++
   const s = tl.segments[i]
   const moving = !!s && t < s.t1 && !jump
-  const key = !s ? tl.start : moving ? between(tl, i, t) : s.to
+  const key = !s ? tl.start : moving ? between(tl, i, t) : s.end
   const pose = keyPose(key)
   return {
     pose: { ...pose, lng: ((((pose.lng + 180) % 360) + 360) % 360) - 180, heading: ((pose.heading % 360) + 360) % 360 },

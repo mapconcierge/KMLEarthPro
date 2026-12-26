@@ -229,10 +229,11 @@ export default function MapView() {
           () => ground,
         )
       },
-      set: async (pose, targetHeight) => {
+      set: async (pose, targetHeight, alive) => {
         const h = await waitForSize()
         if (!h) return
         const n = await geoidOrZero(pose.lng, pose.lat)
+        if (alive && !alive()) return
         const first = poseToCenterZoom(pose, h, targetHeight === undefined ? groundAt(n) : () => targetHeight, 85)
         map.jumpTo({ center: first.center, zoom: first.zoom, bearing: first.bearing, pitch: first.pitch })
         if (targetHeight === undefined) refineWhenIdle(pose, h, n, first)

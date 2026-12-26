@@ -5,6 +5,7 @@ import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { inheritedTime } from '../store/shownFeatures'
 import { useTimeStore, zoneName, type ZoneMode } from '../store/timeStore'
 import './TimeSlider.css'
+import { useFloating } from './useFloating'
 
 /** つまみの目盛り数 */
 const STEPS = 1000
@@ -51,7 +52,7 @@ const offsetText = (ms: number) => {
 }
 
 /** 「日付と時間のオプション」（時間の表示・アニメーション速度・繰り返し再生） */
-function TimeOptions({ onClose }: { onClose: () => void }) {
+function TimeOptions({ below, onClose }: { below: boolean; onClose: () => void }) {
   const { zoneMode, customZone, speed, loop, setOptions } = useTimeStore()
   const radio = (mode: ZoneMode, label: string) => (
     <label>
@@ -60,7 +61,7 @@ function TimeOptions({ onClose }: { onClose: () => void }) {
     </label>
   )
   return (
-    <div className="time-options" role="dialog" aria-label="日付と時間のオプション" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className={`time-options${below ? ' below' : ''}`} role="dialog" aria-label="日付と時間のオプション" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <fieldset>
         <legend>時間の表示</legend>
         {radio('utc', 'UTC（協定世界時）')}
@@ -96,6 +97,7 @@ export default function TimeSlider() {
   const [playing, setPlaying] = useState(false)
   const [options, setOptions] = useState(false)
   const cesium = useEngineStore((s) => s.engine === '3d-cesium')
+  const floating = useFloating('kmlearthpro.timeSlider')
 
   const [min, max] = useMemo(() => {
     const intervals: Interval[] = []
@@ -169,14 +171,43 @@ export default function TimeSlider() {
     select(a, Math.min(a + width, max))
   }
 
+  const grip = (
+    <button type="button" className="time-slider-grip" aria-label="時間スライダーを移動" title="ドラッグで移動（矢印キーでも）。ダブルクリックで元の位置へ" {...floating.handleProps}>
+      ⠿
+    </button>
+  )
+  const playButton = (
+    <button type="button" className="time-slider-play" onClick={() => setPlaying(!playing)} aria-label={playing ? '一時停止' : '再生'}>
+      {playing ? '❚❚' : '▶'}
+    </button>
+  )
+  const panel = {
+    ref: floating.ref,
+    style: floating.style,
+    onPointerDown: floating.onPointerDown,
+    className: `time-slider${cesium ? ' on-cesium' : ''}${floating.minimized ? ' minimized' : ''}`,
+    role: 'group',
+    'aria-label': '時間',
+  }
+
+  if (floating.minimized) {
+    return (
+      <div {...panel}>
+        {grip}
+        {playButton}
+        <output title={`${formatTime(start, zone)} 〜 ${formatTime(end, zone)}`}>{formatTime(start, zone).slice(0, -9)}</output>
+        <button type="button" aria-label="時間スライダーを開く" title="開く" onClick={() => floating.setMinimized(false)}>▢</button>
+      </div>
+    )
+  }
+
   return (
-    <div className={`time-slider${cesium ? ' on-cesium' : ''}`} role="group" aria-label="時間">
-      {options && <TimeOptions onClose={() => setOptions(false)} />}
+    <div {...panel}>
+      {options && <TimeOptions below={floating.openBelow} onClose={() => setOptions(false)} />}
+      {grip}
       <div className="time-slider-buttons">
         <button type="button" aria-label="前の期間" disabled={!range || playing} onClick={() => shift(-1)}>‹</button>
-        <button type="button" className="time-slider-play" onClick={() => setPlaying(!playing)} aria-label={playing ? '一時停止' : '再生'}>
-          {playing ? '❚❚' : '▶'}
-        </button>
+        {playButton}
         <button type="button" aria-label="次の期間" disabled={!range || playing} onClick={() => shift(1)}>›</button>
       </div>
       <div className="time-slider-body">
@@ -195,6 +226,7 @@ export default function TimeSlider() {
           全期間
         </button>
         <button type="button" aria-label="日付と時間のオプション" aria-expanded={options} onClick={() => setOptions(!options)}>⚙</button>
+        <button type="button" aria-label="時間スライダーを最小化" title="最小化" onClick={() => { setOptions(false); floating.setMinimized(true) }}>—</button>
       </div>
     </div>
   )

@@ -16,7 +16,7 @@ import { normalizeHeading, useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
 import { isGeometryEditing } from '../store/geometryEdit'
-import { useKmlStore, visibleEntries } from '../store/kmlStore'
+import { loadedEntryIds, useKmlStore, visibleEntries } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
 import { attachModels } from '../adapters/model-controller'
@@ -150,12 +150,13 @@ async function styleBuildings(tileset: Cesium3DTileset) {
  * ClippingPolygonCollection で切り抜いて描画から外す。
  */
 /** 高度の解決（absolute のジオイド補正・relativeToGround の標高加算）に使う、ジオイド高と地表の楕円体高 */
-function cesiumHeights(Cesium: typeof import('cesium'), viewer: Viewer): HeightSources {
+function cesiumHeights(Cesium: typeof import('cesium'), viewer: Viewer, terrainReady: Promise<void>): HeightSources {
   return {
     geoid: geoidHeight,
     terrain: async (points) => {
       // 「地形」がオフのときは、平らな地球（標高 0 m）。楕円体の地形プロバイダーは標高のサンプリングに対応しない
       if (!useLayerStore.getState().terrain) return points.map(() => 0)
+      await terrainReady
       const carto = await Cesium.sampleTerrainMostDetailed(
         viewer.terrainProvider,
         points.map((p) => Cesium.Cartographic.fromDegrees(p.lng, p.lat)),
@@ -383,6 +384,25 @@ function watchBuildings(viewer: Viewer) {
   useLayerStore.subscribe(() => void updateAll())
 }
 
+/**
+ * 建物（3D Tiles）を一時的に隠して、判定し直す。隠しただけでは判定に反映されないので描き直し、
+ * 戻したあとも描き直す（建物の無い画面を残さない）
+ */
+function pickWithoutBuildings<T>(Cesium: typeof import('cesium'), viewer: Viewer, pick: () => T): T | undefined {
+  const { primitives } = viewer.scene
+  const tilesets = Array.from({ length: primitives.length }, (_, i) => primitives.get(i))
+    .filter((p): p is Cesium3DTileset => p instanceof Cesium.Cesium3DTileset && p.show)
+  if (!tilesets.length) return undefined
+  try {
+    for (const t of tilesets) t.show = false
+    viewer.scene.render()
+    return pick()
+  } finally {
+    for (const t of tilesets) t.show = true
+    viewer.scene.render()
+  }
+}
+
 export default function CesiumView({ visible }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<Viewer | null>(null)
@@ -398,6 +418,7 @@ export default function CesiumView({ visible }: Props) {
   useEffect(() => {
     if (!visible || !containerRef.current || initStartedRef.current) return
     initStartedRef.current = true
+    const carried = loadedEntryIds() // 開いた時点で読み込み済みの文書へは、飛ばない（引き継いだカメラを保つ）
     setInitState('loading')
 
     const init = async () => {
@@ -441,9 +462,16 @@ export default function CesiumView({ visible }: Props) {
       const applyTerrain = () => {
         if (realTerrain) viewer.scene.terrainProvider = useLayerStore.getState().terrain ? realTerrain : new Cesium.EllipsoidTerrainProvider()
       }
-      terrain.readyEvent.addEventListener((provider) => {
-        realTerrain = provider
-        applyTerrain()
+      // 地形プロバイダーの読み込み前に標高を取ると 0 になる（KML の視点や高度が地表の分だけ低くなる）ので、標高を使う前に待つ。
+      // 読み込めなかったとき（と、応答が無いとき）は、待ち続けない
+      const terrainReady = new Promise<void>((resolve) => {
+        terrain.readyEvent.addEventListener((provider) => {
+          realTerrain = provider
+          applyTerrain()
+          resolve()
+        })
+        terrain.errorEvent.addEventListener(() => resolve())
+        setTimeout(resolve, 15_000)
       })
       useLayerStore.subscribe((s, prev) => {
         if (s.terrain !== prev.terrain) applyTerrain()
@@ -593,6 +621,7 @@ export default function CesiumView({ visible }: Props) {
           found &&
           (await resolveAbsoluteView(found, async (lng, lat) => {
             if (!useLayerStore.getState().terrain) return 0
+            await terrainReady
             const [p] = await Cesium.sampleTerrainMostDetailed(viewer.terrainProvider, [
               Cesium.Cartographic.fromDegrees(lng, lat),
             ])
@@ -728,7 +757,7 @@ export default function CesiumView({ visible }: Props) {
               const Cesium = await import('cesium')
               // camera / canvas は KML の NetworkLink (viewRefreshMode) が参照する。
               // clampToGround で地表に沿わせないと地形から浮いたり埋まったりする
-              const ds: KmlDataSource = await Cesium.KmlDataSource.load(await prepareForCesium(e.file!, cesiumHeights(Cesium, viewer), undefined, e.base?.url, e.resources, isFiltered(useKmlStore.getState().entries, e)), {
+              const ds: KmlDataSource = await Cesium.KmlDataSource.load(await prepareForCesium(e.file!, cesiumHeights(Cesium, viewer, terrainReady), undefined, e.base?.url, e.resources, isFiltered(useKmlStore.getState().entries, e)), {
                 camera: viewer.camera,
                 canvas: viewer.canvas,
                 clampToGround: true,
@@ -740,7 +769,7 @@ export default function CesiumView({ visible }: Props) {
               indexEntities(e.id, ds)
               applyRegions()
               // NetworkLink（onRegion）の更新では飛ばない
-              if (visibleRef.current && e.autoFly !== false && !redrawn.delete(e.id)) void flyToKml(e.id)
+              if (visibleRef.current && e.autoFly !== false && !redrawn.delete(e.id) && !carried.has(e.id)) void flyToKml(e.id)
             } catch (err: unknown) {
               console.error('[Cesium] KML load failed:', err instanceof Error ? err.message : err)
             } finally {
@@ -819,7 +848,16 @@ export default function CesiumView({ visible }: Props) {
       const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
       handler.setInputAction((ev: { position: import('cesium').Cartesian2 }) => {
         if (isGeometryEditing()) return // パスの編集中は、クリックは点の追加に使う（選択しない）
-        const entity = (viewer.scene.pick(ev.position) as { id?: import('cesium').Entity } | undefined)?.id
+        const pickEntity = () => (viewer.scene.pick(ev.position) as { id?: import('cesium').Entity } | undefined)?.id
+        let entity = pickEntity()
+        if (!entity) {
+          // 建物の読み込み中は、画面に見えているマーカーでも、クリックの判定が建物に取られることがある
+          const marker = pickWithoutBuildings(Cesium, viewer, pickEntity)
+          if (marker && (marker.billboard || marker.point)) {
+            entity = marker
+            viewer.selectedEntity = undefined // Cesium 標準の処理が先に選んだ建物の情報パネルは出さない
+          }
+        }
         const select = useKmlStore.getState().select
         if (entity && highlightDs?.entities.contains(entity)) return // 強調表示そのものは選択対象にしない
         const ds = entity && [...sourcesRef.current].find(([, d]) => d.entities.contains(entity))

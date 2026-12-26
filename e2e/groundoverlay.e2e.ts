@@ -96,17 +96,30 @@ const BLUE_UV: [number, number][] = [0.6, 0.7, 0.8, 0.9].flatMap((u) => [0.2, 0.
 const GREEN_UV: [number, number][] = [[0.08, 0.08], [0.15, 0.1], [0.1, 0.18], [0.2, 0.15]]
 
 async function check(page: Page, engine: string, corners: Corners, what: string) {
-  const r = await sample(page, engine, corners, [...RED_UV, ...BLUE_UV, ...GREEN_UV])
-  expect(r.corners.every(Boolean), `${what}（${engine}）: 4 隅が画面内に投影できる`).toBe(true)
-  const red = r.colors.slice(0, RED_UV.length).filter(isRed).length
-  const blue = r.colors.slice(RED_UV.length, RED_UV.length + BLUE_UV.length).filter(isBlue).length
-  const green = r.colors.slice(RED_UV.length + BLUE_UV.length).filter(isGreen).length
-  console.log(`${what} ${engine}: 赤 ${red}/${RED_UV.length} 青 ${blue}/${BLUE_UV.length} 緑 ${green}/${GREEN_UV.length}`)
   // 台形（quad）は、画像内の点の位置の補間がエンジンで微妙に違いうる（4 隅の位置は 1.2 px で一致するが、左上の緑は MapLibre 3/4・Cesium 2/4 だった）ため、緑は 1 点以上とする
   const need = engine === '3d-cesium' ? 0.8 : 1 / 3
-  expect(red, `${what}（${engine}）の左半分が赤`).toBeGreaterThanOrEqual(Math.ceil(RED_UV.length * need))
-  expect(blue, `${what}（${engine}）の右半分が青`).toBeGreaterThanOrEqual(Math.ceil(BLUE_UV.length * need))
-  expect(green, `${what}（${engine}）の左上が緑（向きが合っている）`).toBeGreaterThanOrEqual(engine === '3d-cesium' && what !== 'quad' ? 3 : 1)
+  const needRed = Math.ceil(RED_UV.length * need)
+  const needBlue = Math.ceil(BLUE_UV.length * need)
+  const needGreen = engine === '3d-cesium' && what !== 'quad' ? 3 : 1
+  const count = async () => {
+    const r = await sample(page, engine, corners, [...RED_UV, ...BLUE_UV, ...GREEN_UV])
+    const red = r.colors.slice(0, RED_UV.length).filter(isRed).length
+    const blue = r.colors.slice(RED_UV.length, RED_UV.length + BLUE_UV.length).filter(isBlue).length
+    const green = r.colors.slice(RED_UV.length + BLUE_UV.length).filter(isGreen).length
+    return { r, red, blue, green }
+  }
+  // カメラが止まっても、地図画像はまだ描かれていないことがあるので、描かれるのを待つ（時間切れのときは、下の expect が内訳を示す）
+  let last = await count()
+  for (const until = Date.now() + 30_000; Date.now() < until && !(last.red >= needRed && last.blue >= needBlue && last.green >= needGreen); ) {
+    await page.waitForTimeout(1000)
+    last = await count()
+  }
+  const { r, red, blue, green } = last
+  expect(r.corners.every(Boolean), `${what}（${engine}）: 4 隅が画面内に投影できる`).toBe(true)
+  console.log(`${what} ${engine}: 赤 ${red}/${RED_UV.length} 青 ${blue}/${BLUE_UV.length} 緑 ${green}/${GREEN_UV.length}`)
+  expect(red, `${what}（${engine}）の左半分が赤`).toBeGreaterThanOrEqual(needRed)
+  expect(blue, `${what}（${engine}）の右半分が青`).toBeGreaterThanOrEqual(needBlue)
+  expect(green, `${what}（${engine}）の左上が緑（向きが合っている）`).toBeGreaterThanOrEqual(needGreen)
   return r.corners as Pt[]
 }
 
@@ -151,6 +164,8 @@ test('gx:LatLonQuad（台形）が MapLibre と CesiumJS で同じ位置に描�
   test.setTimeout(240_000)
   await page.goto('')
   await page.locator('.map-view').waitFor()
+  // 3D の建物が画像の一部を隠すので、OFF にする
+  for (const name of ['PLATEAU 建築物', '建物（全世界）']) await page.getByRole('checkbox', { name }).uncheck()
   await drop(page, 'quad.kml', readFileSync('fixtures/kml/gx/01-groundoverlay-latlonquad.kml', 'utf8'))
   await settle(page, '2d-maplibre')
   const ml = await check(page, '2d-maplibre', QUAD, 'quad')

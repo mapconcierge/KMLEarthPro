@@ -1,18 +1,24 @@
 // エンジン非依存の KML 文書モデル（OGC KML 2.3 の Phase 1 範囲）。
 // 座標は [経度, 緯度, 標高(m)]（WGS84 / EPSG:4326）。
 
+import type { Keep, Namespaces } from './xml-extra'
+
 export type Coord = [lon: number, lat: number, alt: number]
 
 /** 高度モード。clampToSeaFloor / relativeToSeaFloor は gx:altitudeMode（altitude-mode.ts 参照） */
 export type AltitudeMode = 'clampToGround' | 'relativeToGround' | 'absolute' | 'clampToSeaFloor' | 'relativeToSeaFloor'
 
 export interface PointGeom {
+  /** 扱わない要素・属性（保存で書き戻す。xml-extra.ts） */
+  keep?: Keep
   type: 'Point'
   coordinates: Coord
   altitudeMode: AltitudeMode
   extrude: boolean
 }
 export interface LineStringGeom {
+  /** 扱わない要素・属性（保存で書き戻す。xml-extra.ts） */
+  keep?: Keep
   type: 'LineString'
   coordinates: Coord[]
   altitudeMode: AltitudeMode
@@ -20,6 +26,8 @@ export interface LineStringGeom {
   tessellate: boolean
 }
 export interface PolygonGeom {
+  /** 扱わない要素・属性（保存で書き戻す。xml-extra.ts） */
+  keep?: Keep
   type: 'Polygon'
   outer: Coord[]
   inner: Coord[][]
@@ -28,6 +36,8 @@ export interface PolygonGeom {
   tessellate: boolean
 }
 export interface MultiGeometryGeom {
+  /** 扱わない要素・属性（保存で書き戻す。xml-extra.ts） */
+  keep?: Keep
   type: 'MultiGeometry'
   geometries: Geometry[]
 }
@@ -41,6 +51,8 @@ export interface ModelAlias {
  * 軸と回転の向きの扱いは docs/model-profile.md
  */
 export interface ModelGeom {
+  /** 扱わない要素・属性（保存で書き戻す。xml-extra.ts） */
+  keep?: Keep
   type: 'Model'
   coordinates: Coord
   altitudeMode: AltitudeMode
@@ -69,6 +81,8 @@ export interface HotSpot {
 }
 
 export interface Style {
+  /** 扱わない要素・属性（保存で書き戻す。xml-extra.ts） */
+  keep?: Keep
   id?: string
   icon?: { href?: string; scale?: number; color?: KmlColor; hotSpot?: HotSpot }
   label?: { scale?: number; color?: KmlColor }
@@ -79,6 +93,8 @@ export interface Style {
 }
 
 export interface StyleMap {
+  /** 扱わない要素・属性（保存で書き戻す。xml-extra.ts） */
+  keep?: Keep
   id: string
   /** key は 'normal' | 'highlight'。値は styleUrl（#id）またはインライン Style */
   pairs: Record<string, string | Style>
@@ -144,6 +160,8 @@ export interface Link {
 }
 
 interface FeatureBase {
+  /** 扱わない要素・属性（保存で書き戻す。xml-extra.ts） */
+  keep?: Keep
   id?: string
   name?: string
   description?: string
@@ -268,4 +286,8 @@ export interface KmlDocument {
   styleMaps: Record<string, StyleMap>
   /** パース時の警告（未対応要素・不正な座標など）。黙って捨てないために残す */
   warnings: string[]
+  /** <kml> 直下の扱わない要素・属性（NetworkLinkControl など） */
+  keep?: Keep
+  /** 残した要素が使う名前空間 */
+  namespaces?: Namespaces
 }

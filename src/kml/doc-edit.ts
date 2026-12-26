@@ -4,6 +4,7 @@ import { normalizeArchivePath } from './networkLink'
 import type { FullVolume } from './photo-geometry'
 import { cameraView, type PhotoGeo } from './photo-overlay'
 import { closeRing } from './path'
+import { schemasOf, withSchemas } from './schema'
 import { featureAtPath, type FeaturePath } from './target'
 import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type ModelGeom, type PhotoShape, type Style } from './types'
 
@@ -116,7 +117,8 @@ export function updatePlacemarkAt(doc: KmlDocument, path: FeaturePath, patch: Pl
     name: patch.name.trim() || f.name,
     description: patch.description.trim() ? patch.description : undefined,
     geometry,
-    ...(patch.style === undefined ? {} : { style: patch.style ?? undefined }),
+    // スタイルを作り直しても、扱わない指定（BalloonStyle の色など）は残す
+    ...(patch.style === undefined ? {} : { style: patch.style ? { ...patch.style, ...(f.style?.keep ? { keep: f.style.keep } : {}) } : undefined }),
   }
   const index = path[path.length - 1]
   return withChildren(doc, path.slice(0, -1), (kids) => kids.map((c, i) => (i === index ? next : c)))
@@ -218,10 +220,13 @@ export function renameFeatureAt(doc: KmlDocument, path: FeaturePath, props: { na
 export function extractFeature(doc: KmlDocument, path: FeaturePath): KmlDocument | null {
   const f = featureAtPath(doc, path)
   if (!f) return null
-  const root: Folder =
+  if (path.length === 0) return { ...doc, warnings: [] }
+  const root: Folder = withSchemas(
     f.kind === 'Folder' || f.kind === 'Document'
       ? { ...f, kind: 'Document' }
-      : { kind: 'Document', name: f.name, visibility: true, open: true, children: [f] }
+      : { kind: 'Document', name: f.name, visibility: true, open: true, children: [f] },
+    schemasOf(doc),
+  )
   return { ...doc, root, warnings: [] }
 }
 

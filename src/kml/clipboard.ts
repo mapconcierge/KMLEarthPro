@@ -2,6 +2,7 @@ import { folderOf, type KmlEntry, type PanelFolder } from '../store/kmlStore'
 import type { Clip } from '../store/clipboardStore'
 import { referencedFiles } from './doc-edit'
 import { buildMergeTree, documentAsFolder, mergeLayers } from './merge'
+import { schemasOf, withoutSchemas, withSchemas } from './schema'
 import { serializeKml } from './serialize'
 import { featureAtPath, type FeaturePath } from './target'
 import type { Feature, KmlDocument } from './types'
@@ -9,14 +10,18 @@ import type { Feature, KmlDocument } from './types'
 // 「コピー」: 要素（と、その下のすべての要素）を、1 つの Document に包んだ KML ソースにする（メモリのクリップボードへ）。
 // 包みの直下の子（パス [0]）が、コピーした要素そのもの。貼り付けは、これを読み直して transplantFeature で持ち込む（entry-actions.ts）
 
-const wrap = (child: Feature, doc: Pick<KmlDocument, 'styles' | 'styleMaps'>): KmlDocument => ({
-  root: { kind: 'Document', name: child.name, visibility: true, open: true, children: [child] },
+type Source = Pick<KmlDocument, 'styles' | 'styleMaps' | 'namespaces'> & { root?: KmlDocument['root'] }
+
+// Schema は Document の直下にしか置けないので、包みの根へ移す
+const wrap = (child: Feature, doc: Source): KmlDocument => ({
+  root: withSchemas({ kind: 'Document', name: child.name, visibility: true, open: true, children: [withoutSchemas(child)] }, doc.root ? schemasOf({ root: doc.root }) : []),
   styles: doc.styles,
   styleMaps: doc.styleMaps,
   warnings: [],
+  ...(doc.namespaces ? { namespaces: doc.namespaces } : {}),
 })
 
-function clipOf(child: Feature, doc: Pick<KmlDocument, 'styles' | 'styleMaps'>, files: Record<string, Uint8Array> | undefined, kind: Clip['kind'], name: string): Clip {
+function clipOf(child: Feature, doc: Source, files: Record<string, Uint8Array> | undefined, kind: Clip['kind'], name: string): Clip {
   const kml = serializeKml(wrap(child, doc))
   return { kml, files: files && Object.keys(files).length > 0 ? referencedFiles(kml, files) : {}, name, kind }
 }

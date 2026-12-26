@@ -84,7 +84,7 @@ docs/
 | Phase 4 | Earth Pro product features and legacy features | 🚧 Started (with Phase 3) |
 | Phase 5 | Performance, device differences, distribution | Not started |
 
-> **Note:** `ExtendedData`, `TimeStamp` and `TimeSpan` are not supported yet. They are ignored on load **without a warning and are lost when the document is saved**. Keep your original file.
+> **Note:** Elements the app does not display yet (`ExtendedData`, `TimeStamp` / `TimeSpan`, `Schema`, `gx:Tour`, `gx:Track` and others) are kept and written back when you save. Elements and values are preserved, but the file is not byte-identical: comments and indentation change, and some default values are written out.
 
 ## Sample Data
 
@@ -205,7 +205,7 @@ docs/
 | Phase 4 | Earth Pro 製品機能・歴代機能 | 🚧 着手（Phase 3 と並行） |
 | Phase 5 | 性能・機種差・配布整備 | 未着手 |
 
-> **注意:** `ExtendedData`・`TimeStamp`・`TimeSpan` は未対応です。読み込みで無視し、**警告なしに、保存で失われます**。原本のファイルは残してください。
+> **注意:** まだ表示しない要素（`ExtendedData`・`TimeStamp` / `TimeSpan`・`Schema`・`gx:Tour`・`gx:Track` など）は、そのまま持ち、保存で書き戻します。要素と値は保ちますが、バイト単位の一致ではありません（コメントと字下げは変わり、省略値の一部は書き出します）。
 
 ## サンプルデータ
 

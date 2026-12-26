@@ -253,8 +253,12 @@ test('時間スライダーを移動・最小化できて、再読み込みし�
   expect((await page.getByRole('dialog', { name: '日付と時間のオプション' }).boundingBox())!.y).toBeGreaterThan((await box()).y)
   await page.getByRole('button', { name: 'OK', exact: true }).click()
 
-  await grip.press('ArrowRight')
-  await grip.press('ArrowDown')
+  // つまみをクリックしたら、続けて矢印キーで動く（直前に触っていた欄ではなく）
+  await page.getByLabel('開始の日時').click()
+  await grip.click()
+  await expect(grip).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowDown')
   expect((await box()).x).toBeCloseTo(area.x + 16, 0)
   expect((await box()).y).toBeCloseTo(area.y + 16, 0)
 

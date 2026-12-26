@@ -75,6 +75,8 @@ export function useFloating(key: string) {
     // 操作する部品の上では、動かさない
     if (e.button !== 0 || (!target.closest('[data-drag-handle]') && target.closest('input, button, select, label, output, [role="dialog"]'))) return
     e.preventDefault()
+    // preventDefault でクリックのフォーカス移動も止まるので、つまみには自分で移す（続けて矢印キーで動かせるように）
+    target.closest<HTMLElement>('[data-drag-handle]')?.focus()
     const from = current()
     const start = { x: e.clientX, y: e.clientY }
     const onMove = (ev: globalThis.PointerEvent) => move({ x: from.x + ev.clientX - start.x, y: from.y + ev.clientY - start.y })

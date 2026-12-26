@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { DAY, docTimes, formatTime, parseTimeInput, timeDomain, zoneOffset, type Interval } from '../kml/time'
+import { DAY, docTimes, formatTime, parseTimeInput, playFrame, timeDomain, zoneOffset, type Interval } from '../kml/time'
 import { useEngineStore } from '../store/engineStore'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { inheritedTime } from '../store/shownFeatures'
@@ -126,18 +126,22 @@ export default function TimeSlider() {
     const span = max - min
     const current = useTimeStore.getState().range
     const width = current ? current[1] - current[0] : Math.min(span / 10, DAY - 1)
-    let at = current && current[1] < max ? current[0] : min
-    const show = (step: number) => setRange([at, Math.min(at + Math.max(width, step), max)])
-    let step = 0
-    show(step)
+    const stepNow = () => (span * TICK_MS) / (passSeconds(useTimeStore.getState().speed) * 1000)
+    let step = stepNow()
+    let frame: Interval
+    const show = (at: number) => {
+      frame = playFrame(at, width, step, [min, max])
+      setRange(frame)
+    }
+    show(current && current[1] < max ? current[0] : min)
     const timer = setInterval(() => {
-      const { speed, loop } = useTimeStore.getState()
-      step = (span * TICK_MS) / (passSeconds(speed) * 1000)
-      if (at + Math.max(width, step) >= max) {
-        if (!loop) return setPlaying(false)
+      let at = frame[0] + step
+      if (frame[1] >= max) {
+        if (!useTimeStore.getState().loop) return setPlaying(false)
         at = min
-      } else at = Math.min(at + step, max - width)
-      show(step)
+      }
+      step = stepNow()
+      show(at)
     }, TICK_MS)
     return () => {
       clearInterval(timer)

@@ -107,9 +107,20 @@ export function parseTimeInput(text: string, side: 'start' | 'end', zone = 'UTC'
   if (!formatTime(range[0]).replace(' ', 'T').startsWith(kml)) return undefined
   // 読んだ値は zone の壁時計の時刻なので、UTC へ直す（夏時間の境目のために 2 回）
   const utc = (wall: number) => wall - zoneOffset(wall - zoneOffset(wall, zone), zone)
+  // 夏時間の始まりで飛ばされる時刻は、存在しない（日付だけの指定は、0 時が飛ぶ地域でも受け付ける）
+  if (h && !formatTime(utc(range[0]), zone).replace(' ', 'T').startsWith(kml)) return undefined
   if (side === 'start') return utc(range[0])
   // 時分まで・秒までの指定は、その分・秒の終わりまで含める
   return utc(h ? range[0] + (s ? 999 : 59_999) : range[1])
+}
+
+/**
+ * 再生で出す期間。at から幅 width だが、次に進む量 step の方が大きければ step まで広げる（間の地物を飛ばさない）。
+ * 次の回は、返した期間の始め + step から
+ */
+export function playFrame(at: number, width: number, step: number, [min, max]: Interval): Interval {
+  const start = Math.max(min, Math.min(at, max - width))
+  return [start, Math.min(start + Math.max(width, step), max)]
 }
 
 /** 利用者が選んだ期間。default は、データの最初の時刻から 1 日未満 */

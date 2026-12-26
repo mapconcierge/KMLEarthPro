@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { indexFeatureIds, PATH_ID } from '../src/kml/cesium-prep'
 import { parseKml } from '../src/kml/parse'
-import { DAY, docTimes, fitRange, resolveRange, formatTime, inTime, parseKmlDate, parseTimeInput, timeDomain } from '../src/kml/time'
+import { DAY, docTimes, fitRange, playFrame, resolveRange, formatTime, inTime, parseKmlDate, parseTimeInput, timeDomain } from '../src/kml/time'
 import type { KmlEntry } from '../src/store/kmlStore'
 import { shownKeys, timeKeys } from '../src/store/shownFeatures'
 import { useTimeStore } from '../src/store/timeStore'
@@ -47,6 +47,14 @@ describe('日時の解析', () => {
     expect(new Date(parseTimeInput('2000', 'end', 'Asia/Tokyo')!).toISOString()).toBe('2000-12-31T14:59:59.999Z')
   })
 
+  it('夏時間で飛ばされる時刻は、受け付けない', () => {
+    expect(parseTimeInput('2022-03-13 02:30:00', 'start', 'America/New_York')).toBeUndefined()
+    expect(parseTimeInput('2022-03-13 02:30', 'end', 'America/New_York')).toBeUndefined()
+    expect(formatTime(parseTimeInput('2022-03-13 03:30:00', 'start', 'America/New_York')!, 'America/New_York')).toBe('2022-03-13 03:30:00')
+    expect(parseTimeInput('2022-03-13', 'start', 'America/New_York')).toBeDefined()
+    expect(parseTimeInput('2022-11-06 01:30:00', 'start', 'America/New_York')).toBeDefined()
+  })
+
   it('100 年より前も読む。読めないものは undefined', () => {
     expect(iso(parseKmlDate('0079'))![0]).toBe('0079-01-01T00:00:00.000Z')
     expect(parseKmlDate('yesterday')).toBeUndefined()
@@ -77,6 +85,20 @@ describe('時刻による絞り込み', () => {
     expect(resolveRange({ mode: 'user', range: [2000, 3000] }, domain)).toEqual([2000, 3000])
     // 選んだ期間がデータと重ならなければ、既定に戻る
     expect(resolveRange({ mode: 'user', range: [0, 10] }, domain)).toEqual([1000, 1000 + DAY - 1])
+  })
+
+  it('再生は、幅より大きく進むときも、間を飛ばさない', () => {
+    const domain: [number, number] = [0, 100]
+    for (const step of [0.5, 1, 5, 33]) {
+      let frame = playFrame(0, 1, step, domain)
+      expect(frame[0]).toBe(0)
+      for (let i = 0; frame[1] < 100 && i < 1000; i++) {
+        const next = playFrame(frame[0] + step, 1, step, domain)
+        expect(next[0]).toBeLessThanOrEqual(frame[1])
+        frame = next
+      }
+      expect(frame[1]).toBe(100)
+    }
   })
 
   it('範囲が変わったら、選んだ期間を合わせる', () => {

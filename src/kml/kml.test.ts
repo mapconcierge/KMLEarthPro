@@ -360,7 +360,7 @@ describe('バルーンの HTML 浄化', async () => {
   })
   it('未知のタグは外して中身を残す / BalloonStyle のテンプレートを展開する', () => {
     expect(sanitizeHtml('<foo>中身</foo>')).toBe('中身')
-    expect(expandBalloonText('<h1>$[name]</h1>$[description]', 'N', 'D')).toBe('<h1>N</h1>D')
+    expect(expandBalloonText('<h1>$[name]</h1>$[description]$[x]', { name: 'N', description: 'D' })).toBe('<h1>N</h1>D$[x]')
   })
 })
 

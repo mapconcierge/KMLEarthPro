@@ -101,7 +101,14 @@ export function startCameraSync(): () => void {
     if (next) void next.set(pose)
     else useCameraStore.setState((s) => ({ pending: { ...s.pending, [engine]: pose } }))
   }
-  return useEngineStore.subscribe((state, prev) => {
+  // 待つ間に地図を操作したか。高さだけの操作（真下向きのズーム）は、位置の比較では地表への持ち上げと区別できない
+  let touched = false
+  const onInput = (e: Event) => {
+    if (e.type === 'keydown' || (e.target as Element | null)?.closest?.('.map-area')) touched = true
+  }
+  const inputs = ['pointerdown', 'wheel', 'keydown']
+  for (const type of inputs) globalThis.window?.addEventListener(type, onInput, { capture: true, passive: true })
+  const unsubscribe = useEngineStore.subscribe((state, prev) => {
     if (state.engine === prev.engine) return
     const seq = ++latest
     // 切替前のエンジンはまだ画面に出ている（描画の更新前）ので、寸法が取れる
@@ -110,7 +117,8 @@ export function startCameraSync(): () => void {
     let carried = waiting
     waiting = null
     // 待つ間に切替前のエンジンで動かされていたら、待っている位置は捨てて、今の位置を引き継ぐ
-    if (carried && now && !unmoved(now, carried.placed)) carried = null
+    if (carried && (touched || (now && !unmoved(now, carried.placed)))) carried = null
+    touched = false
     // 元のエンジンへ戻るだけなら、そのエンジンは元の表示のまま
     if (carried && state.engine === carried.from) return
     const settled = carried?.settled ?? source?.handover?.() ?? null
@@ -130,10 +138,14 @@ export function startCameraSync(): () => void {
       }
       const current = target.get()
       waiting = null
-      if (current && !unmoved(current, placed, pose.height)) return // 利用者や KML の視点で動いた
+      if (touched || (current && !unmoved(current, placed, pose.height))) return // 利用者や KML の視点で動いた
       void target.set(pose)
     })
   })
+  return () => {
+    for (const type of inputs) globalThis.window?.removeEventListener(type, onInput, { capture: true })
+    unsubscribe()
+  }
 }
 
 // E2E テスト用の窓口（開発サーバーのときだけ。本番ビルドには出さない）

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CameraPose } from '../src/kml/camera'
 import { startCameraSync, useCameraStore, type CameraAccess } from '../src/store/cameraStore'
@@ -60,6 +61,21 @@ describe('エンジン切替のカメラの引き継ぎ', () => {
     done(pose(656))
     await later
     expect(cesium.get()).toEqual(moved)
+  })
+
+  it('待つ間に地図を操作したら（真下向きのズーム）、高さだけの変化でも置き直さない', async () => {
+    const area = document.body.appendChild(document.createElement('div'))
+    area.className = 'map-area'
+    const { later, done } = deferred()
+    const cesium = live(1)
+    useCameraStore.setState({ access: { '2d-maplibre': live(616, { handover: () => later }), '3d-cesium': cesium } })
+    go('3d-cesium')
+    area.dispatchEvent(new Event('wheel', { bubbles: true }))
+    cesium.move(pose(640))
+    done(pose(656))
+    await later
+    expect(cesium.get()).toEqual(pose(640))
+    area.remove()
   })
 
   it('待つ間に次のエンジンへ切り替えても、正確な位置は最後のエンジンに届く', async () => {

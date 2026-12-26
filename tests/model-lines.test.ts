@@ -13,6 +13,13 @@ describe('面をもつ形状の線は描かない（Issue #24）', () => {
     expect(out).toBe(mesh(tri) + mesh(line) + mesh('<triangles count="0"/>', line))
   })
 
+  it('COLLADA: 属性の引用符や空白の書き方が違っても、面を見つける', () => {
+    for (const attr of ["count='1'", 'count = "1"', "count\n=\n' 12 '"]) {
+      const face = `<triangles ${attr}><p>0 1 2</p></triangles>`
+      expect(prepareCollada(mesh(face, line))).toBe(mesh(face))
+    }
+  })
+
   it('COLLADA: constant の色は emission、無ければ黒', () => {
     expect(prepareCollada('<constant><transparency><float>1</float></transparency></constant>')).toContain('<diffuse><color>0 0 0 1</color></diffuse>')
     expect(prepareCollada('<constant><emission><color>1 0 0 1</color></emission></constant>')).toContain('<diffuse><color>1 0 0 1</color></diffuse>')

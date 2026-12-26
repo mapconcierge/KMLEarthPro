@@ -1,7 +1,7 @@
 // 面をもつ形状の線（稜線）は描かない（Issue #24）。SketchUp などの COLLADA は、面と同じ形状に稜線の <lines> を持ち、
 // Google Earth ではそれを目立たせない。線だけの形状は描く。原本のファイルは変えず、表示用に作るデータだけを直す
 
-const FILLED = /<(?:triangles|polylist|polygons|tristrips|trifans)\b[^>]*\bcount="0*[1-9]/
+const FILLED = /<(?:triangles|polylist|polygons|tristrips|trifans)\b[^>]*\bcount\s*=\s*["']\s*0*[1-9]/
 const LINES = /<(lines|linestrips)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g
 
 /**

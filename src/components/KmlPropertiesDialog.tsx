@@ -56,7 +56,7 @@ export default function KmlPropertiesDialog({ entry, onClose }: Props) {
           <dd>{props.source.kind === 'url' ? props.source.url : `ローカルファイル${props.source.fileName ? `（${props.source.fileName}）` : ''}`}</dd>
           <dt>内容</dt>
           <dd>
-            Placemark {counts.placemarks}・フォルダ {counts.folders}・地図画像 {counts.groundOverlays}・画面オーバーレイ {counts.screenOverlays}・ネットワークリンク {counts.networkLinks}
+            Placemark {counts.placemarks}・フォルダ {counts.folders}・地図画像 {counts.groundOverlays}・画面オーバーレイ {counts.screenOverlays}・ネットワークリンク {counts.networkLinks}・ツアー {counts.tours}
           </dd>
           <dt>視点</dt>
           <dd>

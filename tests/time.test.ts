@@ -127,7 +127,7 @@ describe('Cesium へ渡す id', () => {
   const ids = (kml: string) => Array.from(new DOMParser().parseFromString(indexFeatureIds(kml)!, 'application/xml').getElementsByTagName('*')).map((e) => e.getAttribute('id')).filter((v) => v?.startsWith(PATH_ID))
 
   it('文書の地物の位置と同じ id を振る（扱わない要素は数えない）', () => {
-    const kml = '<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document><gx:Tour/><Folder><Placemark id="old"/><NetworkLink/><GroundOverlay/></Folder><Placemark/></Document></kml>'
+    const kml = '<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document><gx:Track/><Folder><Placemark id="old"/><NetworkLink/><GroundOverlay/></Folder><Placemark/></Document></kml>'
     expect(ids(kml)).toEqual(['kmlpath:0/0', 'kmlpath:0/1', 'kmlpath:0/2', 'kmlpath:1'])
     expect(parseKml(kml).root.children).toHaveLength(2)
   })

@@ -166,6 +166,7 @@ function usesGx(f: Feature): boolean {
     (f.view ? isSeaFloor(f.view.altitudeMode) : false) ||
     (f.region ? isSeaFloor(f.region.box.altitudeMode) : false) ||
     (f.kind === 'Placemark' && geomUsesGx(f.geometry)) ||
+    (f.kind === 'Tour' && f.tag === 'gx:Tour') ||
     (f.kind === 'GroundOverlay' && (!!f.quad || (!!f.altitudeMode && isSeaFloor(f.altitudeMode)))) ||
     (f.kind === 'PhotoOverlay' && geomUsesGx(f.point))
   return own || ((f.kind === 'Document' || f.kind === 'Folder') && f.children.some(usesGx))
@@ -192,6 +193,7 @@ function feature(f: Feature, ind: string): string {
   else if (f.kind === 'ScreenOverlay') parts.push(...screenOverlayBody(f))
   else if (f.kind === 'PhotoOverlay') parts.push(...photoOverlayBody(f))
   else if (f.kind === 'NetworkLink') parts.push(num('refreshVisibility', f.refreshVisibility ? 1 : undefined), num('flyToView', f.flyToView ? 1 : undefined), ['Link', link(f.link, sub(f.keep, 'Link'))])
+  else if (f.kind === 'Tour') return `${ind}${element(f.tag, parts, f.keep, idAttr)}\n` // Playlist は keep にある
   else {
     const k = headKeep(f.keep)
     return `${ind}<${f.kind}${idAttr}${attrText(k?.a)}>${mergeParts(f.kind, parts, k?.x)}\n${childrenXml(f, ind + '  ')}${ind}</${f.kind}>\n`

@@ -23,6 +23,7 @@ import type {
 
   Style,
   StyleMap,
+  TourItem,
 } from './types'
 
 // ---- XML ヘルパ（名前空間は無視し localName で照合する。KML 2.0/2.1/2.2/2.3 と gx: 混在に対応） ----
@@ -410,7 +411,7 @@ function parsePhotoOverlay(el: Element, base: Omit<PhotoOverlay, 'kind'>, warnin
   }
 }
 
-const FEATURE_NAMES = ['Placemark', 'Folder', 'Document', 'NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay']
+const FEATURE_NAMES = ['Placemark', 'Folder', 'Document', 'NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay', 'Tour']
 const GEOMETRY_NAMES = ['Point', 'LineString', 'Polygon', 'Model', 'MultiGeometry']
 
 const VIEW_LEAVES = leaves(`longitude latitude altitude heading tilt ${ALT}`)
@@ -467,6 +468,8 @@ function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
   const name = el.localName
   if (!FEATURE_NAMES.includes(name)) return undefined
   const ns = (doc.namespaces ??= {})
+  // Tour は gx 拡張（または KML 2.3 の本体）のものだけ
+  if (name === 'Tour' && !['Tour', 'gx:Tour'].includes(qname(el, ns))) return undefined
   const container = name === 'Folder' || name === 'Document'
   const viewEl = child(el, 'LookAt') ?? child(el, 'Camera')
   const base = {
@@ -491,6 +494,22 @@ function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
   return keep ? { ...feature, keep } : feature
 }
 
+function parseTourItems(tour: Element, warnings: string[]): TourItem[] {
+  const playlist = child(tour, 'Playlist')
+  const items: TourItem[] = []
+  const skipped = new Set<string>()
+  for (const c of playlist ? children(playlist) : []) {
+    const duration = Math.max(num(c, 'duration', 0), 0)
+    if (c.localName === 'FlyTo') items.push({ type: 'flyTo', duration, mode: text(c, 'flyToMode') === 'smooth' ? 'smooth' : 'bounce', view: parseView(child(c, 'LookAt') ?? child(c, 'Camera')) })
+    else if (c.localName === 'Wait') items.push({ type: 'wait', duration })
+    else if (c.localName === 'TourControl') {
+      if ((text(c, 'playMode') ?? 'pause') === 'pause') items.push({ type: 'pause' })
+    } else skipped.add(c.nodeName)
+  }
+  for (const n of skipped) warnings.push(`ツアーの <${n}> は再生しません（保存では残します）`)
+  return items
+}
+
 type Base = Omit<Placemark, 'kind' | 'geometry'>
 
 function readFeature(el: Element, name: string, base: Base, geometry: Geometry | undefined, doc: KmlDocument, ns: Namespaces): Feature {
@@ -498,6 +517,7 @@ function readFeature(el: Element, name: string, base: Base, geometry: Geometry |
   if (name === 'GroundOverlay') return parseGroundOverlay(el, base, doc.warnings)
   if (name === 'ScreenOverlay') return parseScreenOverlay(el, base)
   if (name === 'PhotoOverlay') return parsePhotoOverlay(el, base, doc.warnings, ns)
+  if (name === 'Tour') return { kind: 'Tour', ...base, tag: qname(el, ns) as 'gx:Tour' | 'Tour', items: parseTourItems(el, doc.warnings) }
   if (name === 'NetworkLink') {
     const nl: NetworkLink = {
       kind: 'NetworkLink',

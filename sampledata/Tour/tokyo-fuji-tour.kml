@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+  <Document>
+    <name>Tour サンプル（東京タワー → 富士山）</name>
+    <gx:Tour>
+      <name>東京タワーから富士山へ</name>
+      <gx:Playlist>
+        <!-- 東京タワーを南から見る -->
+        <gx:FlyTo><gx:duration>4</gx:duration><gx:flyToMode>bounce</gx:flyToMode>
+          <LookAt><longitude>139.745433</longitude><latitude>35.658581</latitude><altitude>0</altitude><heading>0</heading><tilt>60</tilt><range>1500</range><altitudeMode>relativeToGround</altitudeMode></LookAt>
+        </gx:FlyTo>
+        <!-- 東京タワーのまわりを smooth で 1 周 -->
+        <gx:FlyTo><gx:duration>3</gx:duration><gx:flyToMode>smooth</gx:flyToMode><LookAt><longitude>139.745433</longitude><latitude>35.658581</latitude><altitude>0</altitude><heading>90</heading><tilt>60</tilt><range>1500</range><altitudeMode>relativeToGround</altitudeMode></LookAt></gx:FlyTo>
+        <gx:FlyTo><gx:duration>3</gx:duration><gx:flyToMode>smooth</gx:flyToMode><LookAt><longitude>139.745433</longitude><latitude>35.658581</latitude><altitude>0</altitude><heading>180</heading><tilt>60</tilt><range>1500</range><altitudeMode>relativeToGround</altitudeMode></LookAt></gx:FlyTo>
+        <gx:FlyTo><gx:duration>3</gx:duration><gx:flyToMode>smooth</gx:flyToMode><LookAt><longitude>139.745433</longitude><latitude>35.658581</latitude><altitude>0</altitude><heading>270</heading><tilt>60</tilt><range>1500</range><altitudeMode>relativeToGround</altitudeMode></LookAt></gx:FlyTo>
+        <gx:FlyTo><gx:duration>3</gx:duration><gx:flyToMode>smooth</gx:flyToMode><LookAt><longitude>139.745433</longitude><latitude>35.658581</latitude><altitude>0</altitude><heading>360</heading><tilt>60</tilt><range>1500</range><altitudeMode>relativeToGround</altitudeMode></LookAt></gx:FlyTo>
+        <gx:Wait><gx:duration>2</gx:duration></gx:Wait>
+        <!-- ここで一時停止。▶ で続きへ -->
+        <gx:TourControl><gx:playMode>pause</gx:playMode></gx:TourControl>
+        <gx:FlyTo><gx:duration>8</gx:duration><gx:flyToMode>bounce</gx:flyToMode>
+          <LookAt><longitude>138.727367</longitude><latitude>35.360626</latitude><altitude>0</altitude><heading>270</heading><tilt>65</tilt><range>15000</range><altitudeMode>relativeToGround</altitudeMode></LookAt>
+        </gx:FlyTo>
+      </gx:Playlist>
+    </gx:Tour>
+  </Document>
+</kml>

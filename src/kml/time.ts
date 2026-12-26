@@ -66,19 +66,33 @@ export function inTime(doc: KmlDocument, key: string, range: Interval | null, in
 
 const INPUT = /^(-?\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2})(?:[ T](\d{1,2}):(\d\d)(?::(\d\d))?)?)?)?$/
 
-/** 表示・入力用の日時（UTC）。YYYY-MM-DD HH:mm:ss */
-export function formatTime(t: number): string {
-  const d = new Date(t)
+export const DAY = 86_400_000
+
+/** 時刻 t での、タイムゾーン zone（IANA 名）と UTC の差（ms）。'UTC' は 0 */
+export function zoneOffset(t: number, zone: string): number {
+  if (zone === 'UTC') return 0
+  // 古い年は、紀元や地方平均時の扱いが要るので、1800 年の値を使う
+  const at = Math.floor(Math.max(t, Date.UTC(1800, 0, 1)) / 1000) * 1000
+  let format = formats.get(zone)
+  if (!format) formats.set(zone, (format = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })))
+  const v = Object.fromEntries(format.formatToParts(at).map((p) => [p.type, Number(p.value)]))
+  return Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute, v.second) - at
+}
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** 表示・入力用の日時。YYYY-MM-DD HH:mm:ss（zone の時刻） */
+export function formatTime(t: number, zone = 'UTC'): string {
+  const d = new Date(t + zoneOffset(t, zone))
   const y = d.getUTCFullYear()
   const two = (n: number) => String(n).padStart(2, '0')
   return `${y < 0 ? '-' : ''}${String(Math.abs(y)).padStart(4, '0')}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}`
 }
 
 /**
- * 手入力の日時（UTC）。年・年月・年月日・時分・時分秒まで。side が start なら期間の始め、end なら終わりを返す
+ * 手入力の日時（zone の時刻）。年・年月・年月日・時分・時分秒まで。side が start なら期間の始め、end なら終わりを返す
  * （'2000' の end は 2000 年の最後）。読めない・実在しない日時は undefined
  */
-export function parseTimeInput(text: string, side: 'start' | 'end'): number | undefined {
+export function parseTimeInput(text: string, side: 'start' | 'end', zone = 'UTC'): number | undefined {
   const m = INPUT.exec(text.trim())
   if (!m) return undefined
   const [, y, mo, d, h, mi, s] = m
@@ -90,11 +104,36 @@ export function parseTimeInput(text: string, side: 'start' | 'end'): number | un
   const range = parseKmlDate(kml)
   if (!range) return undefined
   // 2 月 30 日・25 時などは、繰り上がるので、書き戻して確かめる
-  const back = formatTime(range[0]).replace(' ', 'T')
-  if (!back.startsWith(kml)) return undefined
-  if (side === 'start') return range[0]
+  if (!formatTime(range[0]).replace(' ', 'T').startsWith(kml)) return undefined
+  // 読んだ値は zone の壁時計の時刻なので、UTC へ直す（夏時間の境目のために 2 回）
+  const utc = (wall: number) => wall - zoneOffset(wall - zoneOffset(wall, zone), zone)
+  // 夏時間の始まりで飛ばされる時刻は、存在しない（日付だけの指定は、0 時が飛ぶ地域でも受け付ける）
+  if (h && !formatTime(utc(range[0]), zone).replace(' ', 'T').startsWith(kml)) return undefined
+  if (side === 'start') return utc(range[0])
   // 時分まで・秒までの指定は、その分・秒の終わりまで含める
-  return h ? range[0] + (s ? 999 : 59_999) : range[1]
+  return utc(h ? range[0] + (s ? 999 : 59_999) : range[1])
+}
+
+/**
+ * 再生で出す期間。at から幅 width だが、次に進む量 step の方が大きければ step まで広げる（間の地物を飛ばさない）。
+ * 次の回は、返した期間の始め + step から
+ */
+export function playFrame(at: number, width: number, step: number, [min, max]: Interval): Interval {
+  const start = Math.max(min, Math.min(at, max - width))
+  return [start, Math.min(start + Math.max(width, step), max)]
+}
+
+/** 利用者が選んだ期間。default は、データの最初の時刻から 1 日未満 */
+export type TimeSelection = { mode: 'default' } | { mode: 'user'; range: Interval | null }
+
+/** 実際に絞り込む期間（null は全期間）。選んだ期間がデータの範囲と重ならなければ、既定に戻る */
+export function resolveRange(selected: TimeSelection, [min, max]: Interval): Interval | null {
+  if (selected.mode === 'user') {
+    const r = selected.range
+    if (!r) return null
+    if (r[0] <= max && r[1] >= min) return fitRange(r, [min, max])
+  }
+  return max - min < DAY ? null : [min, min + DAY - 1]
 }
 
 /** 選んでいる期間を、スライダーの範囲に合わせる。重ならない・全体を覆うときは null（全期間） */

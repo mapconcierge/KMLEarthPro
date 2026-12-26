@@ -65,9 +65,12 @@ for (const [engine, extrude] of ['MapLibre GL JS', 'Navara 3D', 'CesiumJS'].flat
     await page.waitForTimeout(3000)
     await dropText(page, 't.kml', kml(extrude))
 
-    const slider = page.getByRole('group', { name: '時間' })
-    await expectRange(page, '1990-01-01 00:00:00', '2010-12-31 23:59:59')
+    const slider = page.getByRole('group', { name: '時間', exact: true })
+    // 既定は、最初の時刻から 1 日未満
+    await expectRange(page, '1990-01-01 00:00:00', '1990-01-01 23:59:59')
     const poll = () => expect.poll(() => seen(page), { timeout: 90_000, intervals: [2000] })
+    await poll().toEqual(['green', 'magenta', 'red'])
+    await slider.getByRole('button', { name: '全期間' }).click()
     // 全期間では何も隠さない（赤は黄に隠れることがある）
     await poll().toEqual(expect.arrayContaining(['green', 'magenta']))
     await expect(page.locator('.screen-overlays img')).toHaveCount(1)
@@ -99,8 +102,11 @@ test('MapLibre: 高度つきの地物が上限を超えても、時間を絞っ�
   await page.waitForFunction(() => (window as any).__kmlEarthPro)
   await dropText(page, 'many.kml', `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${body}</Document></kml>`)
   const count = () => page.evaluate(() => (window as any).__kmlEarthPro.debug['maplibre-elevated']().count as number)
+  // 既定の期間（1990 年の最初の 1 日）では 500 本、全期間でも上限の 500 本
   await expect.poll(count).toBe(500)
-  await page.getByRole('group', { name: '時間' }).getByRole('slider', { name: '開始' }).fill('600')
+  const time = page.getByRole('group', { name: '時間', exact: true })
+  await time.getByRole('slider', { name: '終了' }).fill('1000')
+  await time.getByRole('slider', { name: '開始' }).fill('600')
   await expect.poll(count).toBe(2)
   await page.getByRole('button', { name: '全期間' }).click()
   await expect.poll(count).toBe(500)
@@ -112,12 +118,14 @@ test('期間を選んだまま文書を隠しても、表示と絞り込みが�
   await page.waitForFunction(() => (window as any).__kmlEarthPro)
   await dropText(page, 'y1990.kml', one(1990))
   await dropText(page, 'y2010.kml', one(2010))
-  const slider = page.getByRole('group', { name: '時間' })
+  const slider = page.getByRole('group', { name: '時間', exact: true })
+  await page.getByRole('button', { name: '全期間' }).click()
   await expectRange(page, '1990-01-01 00:00:00', '2011-12-31 23:59:59')
   await slider.getByRole('slider', { name: '終了' }).fill('30')
   await page.getByRole('checkbox', { name: /y1990.*を表示/ }).uncheck()
-  await expectRange(page, '2010-01-01 00:00:00', '2011-12-31 23:59:59')
-  await expect(slider.getByRole('button', { name: '全期間' })).toBeDisabled()
+  // 選んでいた 1990 年は残らないので、残った文書の既定の期間になる
+  await expectRange(page, '2010-01-01 00:00:00', '2010-01-01 23:59:59')
+  await expect(slider.getByRole('button', { name: '全期間' })).toBeEnabled()
 })
 
 test('期間を、日時まで手入力できる', async ({ page }) => {
@@ -125,6 +133,7 @@ test('期間を、日時まで手入力できる', async ({ page }) => {
   await page.goto('./')
   await page.waitForFunction(() => (window as any).__kmlEarthPro)
   await dropText(page, 'h.kml', `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${stamp('2020-05-01T09:00:00Z', 35)}${stamp('2020-05-01T18:30:00Z', 35.1)}</Document></kml>`)
+  // 1 日に満たないデータは、はじめから全部
   await expectRange(page, '2020-05-01 09:00:00', '2020-05-01 18:30:00')
   const start = page.getByLabel('開始の日時')
   const end = page.getByLabel('終了の日時')
@@ -164,4 +173,46 @@ test('CesiumJS: 標準の時計とタイムラインは出さない', async ({ p
   await page.getByRole('button', { name: /CesiumJS/ }).click()
   await expect(page.locator('.cesium-widget canvas')).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('.cesium-viewer-timelineContainer, .cesium-viewer-animationContainer')).toHaveCount(0)
+})
+
+test('時間のオプション: タイムゾーン・前後の期間・速さと繰り返し再生', async ({ page }) => {
+  const stamp = (w: string, lat: number) => `<Placemark>${when(w)}<Point><coordinates>139,${lat}</coordinates></Point></Placemark>`
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro)
+  await dropText(page, 'o.kml', `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${stamp('2022-09-02T23:55:00Z', 35)}${stamp('2022-09-12T00:00:00Z', 35.1)}</Document></kml>`)
+  await expectRange(page, '2022-09-02 23:55:00', '2022-09-03 23:54:59')
+  const slider = page.getByRole('group', { name: '時間', exact: true })
+
+  await slider.getByRole('button', { name: '次の期間' }).click()
+  await expectRange(page, '2022-09-03 23:55:00', '2022-09-04 23:54:59')
+  await slider.getByRole('button', { name: '前の期間' }).click()
+  await expectRange(page, '2022-09-02 23:55:00', '2022-09-03 23:54:59')
+
+  await slider.getByRole('button', { name: '日付と時間のオプション' }).click()
+  const options = page.getByRole('dialog', { name: '日付と時間のオプション' })
+  await options.getByLabel('特定のタイムゾーン').check()
+  await options.getByLabel('タイムゾーン', { exact: true }).selectOption('Asia/Tokyo')
+  await expectRange(page, '2022-09-03 08:55:00', '2022-09-04 08:54:59')
+  await expect(slider).toContainText('UTC+09:00')
+  await options.getByLabel('UTC（協定世界時）').check()
+
+  // 最高速で繰り返し再生すると、終わりを越えて最初へ戻り、止まらない
+  await options.getByLabel('アニメーション速度').fill('100')
+  await options.getByLabel('繰り返し再生').check()
+  await options.getByRole('button', { name: 'OK' }).click()
+  await slider.getByRole('button', { name: '再生' }).click()
+  await page.waitForTimeout(8000)
+  await expect(slider.getByRole('button', { name: '一時停止' })).toBeVisible()
+  await slider.getByRole('button', { name: '一時停止' }).click()
+  // 止めると、窓の幅は元の 1 日未満に戻る
+  const at = async (label: string) => Date.parse((await page.getByLabel(label).inputValue()).replace(' ', 'T') + 'Z')
+  expect((await at('終了の日時')) - (await at('開始の日時'))).toBeLessThan(86_400_000)
+
+  // 繰り返さなければ、終わりで止まる
+  await slider.getByRole('button', { name: '日付と時間のオプション' }).click()
+  await options.getByLabel('繰り返し再生').uncheck()
+  await options.getByRole('button', { name: 'OK' }).click()
+  await slider.getByRole('button', { name: '再生' }).click()
+  await expect(slider.getByRole('button', { name: '再生' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByLabel('終了の日時')).toHaveValue('2022-09-12 00:00:00')
 })

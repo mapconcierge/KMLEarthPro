@@ -37,3 +37,4 @@
   cursor: pointer;
 }
 .kml-balloon-close:hover { color: #fff; }
+.kml-balloon-body .kml-time { margin-top: 6px; color: #aaa; font-size: 0.75rem; }

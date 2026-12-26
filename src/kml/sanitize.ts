@@ -53,7 +53,7 @@ export function sanitizeHtml(html: string): string {
   return box.innerHTML
 }
 
-/** BalloonStyle の text テンプレートの $[name] / $[description] を置き換える（HTML 浄化の前に呼ぶ） */
-export function expandBalloonText(template: string, name: string, description: string): string {
-  return template.replace(/\$\[(name|description)\]/g, (_, k: string) => (k === 'name' ? name : description))
+/** BalloonStyle の text テンプレートの $[名前] を置き換える（HTML 浄化の前に呼ぶ）。知らない名前は、そのまま残す */
+export function expandBalloonText(template: string, values: Record<string, string>): string {
+  return template.replace(/\$\[([^\]]+)\]/g, (all, k: string) => (Object.hasOwn(values, k) ? values[k] : all))
 }

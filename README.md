@@ -96,6 +96,7 @@ Sample files for trying the app are in [`sampledata/`](sampledata/) — free to 
 | `GroundImageOverlay/` | GroundOverlay that places a map image (KMZ) |
 | `ScreenOverlay/` | A screen-fixed ScreenOverlay, and a hierarchical NetworkLink to the Historical Agro-Environmental Viewing System (`habs_cc.kml`) |
 | `TourList/` | A list of cities for sightseeing tours (`WorldCities_list.csv`: date, city, country, target area, Instagram URL; `tour_coordinates.csv`: ID and latitude/longitude per city, WGS84; run `node scripts/gen-tour-places.mjs` after editing) |
+| `TimeSpan/` | Data for trying the time slider (a KMZ of Tokyo's population over time). A third-party work, not covered by CC BY-SA 4.0 ([details](sampledata/README.md)) |
 | `IconList/` | A list of Google's sample icons (© Google) (`google_maps_icons_list.csv`; a list of URLs — the images are not included) |
 | `SuperOverlay/` | SuperOverlay (hierarchical NetworkLink + Region): a Google Earth Pro KMZ (43 MB) and a MapTiler folder (load it by dropping the whole folder) |
 

@@ -76,14 +76,14 @@ describe('ツアーの時間の表とカメラ', () => {
 
   it('姿勢から始めても、続く LookAt どうしは注視点のまわりを回る', () => {
     const camera: Key = { kind: 'camera', v: [139, 35, 5000, 0, -90, 0] }
-    const tl = buildTimeline(camera, [fly(look(139, 35, 0)), fly(look(139, 35, 180))])
+    const tl = buildTimeline(camera, [fly(look(139, 35, 0)), fly(look(139, 35, 120))])
     expect(frameAt(tl, 2)).toMatchObject({ targetHeight: 0 })
     const { pose, targetHeight } = frameAt(tl, 3)
     expect(targetHeight).toBe(0)
-    // 途中は、方位 90 度。カメラは注視点の西で、緯度は注視点と同じ
-    expect(pose.heading).toBeCloseTo(90, 6)
-    expect(pose.lat).toBeCloseTo(35, 9)
-    expect(pose.lng).toBeLessThan(139)
+    // 途中は、方位 60 度。注視点からの水平の距離は変わらない（姿勢を直線で補間すると、近づいてしまう）
+    expect(pose.heading).toBeCloseTo(60, 6)
+    const horizontal = Math.hypot((pose.lng - 139) * 111_320 * Math.cos((35 * Math.PI) / 180), (pose.lat - 35) * 110_540)
+    expect(horizontal).toBeCloseTo(1000 * Math.SQRT1_2, 0)
   })
 
   it('続けて飛ぶ smooth は、つなぎ目で止まらない。bounce は止まる', () => {

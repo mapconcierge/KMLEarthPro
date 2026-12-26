@@ -1,6 +1,8 @@
 // 文書モデルが扱わない要素・属性を、XML の断片のまま持ち、保存で書き戻すための部品（読み込んだ内容を失わない）。
 // parse.ts は「読んだ要素の表（Spec）」に無いものを Keep に集め、serialize.ts は element() で XSD の順序の位置に戻す
 
+import { claimPrefix } from './namespaces'
+
 /** 断片のままの要素。n は接頭辞つきの名前（KML の要素は接頭辞なし） */
 export interface RawXml {
   n: string
@@ -33,8 +35,7 @@ export function qname(el: Element, ns: Namespaces): string {
   if (isKmlNs(uri)) return el.localName
   const prefix = KNOWN_PREFIX[uri!] ?? el.prefix
   if (!prefix) return el.localName
-  ns[prefix] = uri!
-  return `${prefix}:${el.localName}`
+  return `${claimPrefix(ns, prefix, uri!)}:${el.localName}`
 }
 
 const escText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -48,11 +49,12 @@ function attributes(el: Element, ns: Namespaces): Record<string, string> {
   for (const a of Array.from(el.attributes)) {
     if (isXmlns(a.name)) continue
     const i = a.name.indexOf(':')
+    let name = a.name
     if (i > 0 && a.name.slice(0, i) !== 'xml') {
       const uri = a.namespaceURI ?? el.lookupNamespaceURI(a.name.slice(0, i))
-      if (uri && uri !== XML_NS) ns[a.name.slice(0, i)] = uri
+      if (uri && uri !== XML_NS) name = `${claimPrefix(ns, a.name.slice(0, i), uri)}${a.name.slice(i)}`
     }
-    out[a.name] = a.value
+    out[name] = a.value
   }
   return out
 }

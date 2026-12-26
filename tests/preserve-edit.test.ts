@@ -61,4 +61,35 @@ describe('編集・統合・コピー・移動でも、扱わない内容が残�
     has(out, '<when>2010-05-28T02:02:09Z</when>')
     expect(stripTimePrimitives('<kml/>')).toBeNull()
   })
+
+  const doc = (body: string, root = '') => parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2"${root}><Document>${body}</Document></kml>`)
+  const data = (uri: string, v: string) => `<Placemark><ExtendedData xmlns:data="${uri}"><data:v data:u="${v}">${v}</data:v></ExtendedData></Placemark>`
+  /** 保存した文書の中の data 要素を、名前空間の URI と値の組にする */
+  const bindings = (xml: string) => {
+    const dom = new DOMParser().parseFromString(xml, 'application/xml')
+    return Array.from(dom.getElementsByTagName('*')).filter((e) => e.localName === 'v').map((e) => `${e.namespaceURI}=${e.textContent}:${e.getAttributeNS(e.namespaceURI, 'u')}`).sort()
+  }
+  const BOTH = ['urn:first=1:1', 'urn:second=2:2']
+
+  it('同じ接頭辞が別の URI を指すときは、付け替える（1 つの文書の中）', () => {
+    expect(bindings(serializeKml(doc(data('urn:first', '1') + data('urn:second', '2'))))).toEqual(BOTH)
+  })
+
+  it('同じ接頭辞が別の URI を指すときは、付け替える（統合と移動）', () => {
+    const a = doc(data('urn:first', '1'))
+    const b = doc(data('urn:second', '2'))
+    const merged = mergeLayers({ kind: 'folder', name: 'm', children: [{ kind: 'layer', name: 'a', doc: a }, { kind: 'layer', name: 'b', doc: b }] }).doc
+    expect(bindings(serializeKml(merged))).toEqual(BOTH)
+    const moved = transplantFeature({ doc: b }, [0], { doc: a })!
+    const next = insertFeatureAt(a, [], null, moved.feature)!
+    expect(bindings(serializeKml({ ...next, namespaces: { ...a.namespaces, ...moved.namespaces } }))).toEqual(BOTH)
+  })
+
+  it('Schema の付け替え先は、持ち込む id と重ねない', () => {
+    const source = doc('<Schema id="x" name="a"/><Schema id="m1-x" name="b"/><Folder><Placemark><ExtendedData><SchemaData schemaUrl="#x"/><SchemaData schemaUrl="#m1-x"/></ExtendedData></Placemark></Folder>')
+    const moved = transplantFeature({ doc: source }, [0], { doc: doc('<Schema id="x" name="other"/>') })!
+    const ids = moved.schemas!.map((s) => /id="([^"]*)"/.exec(s.xml)![1])
+    expect(ids.sort()).toEqual(['m1-x', 'm2-x'])
+    expect(JSON.stringify(moved.feature)).toContain('#m2-x')
+  })
 })

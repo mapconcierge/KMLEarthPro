@@ -1,4 +1,5 @@
 import { folderOf, PENDING_ID, type KmlEntry, type PanelFolder } from '../store/kmlStore'
+import { alignNamespaces } from './namespaces'
 import { renameSchema, renameSchemaRefs, schemaId, schemasOf, withoutSchemas, withSchemas } from './schema'
 import type { Feature, Folder, KmlDocument, Style, StyleMap, Geometry } from './types'
 
@@ -109,7 +110,7 @@ export function mergeLayers(root: MergeFolder): { doc: KmlDocument; files: Recor
       return { kind: 'Folder', name: node.name, visibility: true, open: true, children: node.children.map(visit) }
     }
     const i = n++
-    let doc = prefixStyleIds(node.doc, `l${i}-`)
+    let doc = prefixStyleIds(alignNamespaces(node.doc, namespaces), `l${i}-`)
     const own = node.files && Object.keys(node.files).length > 0
     if (own) {
       doc = prefixRelativeHrefs(doc, `l${i}/`)

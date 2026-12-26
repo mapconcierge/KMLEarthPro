@@ -3,6 +3,8 @@ import { screenOverlayLayout, screenOverlays, type Dim } from '../kml/screen-ove
 import { resolveIconHref, upgradeInsecureUrl } from '../kml/style'
 import type { ScreenOverlay } from '../kml/types'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
+import { timeKeys } from '../store/shownFeatures'
+import { useTimeStore } from '../store/timeStore'
 
 // ScreenOverlay（画面に固定の画像。凡例・ロゴなど）を、地図の領域の上に HTML の <img> で描く。
 // 3 エンジン共通の 1 つの層なので、エンジンを切り替えても同じ見た目になる（CesiumJS の KmlDataSource は
@@ -69,6 +71,7 @@ function ScreenOverlayImage({ item, screen, z }: { item: Item; screen: Dim; z: n
 export default function ScreenOverlays() {
   const allEntries = useKmlStore((s) => s.entries)
   const entries = useMemo(() => visibleEntries(allEntries), [allEntries])
+  const range = useTimeStore((s) => s.range)
   const ref = useRef<HTMLDivElement>(null)
   const [screen, setScreen] = useState<Dim>({ w: 0, h: 0 })
 
@@ -87,15 +90,16 @@ export default function ScreenOverlays() {
     const out: (Item & { drawOrder: number; order: number })[] = []
     for (const e of entries) {
       if (!e.doc) continue
+      const keys = timeKeys(entries, e, range)
       for (const f of screenOverlays(e.doc)) {
-        if (!f.visible) continue
+        if (!f.visible || (keys && !keys.has(f.path.join('/')))) continue
         const url = resolveIconHref(f.overlay.href, e.resources, e.base?.url)
         if (!url) continue
         out.push({ key: `${e.id}/${f.path.join('/')}`, overlay: f.overlay, url, drawOrder: f.overlay.drawOrder ?? 0, order: out.length })
       }
     }
     return out.sort((a, b) => a.drawOrder - b.drawOrder || a.order - b.order)
-  }, [entries])
+  }, [entries, range])
 
   return (
     <div className="screen-overlays" ref={ref} aria-hidden="true">

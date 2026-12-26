@@ -1,0 +1,116 @@
+import { test, expect, type Page } from '@playwright/test'
+import { dropText } from './helpers'
+
+/**
+ * 時間スライダー: 同じ場所・同じ名前の時系列（赤 = 1990、黄 = 2010）が入れ替わり、時刻の無い地物（緑）は残る。
+ * 地図画像（紫、1990）と画面固定の画像（1990）も消える。3 エンジン
+ */
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGP4z/CfJMQwqmFUw/DVAAAg0/4QF5nKuAAAAABJRU5ErkJggg=='
+const square = (w: number, s: number, size = 0.02, z?: number) => [[w, s], [w + size, s], [w + size, s + size], [w, s + size], [w, s]].map((p) => (z === undefined ? p : [...p, z]).join(',')).join(' ')
+const polygon = (color: string, w: number, time: string, extrude = false) =>
+  `<Placemark><name>s</name>${time}<Style><PolyStyle><color>${color}</color><outline>0</outline></PolyStyle></Style><Polygon>${extrude ? '<extrude>1</extrude><altitudeMode>relativeToGround</altitudeMode>' : ''}<outerBoundaryIs><LinearRing><coordinates>${square(w, 35, 0.02, extrude ? 100 : undefined)}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`
+const when = (w: string) => `<TimeStamp><when>${w}</when></TimeStamp>`
+const kml = (extrude: boolean) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>t</name>
+<LookAt><longitude>139.02</longitude><latitude>35.01</latitude><range>12000</range></LookAt>
+${polygon('ff0000ff', 138.99, when('1990'), extrude)}${polygon('ff00ffff', 138.99, when('2010'), extrude)}${polygon('ff00ff00', 139.03, '', extrude)}
+<GroundOverlay>${when('1990')}<Icon><href>${PNG}</href></Icon><LatLonBox><north>35.045</north><south>35.025</south><east>139.03</east><west>139.01</west></LatLonBox></GroundOverlay>
+<ScreenOverlay>${when('1990')}<Icon><href>${PNG}</href></Icon><overlayXY x="1" y="1" xunits="fraction" yunits="fraction"/><screenXY x="1" y="1" xunits="fraction" yunits="fraction"/><size x="16" y="16" xunits="pixels" yunits="pixels"/></ScreenOverlay>
+</Document></kml>`
+
+test.use({ screenshot: 'only-on-failure' })
+
+/** 地図の中ほどの、赤・黄・緑・紫の画素数 */
+async function colors(page: Page) {
+  const box = (await page.locator('.map-area').boundingBox())!
+  // スライダーと右上の画面固定の画像を除く
+  const shot = (await page.screenshot({ clip: { x: box.x + 40, y: box.y + 60, width: box.width - 80, height: box.height - 180 } })).toString('base64')
+  return page.evaluate(async (shot) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + shot
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const d = ctx.getImageData(0, 0, img.width, img.height).data
+    const n = { red: 0, yellow: 0, green: 0, magenta: 0 }
+    for (let i = 0; i < d.length; i += 4) {
+      const [R, G, B] = [d[i], d[i + 1], d[i + 2]]
+      if (R > G + 50 && R > B + 50) n.red++
+      else if (G > R + 30 && G > B + 40) n.green++
+      else if (R > B + 60 && G > B + 60) n.yellow++
+      else if (R > G + 50 && B > G + 50) n.magenta++
+    }
+    return n
+  }, shot)
+}
+
+const seen = (page: Page) => colors(page).then((n) => Object.entries(n).filter(([, v]) => v > 500).map(([k]) => k).sort())
+
+for (const [engine, extrude] of ['MapLibre GL JS', 'Navara 3D', 'CesiumJS'].flatMap((e) => [[e, false], [e, true]] as const)) {
+  test(`${engine}: 時間の範囲で、表示する地物が変わる${extrude ? '（押し出し）' : ''}`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.addInitScript(() => {
+      ;(window as any).__KMLEARTHPRO_LAYER_DEFAULTS__ = { eox: false, imagery: false, basemap: false, plateau: false, globalBuildings: false, terrain: false }
+    })
+    await page.goto('./')
+    await page.waitForFunction(() => (window as any).__kmlEarthPro)
+    await page.getByRole('button', { name: new RegExp(engine) }).click()
+    await page.waitForTimeout(3000)
+    await dropText(page, 't.kml', kml(extrude))
+
+    const slider = page.getByRole('group', { name: '時間' })
+    await expect(slider).toContainText('1990-01-01 〜 2010-12-31')
+    const poll = () => expect.poll(() => seen(page), { timeout: 90_000, intervals: [2000] })
+    // 全期間では何も隠さない（赤は黄に隠れることがある）
+    await poll().toEqual(expect.arrayContaining(['green', 'magenta']))
+    await expect(page.locator('.screen-overlays img')).toHaveCount(1)
+
+    await slider.getByLabel('開始').fill('600')
+    await poll().toEqual(['green', 'yellow'])
+    await expect(page.locator('.screen-overlays img')).toHaveCount(0)
+
+    await slider.getByLabel('開始').fill('0')
+    await slider.getByLabel('終了').fill('20')
+    await poll().toEqual(['green', 'magenta', 'red'])
+    await expect(page.locator('.screen-overlays img')).toHaveCount(1)
+    await page.screenshot({ path: test.info().outputPath('early.png') })
+
+    await slider.getByRole('button', { name: '全期間' }).click()
+    await poll().toEqual(expect.arrayContaining(['green', 'magenta']))
+
+    // 再生すると、窓が終わりへ進み、黄が残る
+    await slider.getByRole('button', { name: '再生' }).click()
+    await expect(slider.getByRole('button', { name: '再生' })).toBeVisible({ timeout: 60_000 })
+    await poll().toEqual(['green', 'yellow'])
+  })
+}
+
+test('MapLibre: 高度つきの地物が上限を超えても、時間を絞った中から描く', async ({ page }) => {
+  const line = (year: number, i: number) => `<Placemark>${when(String(year))}<LineString><altitudeMode>relativeToGround</altitudeMode><coordinates>139,${35 + i / 10000},50 139.01,${35 + i / 10000},50</coordinates></LineString></Placemark>`
+  const body = Array.from({ length: 500 }, (_, i) => line(1990, i)).join('') + line(2010, 600) + line(2010, 601)
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro)
+  await dropText(page, 'many.kml', `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${body}</Document></kml>`)
+  const count = () => page.evaluate(() => (window as any).__kmlEarthPro.debug['maplibre-elevated']().count as number)
+  await expect.poll(count).toBe(500)
+  await page.getByRole('group', { name: '時間' }).getByLabel('開始').fill('600')
+  await expect.poll(count).toBe(2)
+  await page.getByRole('button', { name: '全期間' }).click()
+  await expect.poll(count).toBe(500)
+})
+
+test('期間を選んだまま文書を隠しても、表示と絞り込みが食い違わない', async ({ page }) => {
+  const one = (year: number) => `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>y${year}</name><Placemark>${when(String(year))}<Point><coordinates>139,35</coordinates></Point></Placemark><Placemark>${when(String(year + 1))}<Point><coordinates>139,35.1</coordinates></Point></Placemark></Document></kml>`
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro)
+  await dropText(page, 'y1990.kml', one(1990))
+  await dropText(page, 'y2010.kml', one(2010))
+  const slider = page.getByRole('group', { name: '時間' })
+  await expect(slider).toContainText('1990-01-01 〜 2011-12-31')
+  await slider.getByLabel('終了').fill('30')
+  await page.getByRole('checkbox', { name: /y1990.*を表示/ }).uncheck()
+  await expect(slider).toContainText('2010-01-01 〜 2011-12-31')
+  await expect(slider.getByRole('button', { name: '全期間' })).toBeDisabled()
+})

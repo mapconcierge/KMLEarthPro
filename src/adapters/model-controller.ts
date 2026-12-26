@@ -3,6 +3,8 @@ import { registerDebug } from '../debug'
 import { loadModelAsset, type AssetContext } from '../kml/model-asset'
 import { modelHeights, type ModelHeights } from '../kml/model-pose'
 import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
+import { isFiltered, shownKeys } from '../store/shownFeatures'
+import { useTimeStore } from '../store/timeStore'
 import type { Feature, Geometry, KmlDocument, ModelGeom } from '../kml/types'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { useLayerStore } from '../store/layerStore'
@@ -32,8 +34,8 @@ interface Spec {
  * 文書の中の、表示する <Model>。visibility=0 の地物と、その配下は除く。表示範囲（view）があれば、
  * 無効な Region（範囲外・LOD 対象外）の配下も除く。key は FeaturePath を '/' で連結
  */
-export function documentModels(doc: KmlDocument, view?: RegionView | null): { key: string; geom: ModelGeom }[] {
-  const active = view && hasRegions(doc) ? visiblePlacemarkKeys(doc, view) : undefined
+export function documentModels(doc: KmlDocument, view?: RegionView | null, shown?: Set<string>): { key: string; geom: ModelGeom }[] {
+  const active = shown ?? (view && hasRegions(doc) ? visiblePlacemarkKeys(doc, view) : undefined)
   const out: { key: string; geom: ModelGeom }[] = []
   const models = (g: Geometry): ModelGeom[] => (g.type === 'Model' ? [g] : g.type === 'MultiGeometry' ? g.geometries.flatMap(models) : [])
   const walk = (f: Feature, path: number[]) => {
@@ -54,7 +56,7 @@ function specs(): Spec[] {
   const out: Spec[] = []
   for (const e of visibleEntries(entries)) {
     if (!e.doc) continue
-    for (const { key, geom } of documentModels(e.doc, view)) {
+    for (const { key, geom } of documentModels(e.doc, view, isFiltered(entries, e) ? shownKeys(entries, e, view) : undefined)) {
       if (`${e.id}/${key}` !== editing) out.push({ id: `${e.id}/${key}`, geom, ctx: { files: e.files, baseUrl: e.base?.url } })
     }
   }
@@ -109,6 +111,9 @@ export function attachModels(renderer: ModelRenderer): () => void {
     useKmlStore.subscribe((s, prev) => {
       // 表示範囲は、Region のある文書があるときだけ見る
       if (s.entries !== prev.entries || (s.view !== prev.view && s.entries.some((e) => e.doc && hasRegions(e.doc)))) void update()
+    }),
+    useTimeStore.subscribe((s, prev) => {
+      if (s.range !== prev.range) void update()
     }),
     useLayerStore.subscribe((s, prev) => {
       if (s.terrain !== prev.terrain) void update()

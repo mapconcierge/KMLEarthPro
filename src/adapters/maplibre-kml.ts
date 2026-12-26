@@ -394,6 +394,12 @@ export function setKmlHighlight(map: MlMap, id: string, keys: string[]): void {
 
 /** 表示する Placemark（kmlPath の集合）だけを地図のソースへ入れ直す。Region による表示切替用 */
 export function setKmlVisibleKeys(map: MlMap, id: string, full: FeatureCollection, keys: Set<string>): void {
+  // 高度つきの Polygon（fill-extrusion。別のソース）は、レイヤーの filter で絞る
+  const extrude = `${ids(id).extrude}-`
+  for (const layer of layerIdsByDoc.get(id) ?? []) {
+    if (!layer.startsWith(extrude) || !map.getLayer(layer)) continue
+    map.setFilter(layer, ['all', ['==', ['get', 'opQ'], Number(layer.slice(extrude.length))], ['in', ['get', 'kmlPath'], ['literal', [...keys]]]])
+  }
   const src = map.getSource(ids(id).src) as { setData?: (d: FeatureCollection) => void } | undefined
   src?.setData?.({
     type: 'FeatureCollection',

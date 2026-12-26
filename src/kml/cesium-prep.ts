@@ -138,14 +138,38 @@ export function stripTimePrimitives(kml: string): string | null {
   return times.length ? new XMLSerializer().serializeToString(doc) : null
 }
 
+/** 地物の位置を持たせた id の接頭辞 */
+export const PATH_ID = 'kmlpath:'
+const FEATURES = ['Document', 'Folder', 'Placemark', 'NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay']
+
+/**
+ * Placemark などの id を、文書内の位置（parseKml の FeaturePath）にした KML 文字列。Cesium のエンティティを
+ * 文書の地物に対応づけるため（名前と座標では、同じ場所の時系列を区別できない）。他の書き換えの前に呼ぶ
+ */
+export function indexFeatureIds(kml: string): string | null {
+  const doc = new DOMParser().parseFromString(kml, 'application/xml')
+  if (doc.getElementsByTagName('parsererror').length) return null
+  const features = (el: Element) => Array.from(el.children).filter((c) => FEATURES.includes(c.localName))
+  const walk = (el: Element, path: number[]) => {
+    if (el.localName !== 'Document' && el.localName !== 'Folder') el.setAttribute('id', `${PATH_ID}${path.join('/')}`)
+    else features(el).forEach((c, i) => walk(c, [...path, i]))
+  }
+  const top = features(doc.documentElement)
+  // parseKml と同じく、<kml> 直下が Document 1 つなら、それが根
+  if (top.length === 1 && top[0].localName === 'Document') walk(top[0], [])
+  else top.forEach((c, i) => walk(c, [i]))
+  return new XMLSerializer().serializeToString(doc)
+}
+
 /**
  * Cesium に渡すファイル。取り除く NetworkLink も、直す高度も無ければ元のファイルのまま。KMZ は同梱ファイルを保って組み直す。
  * heights を渡すと、absolute / relativeToGround のジオメトリの高度を楕円体高へ直す
  * （KmlDataSource はそれらをそのまま楕円体高として描くため。resolveKmlAltitudes 参照）
  */
-export async function prepareForCesium(file: File, heights?: HeightSources, probe?: ImageProbe, baseUrl?: string, resources?: Record<string, string>): Promise<File> {
+export async function prepareForCesium(file: File, heights?: HeightSources, probe?: ImageProbe, baseUrl?: string, resources?: Record<string, string>, index = false): Promise<File> {
   const { kml, files } = await readKmlFile(file)
-  let out = stripNetworkLinks(kml)
+  let out = index ? indexFeatureIds(kml) : null
+  out = stripNetworkLinks(out ?? kml) ?? out
   out = photoOverlaysToPlacemarks(out ?? kml) ?? out
   out = stripTimePrimitives(out ?? kml) ?? out
   if (baseUrl) out = absolutizeIconHrefs(out ?? kml, baseUrl) ?? out

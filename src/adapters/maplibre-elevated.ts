@@ -47,6 +47,8 @@ interface Entry {
   version: number
   nodes: Node[]
   keys: Set<string> | null
+  /** 上限を超える文書の、描き直し（表示する集合が変わったら、その中から上限まで描く） */
+  render?: () => void
 }
 
 const svgEl = <K extends 'line' | 'polyline' | 'polygon'>(tag: K) => document.createElementNS(SVG_NS, tag)
@@ -155,11 +157,9 @@ export function createElevatedLayer(map: MlMap, container: HTMLElement, deps: El
       const entry = entries.get(entryId) ?? { version: 0, nodes: [], keys: null }
       const version = ++entry.version
       entries.set(entryId, entry)
-      let items = collectElevated(doc)
-      if (items.length > MAX_ELEVATED_ITEMS) {
-        console.warn(`[MapLibre] 高度つきの地物が ${items.length} 件あります。先頭の ${MAX_ELEVATED_ITEMS} 件だけを描きます`)
-        items = items.slice(0, MAX_ELEVATED_ITEMS)
-      }
+      const items = collectElevated(doc)
+      const over = items.length > MAX_ELEVATED_ITEMS
+      if (over) console.warn(`[MapLibre] 高度つきの地物が ${items.length} 件あります。表示する中の先頭の ${MAX_ELEVATED_ITEMS} 件だけを描きます`)
       // 点のアイコン: 画像の大きさ・hotSpot・着色は、地表のレイヤーと同じ（prepareIcons）
       const pointFeatures: Feature[] = items
         .filter((it) => it.kind === 'point')
@@ -167,88 +167,94 @@ export function createElevatedLayer(map: MlMap, container: HTMLElement, deps: El
       const fc: FeatureCollection = { type: 'FeatureCollection', features: pointFeatures }
       const groups = await prepareIcons(fc)
       if (version !== entry.version) return // 読み込み中に、置き換え・削除された
-      clear(entry)
-      let pi = 0
-      for (const item of items) {
-        const node: Node = { item, svg: [] }
-        const style = item.style
-        const lineHex = style?.line?.color?.hex ?? '#ffffff'
-        const lineOp = style?.line?.color?.opacity ?? 1
-        if (item.kind === 'point') {
-          const p = pointFeatures[pi++].properties as ReturnType<typeof featureProps> & { iconGroup?: string; iconDisplayHeight?: number }
-          const pin = document.createElement('div')
-          pin.className = 'elev-pin'
-          pin.dataset.testid = 'elevated-pin'
-          pin.dataset.key = item.key
-          const g: IconGroup | undefined = p.iconGroup ? groups.get(p.iconGroup) : undefined
-          let below = 8
-          if (p.iconHref && g && p.iconDisplayHeight) {
-            const img = document.createElement('img')
-            img.className = 'elev-icon'
-            img.src = p.iconHref
-            img.alt = ''
-            img.draggable = false
-            img.style.height = `${p.iconDisplayHeight}px`
-            // hotSpot（座標に合わせる点）を、座標（pin の原点）に置く
-            img.style.transform = `translate(${(-(g.anchorX + 0.5) * 100).toFixed(2)}%, ${(-(1 - (g.anchorY + 0.5)) * 100).toFixed(2)}%)`
-            img.addEventListener('click', select(entryId, item.key))
-            pin.append(img)
-            below = g.belowPx
+      const pointOf = new Map(items.filter((it) => it.kind === 'point').map((it, i) => [it, pointFeatures[i]]))
+      const render = () => {
+        clear(entry)
+        const keys = entry.keys
+        const drawn = over ? items.filter((it) => !keys || keys.has(it.key)).slice(0, MAX_ELEVATED_ITEMS) : items
+        for (const item of drawn) {
+          const node: Node = { item, svg: [] }
+          const style = item.style
+          const lineHex = style?.line?.color?.hex ?? '#ffffff'
+          const lineOp = style?.line?.color?.opacity ?? 1
+          if (item.kind === 'point') {
+            const p = pointOf.get(item)!.properties as ReturnType<typeof featureProps> & { iconGroup?: string; iconDisplayHeight?: number }
+            const pin = document.createElement('div')
+            pin.className = 'elev-pin'
+            pin.dataset.testid = 'elevated-pin'
+            pin.dataset.key = item.key
+            const g: IconGroup | undefined = p.iconGroup ? groups.get(p.iconGroup) : undefined
+            let below = 8
+            if (p.iconHref && g && p.iconDisplayHeight) {
+              const img = document.createElement('img')
+              img.className = 'elev-icon'
+              img.src = p.iconHref
+              img.alt = ''
+              img.draggable = false
+              img.style.height = `${p.iconDisplayHeight}px`
+              // hotSpot（座標に合わせる点）を、座標（pin の原点）に置く
+              img.style.transform = `translate(${(-(g.anchorX + 0.5) * 100).toFixed(2)}%, ${(-(1 - (g.anchorY + 0.5)) * 100).toFixed(2)}%)`
+              img.addEventListener('click', select(entryId, item.key))
+              pin.append(img)
+              below = g.belowPx
+            } else {
+              const dot = document.createElement('span')
+              dot.className = 'elev-dot'
+              dot.style.background = p.pointColor
+              dot.addEventListener('click', select(entryId, item.key))
+              pin.append(dot)
+            }
+            if (p.name) {
+              const label = document.createElement('span')
+              label.className = 'elev-label'
+              label.textContent = p.name
+              label.style.top = `${below + 3}px`
+              label.style.fontSize = `${LABEL_PX * p.labelScale}px`
+              label.style.color = p.labelColor
+              label.style.opacity = String(p.labelOpacity)
+              const halo = p.labelHalo
+              label.style.textShadow = `-1px -1px 0 ${halo}, 1px -1px 0 ${halo}, -1px 1px 0 ${halo}, 1px 1px 0 ${halo}`
+              label.addEventListener('click', select(entryId, item.key))
+              pin.append(label)
+            }
+            root.append(pin)
+            node.pin = pin
+            if (item.extrude) {
+              const drop = svgEl('line')
+              drop.setAttribute('stroke', 'rgba(255,255,255,0.85)')
+              drop.setAttribute('stroke-width', '1')
+              drop.setAttribute('class', 'elev-drop')
+              svg.append(drop)
+              node.svg.push(drop)
+            }
           } else {
-            const dot = document.createElement('span')
-            dot.className = 'elev-dot'
-            dot.style.background = p.pointColor
-            dot.addEventListener('click', select(entryId, item.key))
-            pin.append(dot)
+            // 線・Polygon の輪: 持ち上げた折れ線（Polygon は閉じた輪）。extrude の線は、地面との間を帯で塗る
+            if (item.kind === 'line' && item.extrude) {
+              const wall = svgEl('polygon')
+              wall.setAttribute('fill', color(lineHex, Math.min(lineOp, 1) * 0.3))
+              wall.setAttribute('stroke', 'none')
+              svg.append(wall)
+              node.wall = wall
+            }
+            for (const _ring of item.rings) {
+              const el = item.kind === 'polygon' ? svgEl('polygon') : svgEl('polyline')
+              const outline = item.kind !== 'polygon' || style?.poly?.outline !== false
+              el.setAttribute('fill', 'none')
+              el.setAttribute('stroke', outline ? color(lineHex, lineOp) : 'none')
+              el.setAttribute('stroke-width', String(style?.line?.width ?? 1))
+              el.setAttribute('stroke-linejoin', 'round')
+              el.setAttribute('class', 'elev-line')
+              el.dataset.key = item.key
+              el.addEventListener('click', select(entryId, item.key))
+              svg.append(el)
+              node.svg.push(el)
+            }
           }
-          if (p.name) {
-            const label = document.createElement('span')
-            label.className = 'elev-label'
-            label.textContent = p.name
-            label.style.top = `${below + 3}px`
-            label.style.fontSize = `${LABEL_PX * p.labelScale}px`
-            label.style.color = p.labelColor
-            label.style.opacity = String(p.labelOpacity)
-            const halo = p.labelHalo
-            label.style.textShadow = `-1px -1px 0 ${halo}, 1px -1px 0 ${halo}, -1px 1px 0 ${halo}, 1px 1px 0 ${halo}`
-            label.addEventListener('click', select(entryId, item.key))
-            pin.append(label)
-          }
-          root.append(pin)
-          node.pin = pin
-          if (item.extrude) {
-            const drop = svgEl('line')
-            drop.setAttribute('stroke', 'rgba(255,255,255,0.85)')
-            drop.setAttribute('stroke-width', '1')
-            drop.setAttribute('class', 'elev-drop')
-            svg.append(drop)
-            node.svg.push(drop)
-          }
-        } else {
-          // 線・Polygon の輪: 持ち上げた折れ線（Polygon は閉じた輪）。extrude の線は、地面との間を帯で塗る
-          if (item.kind === 'line' && item.extrude) {
-            const wall = svgEl('polygon')
-            wall.setAttribute('fill', color(lineHex, Math.min(lineOp, 1) * 0.3))
-            wall.setAttribute('stroke', 'none')
-            svg.append(wall)
-            node.wall = wall
-          }
-          for (const _ring of item.rings) {
-            const el = item.kind === 'polygon' ? svgEl('polygon') : svgEl('polyline')
-            const outline = item.kind !== 'polygon' || style?.poly?.outline !== false
-            el.setAttribute('fill', 'none')
-            el.setAttribute('stroke', outline ? color(lineHex, lineOp) : 'none')
-            el.setAttribute('stroke-width', String(style?.line?.width ?? 1))
-            el.setAttribute('stroke-linejoin', 'round')
-            el.setAttribute('class', 'elev-line')
-            el.dataset.key = item.key
-            el.addEventListener('click', select(entryId, item.key))
-            svg.append(el)
-            node.svg.push(el)
-          }
+          entry.nodes.push(node)
         }
-        entry.nodes.push(node)
       }
+      entry.render = over ? render : undefined
+      render()
       schedule()
     },
     /** 文書を外す（読み込み中のものは、読み込み後に捨てる） */
@@ -265,6 +271,7 @@ export function createElevatedLayer(map: MlMap, container: HTMLElement, deps: El
       const entry = entries.get(entryId)
       if (!entry) return
       entry.keys = keys
+      entry.render?.()
       schedule()
     },
     /** 描画中の項目数（E2E 用） */

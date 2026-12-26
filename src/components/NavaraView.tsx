@@ -7,7 +7,9 @@ import { geoidHeight } from '../adapters/geoid'
 import { attachModels } from '../adapters/model-controller'
 import { createNavaraModels } from '../adapters/navara-model'
 import { elevatedGeometries, resolveAltitudes } from '../kml/altitude'
-import { hasRegions, visiblePlacemarkKeys, type RegionView } from '../kml/region'
+import { hasRegions, type RegionView } from '../kml/region'
+import { isFiltered, shownKeys, timeKeys } from '../store/shownFeatures'
+import { useTimeStore } from '../store/timeStore'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
 import { ingestDrop } from '../kml/ingest'
 import { VERTICAL_FOV_DEG } from '../kml/camera'
@@ -357,19 +359,22 @@ export default function NavaraView({ visible }: Props) {
       const lastKeys: Record<string, Set<string>> = {}
       const engineIsNavara = () => useEngineStore.getState().engine === '3d-navara'
       const applyRegions = (rv: RegionView | null = engineIsNavara() ? navaraRegionView(view) : null) => {
-        if (!rv) return
+        if (!engineIsNavara()) return
         const entries = useKmlStore.getState().entries
         for (const [id, k] of Object.entries(rendered)) {
           if (k === pending) continue
-          const doc = entries.find((e) => e.id === id)?.doc
-          if (!doc || !hasRegions(doc)) continue
-          const keys = visiblePlacemarkKeys(doc, rv)
+          const entry = entries.find((e) => e.id === id)
+          if (!entry?.doc || !isFiltered(entries, entry) || (!rv && hasRegions(entry.doc))) continue
+          const byTime = timeKeys(entries, entry)
+          for (const o of k.overlays ?? []) o.setHidden(!!byTime && !byTime.has(o.key))
+          const keys = shownKeys(entries, entry, rv)
           const prev = lastKeys[id]
           if (prev && prev.size === keys.size && [...keys].every((x) => prev.has(x))) continue
           lastKeys[id] = keys
           setNavaraVisibleKeys(k, keys)
         }
       }
+      useTimeStore.subscribe(() => applyRegions())
       // 表示中のエンジンだけが公開する（非表示のエンジンが null で上書きしない）
       let viewTimer: ReturnType<typeof setTimeout> | undefined
       const onMoved = (retry = 0) => {

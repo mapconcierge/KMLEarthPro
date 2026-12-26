@@ -80,7 +80,7 @@ docs/
 | Phase 0 | Foundation, GitHub Pages delivery, Navara proof of concept | ✅ Done (common model for the three engines, matching camera position and field of view, automatic delivery with GitHub Actions, KML rendering in Navara. Remaining issues: the Navara terrain layer is a stopgap ([#8](https://github.com/mapconcierge/KMLEarthPro/issues/8)); Cesium's onStop is handled with a workaround ([#7](https://github.com/mapconcierge/KMLEarthPro/issues/7)); a self-referencing NetworkLink crashes the tab in Cesium because the standard handling has no recursion guard, so NetworkLinks are stripped and fetched by our own code ([#10](https://github.com/mapconcierge/KMLEarthPro/issues/10))) |
 | Phase 1 | KML/KMZ → display in three engines → save (basic path) | ✅ Done (common model, parser, MapLibre/Navara display, KML/KMZ saving. KMZ writes bundled files back. Validation against the KML 2.2 / 2.3 XSDs (XSD 1.1 via Java Xerces) and some semantic checks exist; ATS is not implemented (carried over). NetworkLink fetching/refreshing and Region-based visibility switching work in all three engines. The 3D visible extent is approximate. Altitude modes (relativeToGround / absolute / extrude) are rendered in Navara and CesiumJS, with absolute corrected by the geoid height; MapLibre is 2D and ignores altitude. GroundOverlay (map images) is rendered in all three engines; Navara tiles the image with a Service Worker, so HTTPS or localhost is required. ScreenOverlay (screen-fixed images) is drawn in an HTML layer shared by all three engines) |
 | Phase 2 | NetworkLink, Update, Region, time | ✅ Done (SuperOverlay — hierarchical NetworkLink + Region — works in all three engines: nested KML inside KMZ, dropping a folder, Region-controlled fetching, lazy loading of GroundOverlay images. Time (TimeStamp / TimeSpan) is carried over to Phase 3–4; Update is not implemented) |
-| Phase 3 | PhotoOverlay, Model, Tour, full KML 2.3 | 🚧 Nearly done (PhotoOverlay: reading, saving, marker display, photo viewer (rectangle and panorama) and the creation/editing tool. Model: reading, saving, display in all three engines and the placement tool. ExtendedData, Schema and TimeStamp / TimeSpan are shown in the balloon, including BalloonStyle `$[...]` substitution (display only, no editing). In progress next: the time slider and Tour. The rest of KML 2.3 is not implemented) |
+| Phase 3 | PhotoOverlay, Model, Tour, full KML 2.3 | 🚧 Nearly done (PhotoOverlay: reading, saving, marker display, photo viewer (rectangle and panorama) and the creation/editing tool. Model: reading, saving, display in all three engines and the placement tool. ExtendedData, Schema and TimeStamp / TimeSpan are shown in the balloon, including BalloonStyle `$[...]` substitution (display only, no editing). A time slider filters features by TimeStamp / TimeSpan in all three engines (times are shown in UTC; the whole range, hiding nothing, is the default). In progress next: Tour. The rest of KML 2.3 is not implemented) |
 | Phase 4 | Earth Pro product features and legacy features | 🚧 Started (with Phase 3) |
 | Phase 5 | Performance, device differences, distribution | Not started |
 
@@ -88,7 +88,7 @@ docs/
 
 ## Sample Data
 
-Sample files for trying the app are in [`sampledata/`](sampledata/) — free to use under **CC BY-SA 4.0**.
+Sample files for trying the app are in [`sampledata/`](sampledata/) — free to use under **CC BY-SA 4.0** (except the third-party data in `sampledata/TimeSpan/`).
 
 | Folder | Contents |
 |---|---|
@@ -96,6 +96,7 @@ Sample files for trying the app are in [`sampledata/`](sampledata/) — free to 
 | `GroundImageOverlay/` | GroundOverlay that places a map image (KMZ) |
 | `ScreenOverlay/` | A screen-fixed ScreenOverlay, and a hierarchical NetworkLink to the Historical Agro-Environmental Viewing System (`habs_cc.kml`) |
 | `TourList/` | A list of cities for sightseeing tours (`WorldCities_list.csv`: date, city, country, target area, Instagram URL; `tour_coordinates.csv`: ID and latitude/longitude per city, WGS84; run `node scripts/gen-tour-places.mjs` after editing) |
+| `TimeSpan/` | Data for trying the time slider (a KMZ of Tokyo's population over time). A third-party work, not covered by CC BY-SA 4.0 ([details](sampledata/README.md)) |
 | `IconList/` | A list of Google's sample icons (© Google) (`google_maps_icons_list.csv`; a list of URLs — the images are not included) |
 | `SuperOverlay/` | SuperOverlay (hierarchical NetworkLink + Region): a Google Earth Pro KMZ (43 MB) and a MapTiler folder (load it by dropping the whole folder) |
 
@@ -105,7 +106,7 @@ See [`sampledata/README.md`](sampledata/README.md) for details.
 
 - Google-compatible icons (placemark styles in "Add ▸ Placemark"): © Google. Images from `maps.google.com/mapfiles/` are referenced and displayed by URL (the images are not bundled or redistributed). The list is in `sampledata/IconList/` — the images are not covered by CC BY-SA 4.0.
 - Symbol icons (placemark styles in "Add ▸ Placemark"): [Maki](https://labs.mapbox.com/maki-icons/) (© Mapbox, CC0-1.0) and [Temaki](https://rapideditor.github.io/temaki/docs/) (© Rapid contributors, CC0-1.0). The path data of each icon is built into the app and rendered to images (PNG) (generated by `scripts/gen-glyph-icons.mjs` from the npm packages `@mapbox/maki` and `@rapideditor/temaki`).
-- Sample data (`sampledata/`): [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (attribution: Furuhashi Laboratory, Aoyama Gakuin University; images derived from OSM also require the © OpenStreetMap contributors notice).
+- Sample data (`sampledata/`): [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (attribution: Furuhashi Laboratory, Aoyama Gakuin University; images derived from OSM also require the © OpenStreetMap contributors notice; `TimeSpan/` is a third-party work and is not covered).
 
 - Satellite imagery (default display): [EOxCloudless 2025](https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025) — **non-commercial use only (CC BY-NC-SA 4.0); commercial use requires a license from EOX**. Tiles: `tiles.maps.eox.at` (following [Make with MapLibre's guide](https://makewithmaplibre.com/basemaps/styles/eox-cloudless/)).
 - Terrain (elevation): [Mapterhorn](https://mapterhorn.com/) (via [Re:Earth Terrain](https://terrain.reearth.land/) for Navara and CesiumJS; EGM2008 corrected).
@@ -201,7 +202,7 @@ docs/
 | Phase 0 | 基盤構築・GitHub Pages 配信・Navara 実証 | ✅ 完了（3 エンジンの共通モデル・カメラ位置と画角の整合・GitHub Actions による自動配信・Navara での KML 描画まで。残課題: Navara の地形レイヤーは暫定対応〈[#8](https://github.com/mapconcierge/KMLEarthPro/issues/8)〉、Cesium の onStop は回避策で対応〈[#7](https://github.com/mapconcierge/KMLEarthPro/issues/7)〉、Cesium の自己参照 NetworkLink は標準処理に再帰の歯止めが無くタブがクラッシュするため、NetworkLink を取り除いて自前で取得する対策済み〈[#10](https://github.com/mapconcierge/KMLEarthPro/issues/10)〉） |
 | Phase 1 | KML/KMZ→3エンジン表示→保存の基本経路 | ✅ 完了（共通モデル・パーサー・MapLibre/Navara 表示・KML/KMZ 保存まで。KMZ は同梱ファイルも書き戻し。KML 2.2 / 2.3 の XSD（Java の Xerces で XSD 1.1）による検証と一部の意味検査あり、ATS は未実装（持ち越し）。NetworkLink の取得・更新と Region 表示切替に 3 エンジンで対応。3D の表示範囲は近似。高度モード〈relativeToGround / absolute / extrude〉は Navara・CesiumJS で描画し、absolute はジオイド高で補正。MapLibre は 2D のため高度を無視。GroundOverlay〈地図画像〉は 3 エンジンで描画。Navara は Service Worker で画像をタイルにして貼るため、HTTPS か localhost が必要。ScreenOverlay〈画面に固定の画像〉は 3 エンジン共通の HTML の層で描画） |
 | Phase 2 | NetworkLink・Update・Region・時間 | ✅ 完了（SuperOverlay〈階層 NetworkLink + Region〉に 3 エンジンで対応: KMZ 内の入れ子 KML・フォルダのドロップ・Region による取得制御・GroundOverlay 画像の遅延読み込み。時間〈TimeStamp / TimeSpan〉は Phase 3–4 に持ち越し。Update は未実装） |
-| Phase 3 | PhotoOverlay・Model・Tour・KML 2.3 全仕様 | 🚧 ほぼ完了（PhotoOverlay の読み込み・保存・マーカー表示・写真ビューアー〈矩形・全周〉・作成ツールまで。Model は読み書き・3 エンジンでの表示・配置ツールまで。ExtendedData・Schema・TimeStamp / TimeSpan は吹き出しに表示し、BalloonStyle の `$[...]` も置き換える〈表示のみで編集はしない〉。次に実装: 時間スライダー・Tour。KML 2.3 の残りの要素は未実装） |
+| Phase 3 | PhotoOverlay・Model・Tour・KML 2.3 全仕様 | 🚧 ほぼ完了（PhotoOverlay の読み込み・保存・マーカー表示・写真ビューアー〈矩形・全周〉・作成ツールまで。Model は読み書き・3 エンジンでの表示・配置ツールまで。ExtendedData・Schema・TimeStamp / TimeSpan は吹き出しに表示し、BalloonStyle の `$[...]` も置き換える〈表示のみで編集はしない〉。時間スライダーで、TimeStamp / TimeSpan による絞り込みと再生が 3 エンジンでできる〈時刻は UTC 表示。既定は全期間で何も隠さない〉。次に実装: Tour。KML 2.3 の残りの要素は未実装） |
 | Phase 4 | Earth Pro 製品機能・歴代機能 | 🚧 着手（Phase 3 と並行） |
 | Phase 5 | 性能・機種差・配布整備 | 未着手 |
 
@@ -209,7 +210,7 @@ docs/
 
 ## サンプルデータ
 
-[`sampledata/`](sampledata/) に、動作確認用のサンプルデータを置いています。自由に使えます（ライセンス: **CC BY-SA 4.0**）。
+[`sampledata/`](sampledata/) に、動作確認用のサンプルデータを置いています。自由に使えます（ライセンス: **CC BY-SA 4.0**。第三者の作品の `TimeSpan/` を除く）。
 
 | フォルダ | 内容 |
 |---|---|
@@ -217,6 +218,7 @@ docs/
 | `GroundImageOverlay/` | 地図画像を貼る GroundOverlay（KMZ） |
 | `ScreenOverlay/` | 画面に固定する ScreenOverlay と、歴史的農業環境閲覧システムへの階層 NetworkLink（`habs_cc.kml`） |
 | `TourList/` | 観光ツアーの都市の一覧（`WorldCities_list.csv`。日付・都市名・国・対象エリア・Instagram URL。`tour_coordinates.csv` は都市ごとの ID と緯度経度〈WGS84〉。編集したら `node scripts/gen-tour-places.mjs`） |
+| `TimeSpan/` | 時間スライダーの確認用（東京の人口の時系列 KMZ）。第三者の作品で、CC BY-SA 4.0 の対象外（[詳細](sampledata/README.md)） |
 | `IconList/` | Google のサンプルアイコン（© Google）の一覧（`google_maps_icons_list.csv`。URL の一覧で、画像は含まない） |
 | `SuperOverlay/` | SuperOverlay（階層 NetworkLink + Region）。Google Earth Pro の KMZ（43 MB）と、MapTiler のフォルダ（フォルダごとドロップで読み込めます） |
 
@@ -226,7 +228,7 @@ docs/
 
 - Google 互換のアイコン（「追加 ▸ 目印」のスタイル）: © Google。`maps.google.com/mapfiles/` の画像を、URL で参照して表示します（画像は同梱・再配布しません）。一覧は `sampledata/IconList/` — 画像は CC BY-SA 4.0 の対象外
 - 記号アイコン（「追加 ▸ 目印」のスタイル）: [Maki](https://labs.mapbox.com/maki-icons/)（© Mapbox、CC0-1.0）・[Temaki](https://rapideditor.github.io/temaki/docs/)（© Rapid contributors、CC0-1.0）。各アイコンのパスデータをアプリに内蔵し、画像（PNG）にして使います（`scripts/gen-glyph-icons.mjs` が npm パッケージ `@mapbox/maki`・`@rapideditor/temaki` から生成）
-- サンプルデータ（`sampledata/`）: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)（帰属表示: 古橋大地研究室・青山学院大学。OSM 由来の画像は © OpenStreetMap contributors の表示も必要）
+- サンプルデータ（`sampledata/`）: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)（帰属表示: 古橋大地研究室・青山学院大学。OSM 由来の画像は © OpenStreetMap contributors の表示も必要。`TimeSpan/` は第三者の作品で対象外）
 
 - 衛星画像（既定の表示）: [EOxCloudless 2025](https://cloudless.eox.at) by EOX IT Services GmbH（Contains modified Copernicus Sentinel data 2025）— **非商用利用のみ（CC BY-NC-SA 4.0）。商用利用には EOX のライセンスが必要**。タイル: `tiles.maps.eox.at`（[Make with MapLibre の解説](https://makewithmaplibre.com/basemaps/styles/eox-cloudless/)に従う）
 - 地形（標高）: [Mapterhorn](https://mapterhorn.com/)（Navara・CesiumJS は [Re:Earth Terrain](https://terrain.reearth.land/) 経由。EGM2008 補正）

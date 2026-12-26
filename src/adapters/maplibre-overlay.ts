@@ -144,6 +144,18 @@ export async function addMapLibreOverlays(map: MlMap, docId: string, doc: Parame
   }
 }
 
+/** 時間の範囲外の GroundOverlay を隠す。keys は表示する地物の位置（null は全部） */
+export function setMapLibreOverlayKeys(map: MlMap, docId: string, keys: Set<string> | null): void {
+  const c = compositors.get(map)
+  let changed = false
+  for (const item of handlesByDoc.get(docId)?.items ?? []) {
+    const hidden = !!keys && !keys.has(item.key ?? '')
+    if (!!item.hidden !== hidden) changed = true
+    item.hidden = hidden
+  }
+  if (c && changed) schedule(c)
+}
+
 /** 文書の GroundOverlay を集合から外す（作り直しを予約する） */
 export function removeMapLibreOverlays(map: MlMap, docId: string): void {
   const entry = handlesByDoc.get(docId)

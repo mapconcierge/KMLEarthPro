@@ -94,13 +94,14 @@ export function hasRegions(doc: KmlDocument): boolean {
 
 /**
  * 現在の表示で見える Placemark・GroundOverlay・PhotoOverlay の kmlPath（'0/2/1' 形式）の集合。
- * Region は子孫に及ぶ（祖先のどれかの Region が無効なら、その配下は表示しない）。visibility=0 も除く
+ * Region は子孫に及ぶ（祖先のどれかの Region が無効なら、その配下は表示しない）。visibility=0 も除く。
+ * view が無ければ Region は見ない
  */
-export function visiblePlacemarkKeys(doc: KmlDocument, view: RegionView): Set<string> {
+export function visiblePlacemarkKeys(doc: KmlDocument, view: RegionView | null): Set<string> {
   const out = new Set<string>()
   const walk = (f: Feature, path: FeaturePath) => {
     if (!f.visibility) return
-    if (f.region && !regionActive(f.region, view)) return
+    if (view && f.region && !regionActive(f.region, view)) return
     if (f.kind === 'Placemark' || f.kind === 'GroundOverlay' || f.kind === 'PhotoOverlay') {
       out.add(path.join('/'))
       return

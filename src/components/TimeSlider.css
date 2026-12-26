@@ -4,7 +4,9 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
-  width: min(600px, calc(100% - 24px));
+  width: min(640px, calc(100% - 24px));
+  cursor: move;
+  touch-action: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -65,3 +67,13 @@
 .time-options-ok { align-self: flex-end; min-width: 64px; }
 /* CesiumJS の帰属表示より上に */
 .time-slider.on-cesium { bottom: 52px; }
+/* 移動のつまみと、最小化した形 */
+.time-slider-grip { cursor: grab; padding: 4px 4px; }
+.time-slider-grip:active { cursor: grabbing; }
+.time-slider input, .time-slider select, .time-slider label { cursor: auto; }
+.time-slider button:not(.time-slider-grip) { cursor: pointer; }
+.time-slider button:disabled:not(.time-slider-grip) { cursor: default; }
+.time-slider.minimized { width: max-content; }
+.time-slider.minimized output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time-options.below { bottom: auto; top: calc(100% + 6px); }
+.time-options { cursor: auto; }

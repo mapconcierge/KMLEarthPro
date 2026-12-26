@@ -216,3 +216,63 @@ test('時間のオプション: タイムゾーン・前後の期間・速さと
   await expect(slider.getByRole('button', { name: '再生' })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByLabel('終了の日時')).toHaveValue('2022-09-12 00:00:00')
 })
+
+test('時間スライダーを移動・最小化できて、再読み込みしても保たれる', async ({ page }) => {
+  const stamp = (w: string) => `<Placemark>${when(w)}<Point><coordinates>139,35</coordinates></Point></Placemark>`
+  const kml = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${stamp('2000')}${stamp('2010')}</Document></kml>`
+  const open = async () => {
+    await page.goto('./')
+    await page.waitForFunction(() => (window as any).__kmlEarthPro)
+    await dropText(page, 'm.kml', kml)
+  }
+  await open()
+  const slider = page.getByRole('group', { name: '時間', exact: true })
+  const grip = page.getByRole('button', { name: '時間スライダーを移動' })
+  const box = async () => (await slider.boundingBox())!
+  const area = (await page.locator('.map-area').boundingBox())!
+  const home = await box()
+  const drag = async (x: number, y: number) => {
+    const g = (await grip.boundingBox())!
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(g.x + g.width / 2 + x, g.y + g.height / 2 + y, { steps: 5 })
+    await page.mouse.up()
+  }
+
+  await drag(-60, -200)
+  const moved = await box()
+  expect(moved.x).toBeCloseTo(home.x - 60, 0)
+  expect(moved.y).toBeCloseTo(home.y - 200, 0)
+
+  // 地図の外へは出ない
+  await drag(-3000, -3000)
+  expect((await box()).x).toBeCloseTo(area.x, 0)
+  expect((await box()).y).toBeCloseTo(area.y, 0)
+  // 上の端では、オプションは下に開く
+  await slider.getByRole('button', { name: '日付と時間のオプション' }).click()
+  expect((await page.getByRole('dialog', { name: '日付と時間のオプション' }).boundingBox())!.y).toBeGreaterThan((await box()).y)
+  await page.getByRole('button', { name: 'OK', exact: true }).click()
+
+  await grip.press('ArrowRight')
+  await grip.press('ArrowDown')
+  expect((await box()).x).toBeCloseTo(area.x + 16, 0)
+  expect((await box()).y).toBeCloseTo(area.y + 16, 0)
+
+  // 最小化しても再生でき、状態と位置は再読み込みの後も同じ
+  await slider.getByRole('button', { name: '時間スライダーを最小化' }).click()
+  await expect(page.getByLabel('開始の日時')).toHaveCount(0)
+  await expect(slider.locator('output')).toHaveText('2000-01-01')
+  expect((await box()).width).toBeLessThan(260)
+  await open()
+  await expect(slider.locator('output')).toHaveText('2000-01-01')
+  expect((await box()).x).toBeCloseTo(area.x + 16, 0)
+  await slider.getByRole('button', { name: '再生' }).click()
+  await expect(slider.locator('output')).not.toHaveText('2000-01-01')
+  await slider.getByRole('button', { name: '一時停止' }).click()
+
+  await slider.getByRole('button', { name: '時間スライダーを開く' }).click()
+  await expect(page.getByLabel('開始の日時')).toBeVisible()
+  await grip.dblclick()
+  await expect.poll(async () => Math.round((await box()).x)).toBe(Math.round(home.x))
+  await expect.poll(async () => Math.round((await box()).y)).toBe(Math.round(home.y))
+})

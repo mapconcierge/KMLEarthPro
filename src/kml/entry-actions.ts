@@ -3,6 +3,7 @@ import { useModelDraft, type ModelDraft, type ModelTarget } from '../store/model
 import { folderOf, folderSubtreeIds, useKmlStore, type KmlEntry } from '../store/kmlStore'
 import { removeEntryTree } from './linkManager'
 import { writeKmz } from './kmz'
+import { withSchemas } from './schema'
 import { serializeKml } from './serialize'
 import { addFolderAt, insertFeatureAt, moveFeature, removeFeatureAt, updateOverlayAt, updatePhotoAt, updatePlacemarkAt, type PlacemarkPatch, updateModelAt } from './doc-edit'
 import { DEFAULT_STYLE_SPEC, newPlacemark, specFromStyle, styleFromSpec } from './placemark-style'
@@ -104,8 +105,10 @@ export interface FeatureMoveTo {
 }
 
 /** 移した地物の Style・StyleMap を、文書に足す */
-const withTransplantedStyles = (doc: KmlDocument, moved: { styles: KmlDocument['styles']; styleMaps: KmlDocument['styleMaps'] }): KmlDocument => ({
+const withTransplantedStyles = (doc: KmlDocument, moved: Pick<Transplanted, 'styles' | 'styleMaps' | 'schemas' | 'namespaces'>): KmlDocument => ({
   ...doc,
+  root: withSchemas(doc.root, moved.schemas ?? []),
+  ...(moved.namespaces ? { namespaces: { ...doc.namespaces, ...moved.namespaces } } : {}),
   styles: { ...doc.styles, ...moved.styles },
   styleMaps: { ...doc.styleMaps, ...moved.styleMaps },
 })
@@ -142,7 +145,7 @@ function createLayerFromMoved(moved: Transplanted, folderId: string): string {
   const f = moved.feature
   const name = f.name?.trim() || '(名称なし)'
   const root: Folder = f.kind === 'Folder' || f.kind === 'Document' ? { ...f, kind: 'Document', name } : { kind: 'Document', name, visibility: true, open: true, children: [f] }
-  const doc: KmlDocument = { root, styles: moved.styles, styleMaps: moved.styleMaps, warnings: [] }
+  const doc: KmlDocument = { root: withSchemas(root, moved.schemas ?? []), styles: moved.styles, styleMaps: moved.styleMaps, warnings: [], ...(moved.namespaces ? { namespaces: moved.namespaces } : {}) }
   const archive = Object.keys(moved.files).length > 0
   const kml = serializeKml(doc)
   const file = archive ? new File([writeKmz(kml, moved.files) as BlobPart], `${name}.kmz`) : new File([kml], `${name}.kml`)

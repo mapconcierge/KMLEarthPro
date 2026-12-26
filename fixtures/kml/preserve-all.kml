@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:atom="http://www.w3.org/2005/Atom">
+<NetworkLinkControl><minRefreshPeriod>5</minRefreshPeriod><message>hello</message></NetworkLinkControl>
+<Document id="doc">
+  <name>preserve</name>
+  <atom:author><atom:name>Author</atom:name></atom:author>
+  <atom:link href="https://example.org/" rel="related"/>
+  <Snippet maxLines="2">short</Snippet>
+  <description><![CDATA[<b>bold</b> & more]]></description>
+  <TimeSpan><begin>2000</begin><end>2001-02</end></TimeSpan>
+  <Style id="s"><IconStyle><color>ff0000ff</color><colorMode>random</colorMode><scale>1.2</scale><heading>90</heading><Icon><href>a.png</href><gx:x>1</gx:x><gx:w>32</gx:w></Icon></IconStyle><LineStyle><width>2</width><gx:labelVisibility>1</gx:labelVisibility></LineStyle><BalloonStyle><bgColor>ffffffff</bgColor><textColor>ff000000</textColor><text>$[name]</text><displayMode>hide</displayMode></BalloonStyle><ListStyle><listItemType>check</listItemType><ItemIcon><state>open</state><href>o.png</href></ItemIcon><maxSnippetLines>3</maxSnippetLines></ListStyle></Style>
+  <StyleMap id="m"><Pair><key>normal</key><styleUrl>#s</styleUrl></Pair><Pair><key>highlight</key><Style><LineStyle><colorMode>normal</colorMode><width>4</width></LineStyle></Style></Pair></StyleMap>
+  <ExtendedData><Data name="doc"><value>d</value></Data></ExtendedData>
+  <Schema name="Trail" id="TrailId"><SimpleField type="int" name="ele"><displayName><![CDATA[<i>標高</i>]]></displayName></SimpleField></Schema>
+  <Folder targetId="t"><name>F</name><Snippet>s</Snippet><gx:balloonVisibility>1</gx:balloonVisibility>
+    <Placemark id="p1"><name>P1</name><open>1</open><address>Tokyo</address><phoneNumber>000</phoneNumber>
+      <LookAt><gx:TimeStamp><when>1997</when></gx:TimeStamp><longitude>139</longitude><latitude>35</latitude><altitude>0</altitude><heading>0</heading><tilt>45</tilt><range>100</range><gx:horizFov>60</gx:horizFov></LookAt>
+      <TimeStamp><when>1997-07-16T07:30:15+03:00</when></TimeStamp>
+      <styleUrl>#m</styleUrl>
+      <Region><LatLonAltBox><north>36</north><south>35</south><east>140</east><west>139</west></LatLonAltBox><Lod><minLodPixels>128</minLodPixels></Lod></Region>
+      <ExtendedData xmlns:camp="http://campsites.com"><Data name="holeNumber"><displayName>Hole</displayName><value>1</value></Data><SchemaData schemaUrl="#TrailId"><SimpleData name="ele">10</SimpleData></SchemaData><camp:number>14</camp:number></ExtendedData>
+      <Point id="pt"><gx:drawOrder>2</gx:drawOrder><coordinates>139,35,10</coordinates></Point>
+    </Placemark>
+    <gx:Tour id="tour"><name>T</name><gx:Playlist><gx:FlyTo><gx:duration>5</gx:duration><gx:flyToMode>smooth</gx:flyToMode><Camera><longitude>139</longitude><latitude>35</latitude><altitude>100</altitude></Camera></gx:FlyTo><gx:Wait><gx:duration>1</gx:duration></gx:Wait><gx:AnimatedUpdate><Update><targetHref/><Change><Placemark targetId="p1"><visibility>0</visibility></Placemark></Change></Update></gx:AnimatedUpdate></gx:Playlist></gx:Tour>
+    <Placemark><name>track</name><gx:Track><when>2010-05-28T02:02:09Z</when><gx:coord>-122 37 156</gx:coord></gx:Track></Placemark>
+    <Placemark><name>multi</name><MultiGeometry><LineString><gx:altitudeOffset>3</gx:altitudeOffset><coordinates>139,35 140,36</coordinates></LineString><gx:MultiTrack><gx:interpolate>0</gx:interpolate><gx:Track><when>2010-05-28T02:02:09Z</when><when>2010-05-28T02:02:35Z</when><gx:coord>139 35 0</gx:coord><gx:coord>140 36 0</gx:coord></gx:Track></gx:MultiTrack></MultiGeometry></Placemark>
+    <Placemark><name>broken</name><LineString><coordinates>139,35</coordinates></LineString></Placemark>
+    <Placemark><name>poly</name><description><p>xhtml <em>inline</em></p></description><Polygon><outerBoundaryIs><LinearRing><gx:altitudeOffset>1</gx:altitudeOffset><coordinates>139,35 140,35 140,36 139,35</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+    <Placemark><name>model</name><Model><Location><longitude>139</longitude><latitude>35</latitude></Location><Link><href>m.dae</href></Link></Model></Placemark>
+  </Folder>
+  <NetworkLink><name>n</name><flyToView>1</flyToView><Url><href>x.kml</href><gx:y>1</gx:y></Url></NetworkLink>
+  <GroundOverlay><name>g</name><Icon><href>i.png</href><refreshMode>onInterval</refreshMode><viewBoundScale>0.75</viewBoundScale></Icon><LatLonBox><north>1</north><south>0</south><east>1</east><west>0</west></LatLonBox></GroundOverlay>
+  <ScreenOverlay><name>so</name><TimeSpan><begin>2020</begin></TimeSpan><Icon><href>i.png</href></Icon><overlayXY x="0" y="0" xunits="fraction" yunits="fraction"/></ScreenOverlay>
+  <PhotoOverlay><name>ph</name><ExtendedData><Data name="k"><value>v</value></Data></ExtendedData><Icon><href>p.jpg</href></Icon><Point><coordinates>1,2</coordinates></Point></PhotoOverlay>
+</Document>
+</kml>

@@ -126,6 +126,19 @@ export async function dropUnloadableOverlays(kml: string, probe: ImageProbe = de
 }
 
 /**
+ * TimeStamp・TimeSpan を取り除いた KML 文字列（無ければ null）。残すと、Cesium だけが現在時刻で地物を隠し、
+ * MapLibre・Navara と表示が食い違う（時刻での絞り込みは、アプリ側で 3 エンジン共通に行う）
+ */
+export function stripTimePrimitives(kml: string): string | null {
+  if (!/<(?:[\w.-]+:)?Time(?:Stamp|Span)\b/.test(kml)) return null
+  const doc = new DOMParser().parseFromString(kml, 'application/xml')
+  if (doc.getElementsByTagName('parsererror').length) return null
+  const times = Array.from(doc.getElementsByTagName('*')).filter((e) => e.localName === 'TimeStamp' || e.localName === 'TimeSpan')
+  for (const t of times) t.parentNode?.removeChild(t)
+  return times.length ? new XMLSerializer().serializeToString(doc) : null
+}
+
+/**
  * Cesium に渡すファイル。取り除く NetworkLink も、直す高度も無ければ元のファイルのまま。KMZ は同梱ファイルを保って組み直す。
  * heights を渡すと、absolute / relativeToGround のジオメトリの高度を楕円体高へ直す
  * （KmlDataSource はそれらをそのまま楕円体高として描くため。resolveKmlAltitudes 参照）
@@ -134,6 +147,7 @@ export async function prepareForCesium(file: File, heights?: HeightSources, prob
   const { kml, files } = await readKmlFile(file)
   let out = stripNetworkLinks(kml)
   out = photoOverlaysToPlacemarks(out ?? kml) ?? out
+  out = stripTimePrimitives(out ?? kml) ?? out
   if (baseUrl) out = absolutizeIconHrefs(out ?? kml, baseUrl) ?? out
   // KMZ・フォルダから取り出した入れ子の KML（単体の KML。画像を同梱していない）は、同梱画像の Blob URL に置き換える。
   // KMZ そのもの（画像を同梱している）は、Cesium が中から引くので、置き換えない

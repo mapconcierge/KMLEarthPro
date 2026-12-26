@@ -1,4 +1,5 @@
 import { folderOf, PENDING_ID, type KmlEntry, type PanelFolder } from '../store/kmlStore'
+import { renameSchema, renameSchemaRefs, schemaId, schemasOf, withoutSchemas, withSchemas } from './schema'
 import type { Feature, Folder, KmlDocument, Style, StyleMap, Geometry } from './types'
 
 // 「場所」パネルのフォルダ以下の KML レイヤーを、1 つの文書（KML / KMZ）にまとめる。
@@ -100,6 +101,8 @@ export function mergeLayers(root: MergeFolder): { doc: KmlDocument; files: Recor
   const styleMaps: Record<string, StyleMap> = {}
   const files: Record<string, Uint8Array> = {}
   const warnings: string[] = []
+  const schemas: ReturnType<typeof schemasOf> = []
+  let namespaces: KmlDocument['namespaces']
   let n = 0
   const visit = (node: MergeFolder | MergeLayer): Feature => {
     if (node.kind === 'folder') {
@@ -115,10 +118,15 @@ export function mergeLayers(root: MergeFolder): { doc: KmlDocument; files: Recor
     Object.assign(styles, doc.styles)
     Object.assign(styleMaps, doc.styleMaps)
     warnings.push(...doc.warnings)
-    return documentAsFolder(doc.root, node.name)
+    namespaces = { ...namespaces, ...doc.namespaces }
+    // Schema は、まとめた文書の根へ移す（id はレイヤーごとの接頭辞つき）
+    const defined = schemasOf(doc)
+    const rename = new Map(defined.flatMap((s) => (schemaId(s) ? [[schemaId(s)!, `l${i}-${schemaId(s)}`] as const] : [])))
+    schemas.push(...defined.map((s) => renameSchema(s, rename)))
+    return documentAsFolder(renameSchemaRefs(withoutSchemas(doc.root), rename), node.name)
   }
   const top = visit(root) as Folder
-  return { doc: { root: { ...top, kind: 'Document' }, styles, styleMaps, warnings }, files }
+  return { doc: { root: withSchemas({ ...top, kind: 'Document' }, schemas), styles, styleMaps, warnings, ...(namespaces ? { namespaces } : {}) }, files }
 }
 
 /**

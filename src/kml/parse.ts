@@ -1,5 +1,6 @@
 import { GX_NS, parseAltitudeMode } from './altitude-mode'
 import { parseKmlColor } from './color'
+import { capture, qname, writeXml, type Namespaces, type Rule, type Spec } from './xml-extra'
 import type {
   AbstractView,
   AltitudeMode,
@@ -78,7 +79,45 @@ function ringCoords(el: Element | undefined, warnings: string[]): Coord[] {
   return lr ? parseCoordinates(text(lr, 'coordinates'), warnings) : []
 }
 
-function parseGeometry(el: Element, warnings: string[]): Geometry | undefined {
+// ---- 読む子要素の表（ここに無いものは、断片のまま残す。xml-extra.ts） ----
+
+const leaf: Rule = {}
+const leaves = (names: string): Spec => Object.fromEntries(names.split(' ').map((n) => [n, leaf]))
+const ALT = 'altitudeMode gx:altitudeMode'
+const colorRule: Rule = { when: (e) => !!parseKmlColor(e.textContent?.trim()) }
+const LINK_SPEC = leaves('href refreshMode refreshInterval viewRefreshMode viewRefreshTime viewBoundScale viewFormat httpQuery')
+const ringValid = (e: Element) => ringCoords(e, []).length >= 3
+const RING: Rule = { spec: { LinearRing: { spec: leaves('coordinates') } } }
+const GEOMETRY_SPECS: Record<string, Spec> = {
+  Point: leaves(`extrude ${ALT} coordinates`),
+  LineString: leaves(`extrude tessellate ${ALT} coordinates`),
+  Polygon: { ...leaves(`extrude tessellate ${ALT}`), outerBoundaryIs: RING, innerBoundaryIs: { ...RING, many: true, when: ringValid } },
+  Model: {
+    ...leaves(ALT),
+    Location: { spec: leaves('longitude latitude altitude') },
+    Orientation: { spec: leaves('heading tilt roll') },
+    Scale: { spec: leaves('x y z') },
+    Link: { spec: LINK_SPEC },
+    ResourceMap: { spec: { Alias: { many: true } } },
+  },
+}
+const STYLE_SPEC: Spec = {
+  IconStyle: { spec: { color: colorRule, scale: leaf, Icon: { spec: leaves('href') }, hotSpot: leaf } },
+  LabelStyle: { spec: { color: colorRule, scale: leaf } },
+  LineStyle: { spec: { color: colorRule, width: leaf } },
+  PolyStyle: { spec: { color: colorRule, ...leaves('fill outline') } },
+  BalloonStyle: { spec: leaves('text') },
+  ListStyle: { spec: leaves('listItemType') },
+}
+
+function parseGeometry(el: Element, warnings: string[], ns: Namespaces): Geometry | undefined {
+  const g = readGeometry(el, warnings, ns)
+  if (!g || g.type === 'MultiGeometry') return g
+  const keep = capture(el, GEOMETRY_SPECS[g.type], ns)
+  return keep ? { ...g, keep } : g
+}
+
+function readGeometry(el: Element, warnings: string[], ns: Namespaces): Geometry | undefined {
   switch (el.localName) {
     case 'Point': {
       const c = parseCoordinates(text(el, 'coordinates'), warnings)[0]
@@ -140,10 +179,17 @@ function parseGeometry(el: Element, warnings: string[]): Geometry | undefined {
       }
     }
     case 'MultiGeometry': {
-      const geometries = children(el)
-        .map((c) => parseGeometry(c, warnings))
-        .filter((g): g is Geometry => !!g)
-      return geometries.length ? { type: 'MultiGeometry', geometries } : undefined
+      const geometries: Geometry[] = []
+      const read = new Set<Element>()
+      for (const c of children(el)) {
+        const g = parseGeometry(c, warnings, ns)
+        if (!g) continue
+        geometries.push(g)
+        read.add(c)
+      }
+      // 読めない子（gx:Track など）は、断片で残す
+      const keep = capture(el, Object.fromEntries(Array.from(read, (c) => [qname(c, ns), { many: true, when: (e: Element) => read.has(e) }])), ns)
+      return geometries.length ? { type: 'MultiGeometry', geometries, ...(keep ? { keep } : {}) } : undefined
     }
     default:
       return undefined
@@ -165,8 +211,10 @@ function parseHotSpot(el: Element | undefined): HotSpot | undefined {
   return { x: n('x', 0.5), y: n('y', 0.5), xunits: u('xunits'), yunits: u('yunits') }
 }
 
-function parseStyle(el: Element): Style {
+function parseStyle(el: Element, ns: Namespaces): Style {
   const style: Style = { id: el.getAttribute('id') ?? undefined }
+  const keep = capture(el, STYLE_SPEC, ns, ['id'])
+  if (keep) style.keep = keep
   const icon = child(el, 'IconStyle')
   if (icon) {
     style.icon = {
@@ -331,12 +379,12 @@ function parseScreenOverlay(el: Element, base: Omit<ScreenOverlay, 'kind'>): Scr
 }
 
 /** <PhotoOverlay>（位置 Point・視点 Camera・視体積 ViewVolume・形状 shape を持つ写真）。省略された値は undefined のまま持つ */
-function parsePhotoOverlay(el: Element, base: Omit<PhotoOverlay, 'kind'>, warnings: string[]): PhotoOverlay {
+function parsePhotoOverlay(el: Element, base: Omit<PhotoOverlay, 'kind'>, warnings: string[], ns: Namespaces): PhotoOverlay {
   const icon = child(el, 'Icon')
   const vv = child(el, 'ViewVolume')
   const ip = child(el, 'ImagePyramid')
   const pointEl = child(el, 'Point')
-  const geom = pointEl ? parseGeometry(pointEl, warnings) : undefined
+  const geom = pointEl ? parseGeometry(pointEl, warnings, ns) : undefined
   return {
     kind: 'PhotoOverlay',
     ...base,
@@ -362,102 +410,163 @@ function parsePhotoOverlay(el: Element, base: Omit<PhotoOverlay, 'kind'>, warnin
   }
 }
 
+const FEATURE_NAMES = ['Placemark', 'Folder', 'Document', 'NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay']
+const GEOMETRY_NAMES = ['Point', 'LineString', 'Polygon', 'Model', 'MultiGeometry']
+
+const VIEW_LEAVES = leaves(`longitude latitude altitude heading tilt ${ALT}`)
+const hasAll = (e: Element, names: string[]) => names.every((n) => optNum(e, n) !== undefined)
+const oneOfRule = (...values: string[]): Rule => ({ when: (e) => values.includes(e.textContent?.trim() ?? '') })
+const OVERLAY_SPEC: Spec = { color: colorRule, drawOrder: leaf, Icon: { spec: leaves('href') } }
+
+/** 地物の種類ごとの、読む子要素。views は読む視点の要素、geometry は読めた形状の要素 */
+function featureSpec(name: string, view: Element | undefined, geometry: Element | undefined, ns: Namespaces): Spec {
+  const spec: Spec = {
+    ...leaves('name description visibility open styleUrl'),
+    Style: {},
+    Region: {
+      when: (e) => !!child(e, 'LatLonAltBox'),
+      spec: {
+        LatLonAltBox: { spec: leaves(`north south east west minAltitude maxAltitude ${ALT}`) },
+        Lod: { spec: leaves('minLodPixels maxLodPixels minFadeExtent maxFadeExtent') },
+      },
+    },
+  }
+  if (view) spec[view.localName] = { spec: view.localName === 'LookAt' ? { ...VIEW_LEAVES, range: leaf } : { ...VIEW_LEAVES, roll: leaf } }
+  if (name === 'Placemark' && geometry) spec[qname(geometry, ns)] = {}
+  if (name === 'NetworkLink') Object.assign(spec, { refreshVisibility: leaf, flyToView: leaf, Link: { spec: LINK_SPEC }, Url: { spec: LINK_SPEC, key: () => 'Link' } })
+  if (name === 'GroundOverlay') {
+    Object.assign(spec, OVERLAY_SPEC, leaves(`altitude ${ALT}`), {
+      LatLonBox: { when: (e: Element) => hasAll(e, ['north', 'south', 'east', 'west']), spec: leaves('north south east west rotation') },
+      'gx:LatLonQuad': { when: (e: Element) => parseCoordinates(text(e, 'coordinates'), []).length === 4, spec: leaves('coordinates') },
+    })
+  }
+  if (name === 'ScreenOverlay') Object.assign(spec, OVERLAY_SPEC, leaves('overlayXY screenXY rotationXY size rotation'))
+  if (name === 'PhotoOverlay') {
+    Object.assign(spec, OVERLAY_SPEC, {
+      rotation: leaf,
+      ViewVolume: { spec: leaves('leftFov rightFov bottomFov topFov near') },
+      ImagePyramid: { spec: leaves('tileSize maxWidth maxHeight gridOrigin') },
+      Point: { when: (e: Element) => !!parseGeometry(e, [], ns) },
+      shape: oneOfRule('rectangle', 'cylinder', 'sphere'),
+    })
+  }
+  return spec
+}
+
+/** 説明は、CDATA でなく XHTML の要素で書かれていることもある。そのときは中身の XML を文字列にする（textContent ではタグが消える） */
+function descriptionOf(el: Element, ns: Namespaces): string | undefined {
+  const d = child(el, 'description')
+  if (!d?.children.length) return text(el, 'description')
+  return Array.from(d.childNodes)
+    .map((c) => (c.nodeType === 1 ? writeXml(c as Element, ns) : (c.nodeValue ?? '')))
+    .join('')
+    .trim()
+}
+
 function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
   const name = el.localName
-  if (name !== 'Placemark' && name !== 'Folder' && name !== 'Document' && name !== 'NetworkLink' && name !== 'GroundOverlay' && name !== 'ScreenOverlay' && name !== 'PhotoOverlay') {
-    return undefined
-  }
+  if (!FEATURE_NAMES.includes(name)) return undefined
+  const ns = (doc.namespaces ??= {})
+  const container = name === 'Folder' || name === 'Document'
+  const viewEl = child(el, 'LookAt') ?? child(el, 'Camera')
   const base = {
     id: el.getAttribute('id') ?? undefined,
     name: text(el, 'name'),
-    description: text(el, 'description'),
+    description: descriptionOf(el, ns),
     visibility: bool(el, 'visibility', true),
     open: bool(el, 'open', false),
     styleUrl: text(el, 'styleUrl'),
-    view: parseView(child(el, 'LookAt') ?? child(el, 'Camera')),
+    view: parseView(viewEl),
     region: parseRegion(child(el, 'Region')),
   }
   const inline = child(el, 'Style')
-  const style = inline ? parseStyle(inline) : undefined
+  // コンテナの id つきの Style は、共有スタイル（doc.styles）として保存する。地物の側にも持つと、二重に出る
+  const style = inline && !(container && inline.getAttribute('id')) ? parseStyle(inline, ns) : undefined
+  const geomEl = name === 'Placemark' ? children(el).find((c) => GEOMETRY_NAMES.includes(c.localName)) : undefined
+  const geometry = geomEl ? parseGeometry(geomEl, doc.warnings, ns) : undefined
+  const feature = readFeature(el, name, { ...base, style }, geometry, doc, ns)
+  if (container) return feature // コンテナの残りは collect が集める
+  const spec = featureSpec(name, viewEl, geometry ? geomEl : undefined, ns)
+  const keep = capture(el, spec, ns, ['id'])
+  return keep ? { ...feature, keep } : feature
+}
 
-  if (name === 'Placemark') {
-    const geomEl = children(el).find((c) =>
-      ['Point', 'LineString', 'Polygon', 'Model', 'MultiGeometry'].includes(c.localName),
-    )
-    const pm: Placemark = {
-      kind: 'Placemark',
-      ...base,
-      style,
-      geometry: geomEl ? parseGeometry(geomEl, doc.warnings) : undefined,
-    }
-    return pm
-  }
-  if (name === 'GroundOverlay') return parseGroundOverlay(el, { ...base, style }, doc.warnings)
-  if (name === 'ScreenOverlay') return parseScreenOverlay(el, { ...base, style })
-  if (name === 'PhotoOverlay') return parsePhotoOverlay(el, { ...base, style }, doc.warnings)
+type Base = Omit<Placemark, 'kind' | 'geometry'>
+
+function readFeature(el: Element, name: string, base: Base, geometry: Geometry | undefined, doc: KmlDocument, ns: Namespaces): Feature {
+  if (name === 'Placemark') return { kind: 'Placemark', ...base, geometry }
+  if (name === 'GroundOverlay') return parseGroundOverlay(el, base, doc.warnings)
+  if (name === 'ScreenOverlay') return parseScreenOverlay(el, base)
+  if (name === 'PhotoOverlay') return parsePhotoOverlay(el, base, doc.warnings, ns)
   if (name === 'NetworkLink') {
     const nl: NetworkLink = {
       kind: 'NetworkLink',
       ...base,
-      style,
       link: parseLink(child(el, 'Link') ?? child(el, 'Url')),
       refreshVisibility: bool(el, 'refreshVisibility', false),
       flyToView: bool(el, 'flyToView', false),
     }
     return nl
   }
-  const folder: Folder = { kind: name, ...base, style, children: [] }
+  const folder: Folder = { kind: name as Folder['kind'], ...base, children: [] }
   collect(el, folder, doc)
   return folder
 }
 
-/** コンテナ直下の Style/StyleMap を文書へ登録し、Feature を子として積む */
-function collect(el: Element, into: Folder, doc: KmlDocument): void {
+/** コンテナ直下の Style/StyleMap を文書へ登録し、Feature を子として積む。そのほかの要素は、コンテナに残す */
+function collect(el: Element, into: Folder, doc: KmlDocument, top = false): void {
+  const ns = (doc.namespaces ??= {})
+  const viewEl = child(el, 'LookAt') ?? child(el, 'Camera')
+  const spec: Spec = top ? {} : featureSpec(into.kind, viewEl, undefined, ns)
+  const read = new Set<Element>()
+  const extra: Element[] = []
+  const position = new Map<Element, number>()
   for (const c of children(el)) {
+    const id = c.getAttribute('id')
     if (c.localName === 'Style') {
-      const s = parseStyle(c)
-      if (s.id) doc.styles[s.id] = s
+      if (!id) continue
+      doc.styles[id] = parseStyle(c, ns)
+      read.add(c)
     } else if (c.localName === 'StyleMap') {
-      const id = c.getAttribute('id')
       if (!id) continue
       const sm: StyleMap = { id, pairs: {} }
       for (const pair of children(c, 'Pair')) {
         const key = text(pair, 'key') ?? 'normal'
         const inline = child(pair, 'Style')
         const url = text(pair, 'styleUrl')
-        if (inline) sm.pairs[key] = parseStyle(inline)
+        if (inline) sm.pairs[key] = parseStyle(inline, ns)
         else if (url) sm.pairs[key] = url
       }
+      const keep = capture(c, { Pair: { many: true, spec: leaves('key styleUrl Style'), key: (p) => `Pair:${text(p, 'key') ?? 'normal'}` } }, ns, ['id'])
+      if (keep) sm.keep = keep
       doc.styleMaps[id] = sm
+      read.add(c)
     } else {
       const f = parseFeature(c, doc)
-      if (f) into.children.push(f)
-      else if (
-        ![
-          'name',
-          'description',
-          'visibility',
-          'open',
-          'styleUrl',
-          'LookAt',
-          'Camera',
-          'Snippet',
-          'address',
-          'atom:author',
-          'author',
-          'link',
-          'ExtendedData',
-          'TimeStamp',
-          'TimeSpan',
-          'Region', // parseFeature が読む（コンテナの子としては警告しない）
-          'phoneNumber',
-          'AddressDetails',
-        ].includes(c.localName)
-      ) {
-        doc.warnings.push(`未対応の要素を無視: <${c.localName}>`)
-      }
+      if (f) {
+        into.children.push(f)
+        read.add(c)
+      } else position.set(c, into.children.length)
     }
   }
+  // 残り（扱わない要素、コンテナ自身の扱わない要素）を集める。地物の位置にあったものは、位置も覚える
+  const rest: Spec = { ...spec }
+  for (const c of read) rest[qname(c, ns)] = { many: true, when: (e) => read.has(e) }
+  for (const c of children(el)) if (!Object.hasOwn(spec, qname(c, ns)) && !read.has(c)) extra.push(c)
+  const keep = capture(el, rest, ns, top ? [] : ['id'])
+  if (!keep) return
+  const header = ['name', 'visibility', 'open', 'atom:author', 'atom:link', 'address', 'xal:AddressDetails', 'phoneNumber', 'Snippet', 'snippet', 'description', 'LookAt', 'Camera', 'TimeStamp', 'TimeSpan', 'gx:TimeStamp', 'gx:TimeSpan', 'styleUrl', 'Style', 'StyleMap', 'Region', 'Metadata', 'ExtendedData', 'gx:balloonVisibility', 'Schema', 'NetworkLinkControl']
+  for (const x of keep.x ?? []) {
+    if (header.includes(x.n)) continue
+    // keep.x は子の順なので、同じ名前の要素を順に対応させる
+    const i = extra.findIndex((e) => qname(e, ns) === x.n && position.has(e))
+    if (i < 0) continue
+    x.at = position.get(extra[i])!
+    doc.warnings.push(`未対応の要素（表示しません。保存では残します）: <${x.n}>`)
+    extra.splice(i, 1)
+  }
+  if (top) doc.keep = keep
+  else into.keep = keep
 }
 
 /** KML 文字列を文書モデルへ。XML として不正なら Error を投げる */
@@ -481,7 +590,7 @@ export function parseKml(xml: string): KmlDocument {
     warnings: [],
   }
   // <kml> 直下は Feature 1 つが標準だが、Style 等が並ぶ場合も collect が受ける
-  collect(rootEl, doc.root, doc)
+  collect(rootEl, doc.root, doc, true)
   // Document 1 つだけなら、それを根にして階層を 1 段減らす
   if (doc.root.children.length === 1 && doc.root.children[0].kind === 'Document') {
     doc.root = doc.root.children[0] as Folder

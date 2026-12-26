@@ -1,9 +1,11 @@
 import { referencedFiles } from './doc-edit'
 import { mimeForResource } from './kmz'
 import { mapFeature, mapRelativeHrefs, prefixRelativeHrefs } from './merge'
+import { referencedSchemaIds, renameSchema, renameSchemaRefs, schemaId, schemasOf, withoutSchemas } from './schema'
 import { serializeKml } from './serialize'
 import { featureAtPath, type FeaturePath } from './target'
 import type { Feature, Folder, KmlDocument, Style, StyleMap } from './types'
+import type { Namespaces, RawXml } from './xml-extra'
 
 // 別の KML レイヤーへ、地物（Placemark・フォルダなど）を移すときに、地物が参照するものを一緒に移す。
 // ①`#id` の Style・StyleMap（移動先に同じ ID があれば、同内容なら再利用、違えば改名）
@@ -28,6 +30,9 @@ export interface Transplanted {
   /** 移動先の files / resources に足すもの（接頭辞つきのパス） */
   files: Record<string, Uint8Array>
   resources: Record<string, string>
+  /** 移動先の根に足す Schema と、名前空間 */
+  schemas?: RawXml[]
+  namespaces?: Namespaces
 }
 
 const refId = (u: string | undefined) => (u && u.startsWith('#') ? u.slice(1) : undefined)
@@ -99,6 +104,21 @@ export function transplantFeature(source: TransplantSource, from: FeaturePath, t
     return g.styleUrl ? { ...g, styleUrl: mapRef(g.styleUrl) } : g
   })
 
+  // Schema: 参照するもの（フォルダが持つものも）を移動先の根へ。同じ id で中身が違えば、付け替える
+  const schemaUses = referencedSchemaIds(original)
+  const targetSchemas = new Map(schemasOf(target.doc).map((s) => [schemaId(s), s.xml]))
+  const needed = [...schemasOf(source.doc).filter((s) => schemaUses.has(schemaId(s) ?? '')), ...(original.keep?.x?.filter((x) => x.n === 'Schema') ?? [])]
+  const schemaRename = new Map<string, string>()
+  for (const s of needed) {
+    const id = schemaId(s)
+    if (!id || !targetSchemas.has(id) || targetSchemas.get(id) === s.xml) continue
+    let k = 1
+    while (targetSchemas.has(`m${k}-${id}`)) k++
+    schemaRename.set(id, `m${k}-${id}`)
+  }
+  const schemas = needed.map((s) => renameSchema(s, schemaRename)).filter((s) => targetSchemas.get(schemaId(s)) !== s.xml)
+  feature = renameSchemaRefs(withoutSchemas(feature), schemaRename)
+
   // 地物と、足すスタイルを 1 つの文書にして、参照（同梱ファイル・href）を調べ、書き換える
   const wrap = (): KmlDocument => ({
     root: { kind: 'Document', visibility: true, open: true, children: [feature] } as Folder,
@@ -137,6 +157,6 @@ export function transplantFeature(source: TransplantSource, from: FeaturePath, t
     })
   }
   feature = mini.root.children[0]
-  return { feature, styles: mini.styles, styleMaps: mini.styleMaps, files, resources }
+  return { feature, styles: mini.styles, styleMaps: mini.styleMaps, files, resources, ...(schemas.length ? { schemas } : {}), ...(source.doc.namespaces ? { namespaces: source.doc.namespaces } : {}) }
 }
 

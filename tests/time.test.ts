@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { indexFeatureIds, PATH_ID } from '../src/kml/cesium-prep'
 import { parseKml } from '../src/kml/parse'
-import { docTimes, inTime, parseKmlDate, timeDomain } from '../src/kml/time'
+import { docTimes, fitRange, inTime, parseKmlDate, timeDomain } from '../src/kml/time'
 import type { KmlEntry } from '../src/store/kmlStore'
 import { shownKeys, timeKeys } from '../src/store/shownFeatures'
 import { useTimeStore } from '../src/store/timeStore'
@@ -46,6 +46,14 @@ describe('時刻による絞り込み', () => {
   it('範囲の端は、有限の時刻の最小と最大', () => {
     expect(iso(timeDomain(docTimes(doc).values()))).toEqual(['2000-01-01T00:00:00.000Z', '2010-12-31T23:59:59.999Z'])
     expect(timeDomain([])).toBeUndefined()
+  })
+
+  it('範囲が変わったら、選んだ期間を合わせる', () => {
+    expect(fitRange([0, 10], [20, 30])).toBeNull()
+    expect(fitRange([0, 25], [20, 30])).toEqual([20, 25])
+    expect(fitRange([0, 40], [20, 30])).toBeNull()
+    expect(fitRange([22, 24], [20, 30])).toEqual([22, 24])
+    expect(fitRange(null, [20, 30])).toBeNull()
   })
 
   it('表示する地物。NetworkLink の先は、リンクの時刻を引き継ぐ', () => {

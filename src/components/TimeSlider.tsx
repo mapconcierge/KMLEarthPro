@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { docTimes, timeDomain, type Interval } from '../kml/time'
+import { docTimes, fitRange, timeDomain, type Interval } from '../kml/time'
 import { useEngineStore } from '../store/engineStore'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { inheritedTime } from '../store/shownFeatures'
@@ -39,12 +39,14 @@ export default function TimeSlider() {
   }, [entries])
   const shown = Number.isFinite(min) && max > min
 
+  // 文書の削除・非表示などで範囲が変わったら、選んでいる期間も合わせる（画面の表示と、絞り込みを食い違わせない）。
   // 時刻のある文書が無くなったら、絞り込みをやめる
   useEffect(() => {
-    if (shown) return
-    setPlaying(false)
-    if (useTimeStore.getState().range) setRange(null)
-  }, [shown, setRange])
+    if (!shown) setPlaying(false)
+    const current = useTimeStore.getState().range
+    const next = shown ? fitRange(current, [min, max]) : null
+    if (next !== current) setRange(next)
+  }, [shown, min, max, setRange])
 
   // 再生: 選んでいる幅（全期間なら 1/10）の窓を、終わりまで動かす
   useEffect(() => {

@@ -100,3 +100,17 @@ test('MapLibre: 高度つきの地物が上限を超えても、時間を絞っ�
   await page.getByRole('button', { name: '全期間' }).click()
   await expect.poll(count).toBe(500)
 })
+
+test('期間を選んだまま文書を隠しても、表示と絞り込みが食い違わない', async ({ page }) => {
+  const one = (year: number) => `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>y${year}</name><Placemark>${when(String(year))}<Point><coordinates>139,35</coordinates></Point></Placemark><Placemark>${when(String(year + 1))}<Point><coordinates>139,35.1</coordinates></Point></Placemark></Document></kml>`
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro)
+  await dropText(page, 'y1990.kml', one(1990))
+  await dropText(page, 'y2010.kml', one(2010))
+  const slider = page.getByRole('group', { name: '時間' })
+  await expect(slider).toContainText('1990-01-01 〜 2011-12-31')
+  await slider.getByLabel('終了').fill('30')
+  await page.getByRole('checkbox', { name: /y1990.*を表示/ }).uncheck()
+  await expect(slider).toContainText('2010-01-01 〜 2011-12-31')
+  await expect(slider.getByRole('button', { name: '全期間' })).toBeDisabled()
+})

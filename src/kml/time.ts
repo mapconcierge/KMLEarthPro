@@ -64,6 +64,15 @@ export function inTime(doc: KmlDocument, key: string, range: Interval | null, in
   return !t || (t[0] <= range[1] && t[1] >= range[0])
 }
 
+/** 選んでいる期間を、スライダーの範囲に合わせる。重ならない・全体を覆うときは null（全期間） */
+export function fitRange(range: Interval | null, [min, max]: Interval): Interval | null {
+  if (!range) return null
+  const a = Math.max(range[0], min)
+  const b = Math.min(range[1], max)
+  if (a > b || (a <= min && b >= max)) return null
+  return a === range[0] && b === range[1] ? range : [a, b]
+}
+
 /** 時刻の端の最小・最大（時間スライダーの範囲）。時刻が無ければ undefined */
 export function timeDomain(intervals: Iterable<Interval>): Interval | undefined {
   let min = Infinity

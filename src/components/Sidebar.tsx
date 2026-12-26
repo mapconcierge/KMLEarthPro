@@ -335,7 +335,7 @@ export default function Sidebar() {
         </section>
       </nav>
       <div className="sidebar-footer">
-        <p className="phase-badge">Phase 1–2 — KML/KMZ 基本経路・NetworkLink を実装中</p>
+        <p className="phase-badge">Phase 3–4 — ExtendedData, TimeStamp/Span, Tour を実装中</p>
       </div>
     </aside>
   )

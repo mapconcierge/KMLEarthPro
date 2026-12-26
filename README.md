@@ -13,8 +13,8 @@
 KML Earth Pro is an open-source web app that aims to bring Google Earth Pro-like operation and KML compatibility to the browser.
 
 - **KML/KMZ support**: reading, rendering and saving the full OGC KML 2.3 specification (work in progress — see [Development Phases](#development-phases))
-- **3D engines**: [Navara](https://navara.world/) (default) / [CesiumJS](https://cesium.com/) (switchable)
-- **2D engine**: [MapLibre GL JS](https://maplibre.org/)
+- **3D engines**: [Navara](https://navara.world/) / [CesiumJS](https://cesium.com/) (switchable)
+- **2.75D engine (default)**: [MapLibre GL JS](https://maplibre.org/)
 - **Static hosting**: published for free on GitHub Pages (no server or paid service required)
 - **License**: CC0 1.0 (see [LICENSE](LICENSE))
 
@@ -64,7 +64,7 @@ pnpm build
 ```
 src/
   components/     UI components (map views, sidebar, status bar)
-  kml/            KML document model, parser, KMZ, serializer, semantic checks (Phase 1 scope)
+  kml/            KML document model, parser, KMZ, serializer, semantic checks (see Development Phases for the supported scope)
   ../fixtures/    KML validation data and XSDs (`pnpm validate:kml`; see fixtures/README.md)
   adapters/       MapLibre / Navara adapters (Cesium uses its bundled KmlDataSource)
   workers/        Web Workers (XML parsing, terrain computation) (planned)
@@ -78,11 +78,13 @@ docs/
 | Phase | Scope | Status |
 |------|------|------|
 | Phase 0 | Foundation, GitHub Pages delivery, Navara proof of concept | ✅ Done (common model for the three engines, matching camera position and field of view, automatic delivery with GitHub Actions, KML rendering in Navara. Remaining issues: the Navara terrain layer is a stopgap ([#8](https://github.com/mapconcierge/KMLEarthPro/issues/8)); Cesium's onStop is handled with a workaround ([#7](https://github.com/mapconcierge/KMLEarthPro/issues/7)); a self-referencing NetworkLink crashes the tab in Cesium because the standard handling has no recursion guard, so NetworkLinks are stripped and fetched by our own code ([#10](https://github.com/mapconcierge/KMLEarthPro/issues/10))) |
-| Phase 1 | KML/KMZ → display in three engines → save (basic path) | 🚧 In progress (common model, parser, MapLibre/Navara display, KML/KMZ saving. KMZ writes bundled files back. Validation against the KML 2.2 / 2.3 XSDs (XSD 1.1 via Java Xerces) and some semantic checks exist; ATS is not implemented. NetworkLink fetching/refreshing and Region-based visibility switching work in all three engines. The 3D visible extent is approximate. Altitude modes (relativeToGround / absolute / extrude) are rendered in Navara and CesiumJS, with absolute corrected by the geoid height; MapLibre is 2D and ignores altitude. GroundOverlay (map images) is rendered in all three engines; Navara tiles the image with a Service Worker, so HTTPS or localhost is required. ScreenOverlay (screen-fixed images) is drawn in an HTML layer shared by all three engines) |
-| Phase 2 | NetworkLink, Update, Region, time | 🚧 In progress (SuperOverlay — hierarchical NetworkLink + Region — works in all three engines: nested KML inside KMZ, dropping a folder, Region-controlled fetching, lazy loading of GroundOverlay images. Update and time (TimeStamp / TimeSpan) are not started) |
-| Phase 3 | PhotoOverlay, Model, Tour, full KML 2.3 | 🚧 In progress (PhotoOverlay: reading, saving, marker display, photo viewer (rectangle and panorama) and the creation/editing tool. Model: reading, saving, display in all three engines and the placement tool. Tour and the rest of KML 2.3 are not started) |
-| Phase 4 | Earth Pro product features and legacy features | Not started |
+| Phase 1 | KML/KMZ → display in three engines → save (basic path) | ✅ Done (common model, parser, MapLibre/Navara display, KML/KMZ saving. KMZ writes bundled files back. Validation against the KML 2.2 / 2.3 XSDs (XSD 1.1 via Java Xerces) and some semantic checks exist; ATS is not implemented (carried over). NetworkLink fetching/refreshing and Region-based visibility switching work in all three engines. The 3D visible extent is approximate. Altitude modes (relativeToGround / absolute / extrude) are rendered in Navara and CesiumJS, with absolute corrected by the geoid height; MapLibre is 2D and ignores altitude. GroundOverlay (map images) is rendered in all three engines; Navara tiles the image with a Service Worker, so HTTPS or localhost is required. ScreenOverlay (screen-fixed images) is drawn in an HTML layer shared by all three engines) |
+| Phase 2 | NetworkLink, Update, Region, time | ✅ Done (SuperOverlay — hierarchical NetworkLink + Region — works in all three engines: nested KML inside KMZ, dropping a folder, Region-controlled fetching, lazy loading of GroundOverlay images. Time (TimeStamp / TimeSpan) is carried over to Phase 3–4; Update is not implemented) |
+| Phase 3 | PhotoOverlay, Model, Tour, full KML 2.3 | 🚧 Nearly done (PhotoOverlay: reading, saving, marker display, photo viewer (rectangle and panorama) and the creation/editing tool. Model: reading, saving, display in all three engines and the placement tool. In progress next: ExtendedData, TimeStamp / TimeSpan and Tour. The rest of KML 2.3 is not implemented) |
+| Phase 4 | Earth Pro product features and legacy features | 🚧 Started (with Phase 3) |
 | Phase 5 | Performance, device differences, distribution | Not started |
+
+> **Note:** `ExtendedData`, `TimeStamp` and `TimeSpan` are not supported yet. They are ignored on load **without a warning and are lost when the document is saved**. Keep your original file.
 
 ## Sample Data
 
@@ -140,8 +142,8 @@ Google Earth Pro の代替 Digital Earth Browser — OGC KML 2.3 対応 OSS Web 
 KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブラウザ上で実現する OSS です。
 
 - **KML/KMZ 対応**: OGC KML 2.3 全仕様の読み込み・実行・保存
-- **3D エンジン**: [Navara](https://navara.world/)（既定）/ [CesiumJS](https://cesium.com/)（切替可）
-- **2D エンジン**: [MapLibre GL JS](https://maplibre.org/)
+- **3D エンジン**: [Navara](https://navara.world/) / [CesiumJS](https://cesium.com/)（切替可）
+- **2.75D エンジン（既定）**: [MapLibre GL JS](https://maplibre.org/)
 - **静的配信**: GitHub Pages から無料で公開（必須サーバー・有料サービス不要）
 - **ライセンス**: CC0 1.0（[LICENSE](LICENSE) を参照）
 
@@ -183,7 +185,7 @@ pnpm build
 ```
 src/
   components/     UI コンポーネント（地図ビュー、サイドバー、ステータスバー）
-  kml/            KML 文書モデル・パーサー・KMZ・シリアライザ・意味検査（Phase 1 範囲）
+  kml/            KML 文書モデル・パーサー・KMZ・シリアライザ・意味検査（対応範囲は「開発段階」を参照）
   ../fixtures/    KML の検証用データと XSD（`pnpm validate:kml`。詳細は fixtures/README.md）
   adapters/       MapLibre / Navara アダプター（Cesium は同梱 KmlDataSource を使用）
   workers/        Web Workers（XML解析・地形計算）（実装予定）
@@ -197,11 +199,13 @@ docs/
 | 段階 | 内容 | 状態 |
 |------|------|------|
 | Phase 0 | 基盤構築・GitHub Pages 配信・Navara 実証 | ✅ 完了（3 エンジンの共通モデル・カメラ位置と画角の整合・GitHub Actions による自動配信・Navara での KML 描画まで。残課題: Navara の地形レイヤーは暫定対応〈[#8](https://github.com/mapconcierge/KMLEarthPro/issues/8)〉、Cesium の onStop は回避策で対応〈[#7](https://github.com/mapconcierge/KMLEarthPro/issues/7)〉、Cesium の自己参照 NetworkLink は標準処理に再帰の歯止めが無くタブがクラッシュするため、NetworkLink を取り除いて自前で取得する対策済み〈[#10](https://github.com/mapconcierge/KMLEarthPro/issues/10)〉） |
-| Phase 1 | KML/KMZ→3エンジン表示→保存の基本経路 | 🚧 進行中（共通モデル・パーサー・MapLibre/Navara 表示・KML/KMZ 保存まで。KMZ は同梱ファイルも書き戻し。KML 2.2 / 2.3 の XSD（Java の Xerces で XSD 1.1）による検証と一部の意味検査あり、ATS は未実装。NetworkLink の取得・更新と Region 表示切替に 3 エンジンで対応。3D の表示範囲は近似。高度モード〈relativeToGround / absolute / extrude〉は Navara・CesiumJS で描画し、absolute はジオイド高で補正。MapLibre は 2D のため高度を無視。GroundOverlay〈地図画像〉は 3 エンジンで描画。Navara は Service Worker で画像をタイルにして貼るため、HTTPS か localhost が必要。ScreenOverlay〈画面に固定の画像〉は 3 エンジン共通の HTML の層で描画） |
-| Phase 2 | NetworkLink・Update・Region・時間 | 🚧 進行中（SuperOverlay〈階層 NetworkLink + Region〉に 3 エンジンで対応: KMZ 内の入れ子 KML・フォルダのドロップ・Region による取得制御・GroundOverlay 画像の遅延読み込み。Update・時間〈TimeStamp / TimeSpan〉は未着手） |
-| Phase 3 | PhotoOverlay・Model・Tour・KML 2.3 全仕様 | 🚧 進行中（PhotoOverlay の読み込み・保存・マーカー表示・写真ビューアー〈矩形・全周〉・作成ツールまで。Model は読み書き・3 エンジンでの表示・配置ツールまで。Tour・KML 2.3 全仕様は未着手） |
-| Phase 4 | Earth Pro 製品機能・歴代機能 | 未着手 |
+| Phase 1 | KML/KMZ→3エンジン表示→保存の基本経路 | ✅ 完了（共通モデル・パーサー・MapLibre/Navara 表示・KML/KMZ 保存まで。KMZ は同梱ファイルも書き戻し。KML 2.2 / 2.3 の XSD（Java の Xerces で XSD 1.1）による検証と一部の意味検査あり、ATS は未実装（持ち越し）。NetworkLink の取得・更新と Region 表示切替に 3 エンジンで対応。3D の表示範囲は近似。高度モード〈relativeToGround / absolute / extrude〉は Navara・CesiumJS で描画し、absolute はジオイド高で補正。MapLibre は 2D のため高度を無視。GroundOverlay〈地図画像〉は 3 エンジンで描画。Navara は Service Worker で画像をタイルにして貼るため、HTTPS か localhost が必要。ScreenOverlay〈画面に固定の画像〉は 3 エンジン共通の HTML の層で描画） |
+| Phase 2 | NetworkLink・Update・Region・時間 | ✅ 完了（SuperOverlay〈階層 NetworkLink + Region〉に 3 エンジンで対応: KMZ 内の入れ子 KML・フォルダのドロップ・Region による取得制御・GroundOverlay 画像の遅延読み込み。時間〈TimeStamp / TimeSpan〉は Phase 3–4 に持ち越し。Update は未実装） |
+| Phase 3 | PhotoOverlay・Model・Tour・KML 2.3 全仕様 | 🚧 ほぼ完了（PhotoOverlay の読み込み・保存・マーカー表示・写真ビューアー〈矩形・全周〉・作成ツールまで。Model は読み書き・3 エンジンでの表示・配置ツールまで。次に実装: ExtendedData・TimeStamp / TimeSpan・Tour。KML 2.3 の残りの要素は未実装） |
+| Phase 4 | Earth Pro 製品機能・歴代機能 | 🚧 着手（Phase 3 と並行） |
 | Phase 5 | 性能・機種差・配布整備 | 未着手 |
+
+> **注意:** `ExtendedData`・`TimeStamp`・`TimeSpan` は未対応です。読み込みで無視し、**警告なしに、保存で失われます**。原本のファイルは残してください。
 
 ## サンプルデータ
 

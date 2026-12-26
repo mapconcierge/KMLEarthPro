@@ -272,11 +272,23 @@ export interface PhotoOverlay extends FeatureBase {
   point?: PointGeom
   shape?: PhotoShape
 }
-export type Feature = Placemark | Folder | NetworkLink | GroundOverlay | ScreenOverlay | PhotoOverlay
+/** gx:Playlist の項目のうち、再生するもの。AnimatedUpdate・SoundCue は、ほかの項目と同時に進む（時間を取らない）ので、ここには入れない */
+export type TourItem =
+  | { type: 'flyTo'; duration: number; mode: 'bounce' | 'smooth'; view?: AbstractView }
+  | { type: 'wait'; duration: number }
+  | { type: 'pause' }
+/** gx:Tour（KML 2.3 では Tour）。gx:Playlist は XML のまま keep に持ち（保存はそのまま）、items は再生のために読んだもの */
+export interface Tour extends FeatureBase {
+  kind: 'Tour'
+  /** 読み込んだときの要素名 */
+  tag: 'gx:Tour' | 'Tour'
+  items: TourItem[]
+}
+export type Feature = Placemark | Folder | NetworkLink | GroundOverlay | ScreenOverlay | PhotoOverlay | Tour
 
-/** 子を持つ（Document / Folder）なら子の一覧、それ以外（Placemark / NetworkLink / GroundOverlay / ScreenOverlay / PhotoOverlay）は空 */
+/** 子を持つ（Document / Folder）なら子の一覧、それ以外は空 */
 export function childrenOf(f: Feature): Feature[] {
-  return f.kind === 'Placemark' || f.kind === 'NetworkLink' || f.kind === 'GroundOverlay' || f.kind === 'ScreenOverlay' || f.kind === 'PhotoOverlay' ? [] : f.children
+  return f.kind === 'Folder' || f.kind === 'Document' ? f.children : []
 }
 
 export interface KmlDocument {

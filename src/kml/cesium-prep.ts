@@ -140,7 +140,7 @@ export function stripTimePrimitives(kml: string): string | null {
 
 /** 地物の位置を持たせた id の接頭辞 */
 export const PATH_ID = 'kmlpath:'
-const FEATURES = ['Document', 'Folder', 'Placemark', 'NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay']
+const FEATURES = ['Document', 'Folder', 'Placemark', 'NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay', 'Tour']
 
 /**
  * Placemark などの id を、文書内の位置（parseKml の FeaturePath）にした KML 文字列。Cesium のエンティティを

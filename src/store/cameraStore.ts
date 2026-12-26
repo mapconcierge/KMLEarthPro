@@ -15,7 +15,8 @@ export interface CameraAccess {
   /** いまのカメラ。表示中でないなど、測れないときは null。切替の瞬間に同期で呼ぶので同期で返す */
   get: () => CameraPose | null
   /** カメラをその位置へ（アニメーションなしで）置く。非同期でもよい */
-  set: (pose: CameraPose, targetHeight?: number) => void | Promise<void>
+  /** alive は、非同期の準備の後、置く直前に確かめる（false なら置かない）。MapLibre だけが見る */
+  set: (pose: CameraPose, targetHeight?: number, alive?: () => boolean) => void | Promise<void>
   /**
    * アニメーションの途中のフレーム用の、軽い同期の set（省略時は set を使う）。
    * 標高の取得や、地形が読み込まれたあとの置き直しなど、重い・非同期の処理をしない。最後のフレームは、通常の set で置く

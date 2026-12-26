@@ -1,0 +1,198 @@
+// KML のツアー（gx:Tour）の再生。カメラは cameraStore の access で動かすので、3 エンジン共通
+
+import { create } from 'zustand'
+import { geoidHeight, terrainHeight } from '../adapters/geoid'
+import { toGroundMode } from '../kml/altitude-mode'
+import { resolveAbsoluteView } from '../kml/camera'
+import { featureAtPath, type FeaturePath } from '../kml/target'
+import { buildTimeline, frameAt, poseKey, viewKey, type Step, type Timeline } from '../kml/tour'
+import type { AbstractView, TourItem } from '../kml/types'
+import { useCameraStore } from './cameraStore'
+import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
+import { useEngineStore } from './engineStore'
+import { useKmlStore } from './kmlStore'
+import { useLayerStore } from './layerStore'
+import { cancelVisit } from './tourVisit'
+
+const HEIGHT_TIMEOUT_MS = 2500
+
+export type TourStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended'
+
+interface State {
+  tour: { entryId: string; path: FeaturePath; name: string; items: TourItem[] } | null
+  status: TourStatus
+  /** 再生の位置と長さ（秒） */
+  time: number
+  duration: number
+  play: (entryId: string, path: FeaturePath) => Promise<void>
+  pause: () => void
+  /** 一時停止からは続きを、最後まで行ったあとは最初から */
+  resume: () => void
+  stop: () => void
+}
+
+let timeline: Timeline | null = null
+/** 再生のたびに増やし、古い非同期の処理をやめさせる */
+let run = 0
+/** 次に止まる TourControl の番号 */
+let nextPause = 0
+/** 直前に置いた姿勢（同じなら置き直さない。待ちの間は、カメラに触らない） */
+let applied = ''
+/** カメラを置くたび・利用者が止めるたびに増やし、遅れて届く古い set を捨てる */
+let writes = 0
+let unwatch: (() => void) | null = null
+
+const access = () => useCameraStore.getState().access[useEngineStore.getState().engine]
+const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** 視点の高度を、楕円体高の絶対値にする。地形を表示していないときは、地表は 0 m */
+async function absolute(view: AbstractView): Promise<AbstractView> {
+  const terrain = useLayerStore.getState().terrain
+  const { longitude: lng, latitude: lat } = view
+  // ジオイド高は先に読んでおく（置くときに待たないように）
+  const geoid = withTimeout(geoidHeight(lng, lat), HEIGHT_TIMEOUT_MS)
+  const v = await resolveAbsoluteView(view, async () => (terrain ? await withTimeout(terrainHeight(lng, lat), HEIGHT_TIMEOUT_MS) ?? 0 : 0))
+  if (!terrain || toGroundMode(view.altitudeMode) !== 'absolute') {
+    await geoid
+    return v
+  }
+  // KML の absolute は標高（ジオイド基準）なので、ジオイド高を足す
+  const n = (await geoid) ?? 0
+  return { ...v, altitude: v.altitude + n }
+}
+
+const toStep = async (item: TourItem): Promise<Step> =>
+  item.type !== 'flyTo' ? item : { type: 'flyTo', duration: item.duration, mode: item.mode, key: item.view && viewKey(await absolute(item.view)) }
+
+function apply(time: number, final: boolean) {
+  const a = access()
+  if (!a || !timeline) return
+  const f = frameAt(timeline, time, reducedMotion())
+  const key = `${useEngineStore.getState().engine}|${f.moving && !final}|${JSON.stringify(f.pose)}`
+  if (key === applied) return
+  applied = key
+  const seq = ++writes
+  if (f.moving && !final && a.step) a.step(f.pose, f.targetHeight)
+  else void a.set(f.pose, f.targetHeight, () => seq === writes)
+}
+
+/** 再生中に、利用者がほかの操作をしたら一時停止する（カメラの取り合いを防ぐ）。カメラを動かさない操作は除く */
+function watchInterruptions(pause: () => void): () => void {
+  const own = '.tour-player, .time-slider, .statusbar, .folder-header, .layer-info, .kml-tree-caret'
+  const inside = (e: Event, selector: string) => e.target instanceof Element && !!e.target.closest(selector)
+  const onPointer = (e: Event) => !inside(e, own) && pause()
+  const onWheel = (e: Event) => inside(e, '.map-area') && !inside(e, own) && pause()
+  const onKey = (e: KeyboardEvent) => e.key !== 'Tab' && e.key !== 'Shift' && !inside(e, own) && pause()
+  window.addEventListener('pointerdown', onPointer, true)
+  window.addEventListener('wheel', onWheel, { capture: true, passive: true })
+  window.addEventListener('keydown', onKey, true)
+  return () => {
+    window.removeEventListener('pointerdown', onPointer, true)
+    window.removeEventListener('wheel', onWheel, true)
+    window.removeEventListener('keydown', onKey, true)
+  }
+}
+
+export const useKmlTourStore = create<State>((set, get) => {
+  const loop = (id: number) => {
+    let last = performance.now()
+    const frame = () => {
+      if (id !== run || get().status !== 'playing' || !timeline) return
+      const now = performance.now()
+      // タブが裏にあった間などは、まとめて進めない
+      let time = get().time + Math.min((now - last) / 1000, 1)
+      last = now
+      const stopAt = timeline.pauses[nextPause]
+      if (stopAt !== undefined && time >= stopAt) {
+        nextPause++
+        time = stopAt
+        set({ time })
+        apply(time, true)
+        halt()
+        return
+      }
+      if (time >= timeline.duration) {
+        set({ time: timeline.duration })
+        apply(timeline.duration, true)
+        unwatch?.()
+        set({ status: 'ended' })
+        return
+      }
+      set({ time })
+      apply(time, false)
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }
+
+  const halt = () => {
+    run++
+    unwatch?.()
+    set({ status: 'paused' })
+  }
+
+  const start = () => {
+    cancelVisit()
+    cancelCameraAnimation()
+    applied = ''
+    unwatch?.()
+    unwatch = watchInterruptions(() => get().pause())
+    set({ status: 'playing' })
+    loop(++run)
+  }
+
+  return {
+    tour: null,
+    status: 'idle',
+    time: 0,
+    duration: 0,
+
+    play: async (entryId, path) => {
+      const doc = useKmlStore.getState().entries.find((e) => e.id === entryId)?.doc
+      const f = doc && featureAtPath(doc, path)
+      if (f?.kind !== 'Tour') return
+      get().stop()
+      const id = run
+      set({ tour: { entryId, path, name: f.name?.trim() || '(ツアー)', items: f.items }, status: 'loading' })
+      const steps = await Promise.all(f.items.map(toStep))
+      if (id !== run) return
+      const pose = access()?.get()
+      if (!pose) return get().stop()
+      timeline = buildTimeline(poseKey(pose), steps)
+      nextPause = 0
+      // 先頭の一時停止は、押した直後に止まってしまうので、数えない
+      while (timeline.pauses[nextPause] === 0) nextPause++
+      set({ time: 0, duration: timeline.duration })
+      start()
+    },
+
+    pause: () => {
+      if (get().status !== 'playing') return
+      writes++
+      halt()
+    },
+
+    resume: () => {
+      const { status, tour } = get()
+      if (status === 'paused') start()
+      else if (status === 'ended' && tour) void get().play(tour.entryId, tour.path)
+    },
+
+    stop: () => {
+      run++
+      writes++
+      unwatch?.()
+      timeline = null
+      set({ tour: null, status: 'idle', time: 0, duration: 0 })
+    },
+  }
+})
+
+// 再生しているツアーが無くなったら（レイヤの削除・地物の削除）、止める
+useKmlStore.subscribe((s) => {
+  const t = useKmlTourStore.getState().tour
+  if (!t) return
+  const doc = s.entries.find((e) => e.id === t.entryId)?.doc
+  const f = doc && featureAtPath(doc, t.path)
+  if (f?.kind !== 'Tour' || f.items !== t.items) useKmlTourStore.getState().stop()
+})

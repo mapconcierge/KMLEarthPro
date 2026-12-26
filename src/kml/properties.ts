@@ -9,14 +9,14 @@ export interface KmlProperties {
   archive: boolean
   /** 同梱ファイルの数（KMZ・フォルダ。KML 単体は 0） */
   bundledFiles: number
-  counts: { placemarks: number; folders: number; groundOverlays: number; screenOverlays: number; photoOverlays: number; networkLinks: number }
+  counts: { placemarks: number; folders: number; groundOverlays: number; screenOverlays: number; photoOverlays: number; networkLinks: number; tours: number }
   /** 文書の視点（LookAt / Camera）。無ければ undefined */
   view?: AbstractView
 }
 
 /** 文書内のフィーチャを種類ごとに数える（ルートの Document は含めない） */
 export function countFeatures(doc: KmlDocument): KmlProperties['counts'] {
-  const counts = { placemarks: 0, folders: 0, groundOverlays: 0, screenOverlays: 0, photoOverlays: 0, networkLinks: 0 }
+  const counts = { placemarks: 0, folders: 0, groundOverlays: 0, screenOverlays: 0, photoOverlays: 0, networkLinks: 0, tours: 0 }
   const visit = (f: Feature) => {
     switch (f.kind) {
       case 'Placemark': counts.placemarks++; break
@@ -24,6 +24,7 @@ export function countFeatures(doc: KmlDocument): KmlProperties['counts'] {
       case 'ScreenOverlay': counts.screenOverlays++; break
       case 'PhotoOverlay': counts.photoOverlays++; break
       case 'NetworkLink': counts.networkLinks++; break
+      case 'Tour': counts.tours++; break
       default: counts.folders++
     }
     for (const c of childrenOf(f)) visit(c)
@@ -52,6 +53,7 @@ const KIND_LABEL: Record<Feature['kind'], string> = {
   GroundOverlay: '地図画像（GroundOverlay）',
   ScreenOverlay: '画面オーバーレイ（ScreenOverlay）',
   PhotoOverlay: '写真（PhotoOverlay）',
+  Tour: 'ツアー（gx:Tour）',
 }
 
 const GEOMETRY_LABEL = { Point: '点', LineString: '線', Polygon: '面', Model: '3Dモデル', MultiGeometry: '複合' } as const
@@ -73,7 +75,7 @@ export function featureInfo(f: Feature): [string, string][] {
     case 'Folder':
     case 'Document': {
       const c = countFeatures({ root: f, styles: {}, styleMaps: {}, warnings: [] })
-      rows.push(['内容', `Placemark ${c.placemarks}・フォルダ ${c.folders}・地図画像 ${c.groundOverlays}・画面オーバーレイ ${c.screenOverlays}・写真 ${c.photoOverlays}・ネットワークリンク ${c.networkLinks}`])
+      rows.push(['内容', `Placemark ${c.placemarks}・フォルダ ${c.folders}・地図画像 ${c.groundOverlays}・画面オーバーレイ ${c.screenOverlays}・写真 ${c.photoOverlays}・ネットワークリンク ${c.networkLinks}・ツアー ${c.tours}`])
       break
     }
     case 'NetworkLink':
@@ -82,6 +84,9 @@ export function featureInfo(f: Feature): [string, string][] {
     case 'GroundOverlay':
     case 'ScreenOverlay':
       rows.push(['画像', f.href ?? '（なし）'])
+      break
+    case 'Tour':
+      rows.push(['内容', `飛行 ${f.items.filter((i) => i.type === 'flyTo').length}・待ち ${f.items.filter((i) => i.type === 'wait').length}・一時停止 ${f.items.filter((i) => i.type === 'pause').length}`])
       break
     case 'PhotoOverlay':
       rows.push(['画像', f.href ?? '（なし）'], ['形状', f.shape ?? 'rectangle'])

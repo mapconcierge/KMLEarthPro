@@ -127,6 +127,8 @@ const ORDER_TEXT: Record<string, string> = {
   GroundOverlay: `${OVERLAY} altitude altitudeMode gx:altitudeMode LatLonBox gx:LatLonQuad`,
   ScreenOverlay: `${OVERLAY} overlayXY screenXY rotationXY size rotation`,
   PhotoOverlay: `${OVERLAY} rotation ViewVolume ImagePyramid Point shape`,
+  'gx:Tour': `${FEATURE} gx:Playlist`,
+  Tour: `${FEATURE} Playlist`,
   Point: GEOMETRY,
   LineString: GEOMETRY,
   LinearRing: GEOMETRY,

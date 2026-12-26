@@ -3,6 +3,7 @@ import { easeInOutCubic } from '../kml/camera-reset'
 import { useCameraStore } from './cameraStore'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
+import { useKmlTourStore } from './kmlTourStore'
 import { useLayerStore } from './layerStore'
 import { FLY_DURATION_MS, tourPose, usePlaceStore, type Place } from './placeStore'
 
@@ -57,6 +58,8 @@ let unwatch: (() => void) | null = null
  * 距離を半分に縮めて北側から南を見る。最後まで行ったら true、途中でやめたら false
  */
 export async function visitPlace(place: Place): Promise<boolean> {
+  // KML のツアーの再生中は、動かさない（巡回のタイマーからの呼び出し。クリックは、先にツアーを一時停止する）
+  if (useKmlTourStore.getState().status === 'playing') return false
   const id = ++visit
   const engine = useEngineStore.getState().engine
   usePlaceStore.getState().setCurrentId(place.id)

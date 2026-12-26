@@ -10,6 +10,7 @@ import PhotoViewer from './components/PhotoViewer'
 import Balloon from './components/Balloon'
 import ScreenOverlays from './components/ScreenOverlays'
 import TimeSlider from './components/TimeSlider'
+import TourPlayer from './components/TourPlayer'
 import PathDialog from './components/PathDialog'
 import OverlayDialog from './components/OverlayDialog'
 import OverlayDraftLayer from './components/OverlayDraftLayer'
@@ -53,6 +54,7 @@ export default function App() {
         <ModelDraftLayer />
         <Balloon />
         <TimeSlider />
+        <TourPlayer />
         <PhotoViewer />
       </main>
       <Statusbar />

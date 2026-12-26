@@ -74,7 +74,10 @@ export function extendedData(doc: KmlDocument, f: Feature): DataField[] {
         const name = d.getAttribute('name') ?? ''
         out.push({ key: `${schema?.name ?? id}/${name}`, name, displayName: schema?.fields[name], value: textOf(d) ?? '' })
       }
-    } else if (c.prefix) out.push({ key: `${c.prefix}:${c.localName}`, name: c.localName, value: textOf(c) ?? '' })
+    } else if (c.namespaceURI !== el.namespaceURI) {
+      // 別の名前空間の要素。接頭辞を使わず、要素の xmlns で宣言していることもある
+      out.push({ key: c.prefix ? `${c.prefix}:${c.localName}` : c.localName, name: c.localName, value: textOf(c) ?? '' })
+    }
   }
   return out
 }

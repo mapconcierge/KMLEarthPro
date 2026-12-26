@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { balloonContent } from '../src/kml/balloon'
 import { extendedData, featureTime } from '../src/kml/feature-data'
 import { parseKml } from '../src/kml/parse'
+import { serializeKml } from '../src/kml/serialize'
 import { featureAtPath } from '../src/kml/target'
 
 const doc = parseKml(readFileSync('fixtures/kml/preserve-all.kml', 'utf8'))
@@ -22,6 +23,13 @@ describe('吹き出し', () => {
       ['Trail/ele', '<i>標高</i>', '10'],
       ['camp:number', undefined, '14'],
     ])
+  })
+
+  it('接頭辞の無い、別の名前空間の要素も読む（保存して読み直しても）', () => {
+    const d = load('<Placemark><ExtendedData><number xmlns="http://campsites.com">14</number></ExtendedData></Placemark>')
+    const read = (x: typeof d) => extendedData(x, featureAtPath(x, [0])!).map((f) => [f.key, f.value])
+    expect(read(d)).toEqual([['number', '14']])
+    expect(read(parseKml(serializeKml(d)))).toEqual([['number', '14']])
   })
 
   it('TimeStamp・TimeSpan を読む', () => {

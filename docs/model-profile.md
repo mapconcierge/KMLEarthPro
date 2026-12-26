@@ -36,6 +36,13 @@ KML Earth Pro が `<Model>`（Placemark の形状）を読み書き・描画す�
 - `altitudeMode`: `clampToGround` は地表、`relativeToGround` は地表＋altitude、`absolute` は標高（EGM2008 のジオイド高を足して楕円体高にする。KML の仕様は EGM96）。
 - KML の XSD は `tilt` を 0〜180 に制限している。範囲外の値も読み書きするが、その文書は XSD に適合しない。
 
+## 線の描画
+
+- 面（三角形・多角形）をもつ形状の線（稜線）は描かない。COLLADA は `<mesh>` ごと、glTF・GLB は `meshes[]` ごとに判定する。
+- 線だけの形状は描く。COLLADA の `constant` の色は `<emission>`、指定がなければ黒。
+- Navara は線を描けないので、線を細い三角柱にして描く。太さは実寸（モデルの対角線の 0.1 %）で、頂点ごとの色は反映しない。
+- 原本のファイルは変えず、表示用のデータだけを直す。
+
 ## 制限（COLLADA の変換）
 
 three.js の `ColladaLoader` と `GLTFExporter` を使う。COLLADA の仕様の全部には対応しない。反射（specular）は失われる。ブラウザが読めないテクスチャ（TIFF・DDS など）は付かない。

@@ -5,6 +5,7 @@ import { CRS_LIST, crsName } from '../kml/crs'
 import { M_PER_DEG, minControlPoints, quadFitBox, type BoxSpec, type LngLat, type Quad } from '../kml/georef'
 import { geomQuad, IMAGE_ACCEPT, LARGE_IMAGE_PX, type OverlayGeom } from '../kml/image-overlay'
 import { fitOf, useOverlayDraft } from '../store/overlayDraftStore'
+import FloatingDialog from './FloatingDialog'
 
 type Tab = 'general' | 'display' | 'position'
 const DEFAULT_NAME = '無題 - イメージ オーバーレイ'
@@ -161,16 +162,15 @@ export default function OverlayDialog() {
   const geomLabel: Record<OverlayGeom['kind'], string> = { box: '矩形（LatLonBox）', quad: '4 隅（gx:LatLonQuad）' }
 
   return createPortal(
-    <form
+    <FloatingDialog
       className="placemark-dialog overlay-dialog"
-      role="dialog"
-      aria-label="プロパティ"
+      heading={editing ? 'イメージ オーバーレイの編集' : '新しいイメージ オーバーレイ'}
+      storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
         if (canOk && !commitOverlayDraft(draft)) window.alert(editing ? 'イメージ オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはイメージ オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
       }}
     >
-      <h3>{editing ? 'イメージ オーバーレイの編集' : '新しいイメージ オーバーレイ'}</h3>
       <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
         <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title="元に戻す（Ctrl/Cmd+Z）" aria-label="元に戻す">
           ↶ 元に戻す
@@ -446,7 +446,7 @@ export default function OverlayDialog() {
           OK
         </button>
       </div>
-    </form>,
+    </FloatingDialog>,
     document.body,
   )
 }

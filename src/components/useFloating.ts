@@ -25,15 +25,22 @@ function load(key: string): Saved {
   }
 }
 
+/** 位置を測る基準。画面に固定した要素は offsetParent が無いので、画面 */
+const parentOf = (el: HTMLElement) => (el.offsetParent as HTMLElement | null) ?? document.documentElement
+
 /** 範囲の中に収める */
 const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), Math.max(max, 0))
 
 /**
- * 地図の上の小さなパネルを、ドラッグ（つまみか余白）と矢印キーで動かし、最小化できるようにする。
- * 位置と最小化は localStorage に残す。表示はいつも親の中に収める（残した位置は変えない）
+ * 地図の上の小さなパネルやダイアログを、ドラッグ（つまみか余白）と矢印キーで動かし、最小化できるようにする。
+ * 位置と最小化は localStorage に残す。表示はいつも親（画面に固定した要素は、画面）の中に収める（残した位置は変えない）。
+ * keepMinimized が false なら、開くときは最小化しない
  */
-export function useFloating(key: string) {
-  const [saved, setSaved] = useState(() => load(key))
+export function useFloating(key: string, { keepMinimized = true } = {}) {
+  const [saved, setSaved] = useState(() => {
+    const s = load(key)
+    return keepMinimized ? s : { ...s, minimized: false }
+  })
   const [el, setEl] = useState<HTMLElement | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0, parentW: 0, parentH: 0 })
 
@@ -49,31 +56,41 @@ export function useFloating(key: string) {
     })
 
   useEffect(() => {
-    const parent = el?.offsetParent as HTMLElement | null
-    if (!el || !parent) return
+    if (!el) return
+    const parent = parentOf(el)
     const measure = () => setSize({ w: el.offsetWidth, h: el.offsetHeight, parentW: parent.clientWidth, parentH: parent.clientHeight })
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     observer.observe(parent)
-    return () => observer.disconnect()
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
   }, [el])
 
   const p = saved.position
   const shown = p && size.parentW ? { x: clamp(p.x, size.parentW - size.w), y: clamp(p.y, size.parentH - size.h) } : p
-  const style: CSSProperties | undefined = shown ? { left: shown.x, top: shown.y, bottom: 'auto', transform: 'none' } : undefined
+  const style: CSSProperties | undefined = shown ? { left: shown.x, top: shown.y, right: 'auto', bottom: 'auto', transform: 'none' } : undefined
 
   /** いまの表示位置（既定の位置なら、要素の位置） */
-  const current = (): Position => shown ?? { x: el!.offsetLeft - (getComputedStyle(el!).transform === 'none' ? 0 : el!.offsetWidth / 2), y: el!.offsetTop }
+  const current = (): Position => {
+    if (shown) return shown
+    const rect = el!.getBoundingClientRect()
+    const origin = (el!.offsetParent as HTMLElement | null)?.getBoundingClientRect()
+    return { x: rect.left - (origin?.left ?? 0), y: rect.top - (origin?.top ?? 0) }
+  }
   const move = (to: Position) => {
-    const parent = el!.offsetParent as HTMLElement
+    const parent = parentOf(el!)
     update({ position: { x: clamp(to.x, parent.clientWidth - el!.offsetWidth), y: clamp(to.y, parent.clientHeight - el!.offsetHeight) } })
   }
 
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
     const target = e.target as HTMLElement
     // 操作する部品の上では、動かさない
-    if (e.button !== 0 || (!target.closest('[data-drag-handle]') && target.closest('input, button, select, label, output, [role="dialog"]'))) return
+    const control = target.closest('input, button, select, label, output, [role="dialog"]')
+    if (e.button !== 0 || (!target.closest('[data-drag-handle]') && control && e.currentTarget.contains(control))) return
     e.preventDefault()
     // preventDefault でクリックのフォーカス移動も止まるので、つまみには自分で移す（続けて矢印キーで動かせるように）
     target.closest<HTMLElement>('[data-drag-handle]')?.focus()

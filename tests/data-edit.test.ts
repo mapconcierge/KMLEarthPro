@@ -56,6 +56,25 @@ describe('applyDataEdits', () => {
   })
 })
 
+describe('足す項目の形', () => {
+  it('別の名前空間の要素の列は、同じ名前空間の要素として足す', () => {
+    const next = applyDataEdits(doc(), [{ path: [0, 2], id: 'camp:number', value: '21' }])
+    const saved = serializeKml(next)
+    expect(saved).toContain('<camp:number>21</camp:number>')
+    expect(saved).not.toContain('<Data name="camp:number">')
+    expect(values(parseKml(saved), [0]).c).toEqual({ 'camp:number': '21' })
+  })
+  it('名前に / のある Data があっても、SchemaData の列と取り違えない', () => {
+    const d = parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+<Schema name="trail" id="t"><SimpleField type="int" name="height"/></Schema>
+<Placemark><name>a</name><ExtendedData><Data name="a/b"><value>1</value></Data><SchemaData schemaUrl="#t"><SimpleData name="height">2</SimpleData></SchemaData></ExtendedData></Placemark>
+<Placemark><name>b</name></Placemark></Document></kml>`)
+    const saved = serializeKml(applyDataEdits(d, [{ path: [1], id: 'a/b', value: '3' }, { path: [1], id: 'trail/height', value: '4' }]))
+    expect(saved).toContain('<Data name="a/b"><value>3</value></Data>')
+    expect(saved).toContain('<SchemaData schemaUrl="#t"><SimpleData name="height">4</SimpleData></SchemaData>')
+  })
+})
+
 describe('toCsv', () => {
   it('BOM・CRLF・引用符。編集中の値を書き、数式は実行させない', () => {
     const t = dataTable(doc(), [0])!

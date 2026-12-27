@@ -9,7 +9,14 @@ export interface DataField {
   name: string
   displayName?: string
   value: string
+  /** 元の XML の形（同じ項目を、ほかの地物に足すときに使う） */
+  source: DataSource
 }
+
+export type DataSource =
+  | { type: 'data' }
+  | { type: 'schema'; url: string; name: string }
+  | { type: 'extension'; uri: string; prefix: string | null; localName: string }
 
 export interface FeatureTime {
   when?: string
@@ -37,8 +44,16 @@ interface SchemaInfo {
   fields: Record<string, string | undefined>
 }
 
-/** 文書中の Schema（id → 名前と、項目の表示名） */
+const schemaCache = new WeakMap<KmlDocument, Map<string, SchemaInfo>>()
+
+/** 文書中の Schema（id → 名前と、項目の表示名）。文書は書き換えずに作り直すので、文書ごとに 1 回だけ読む */
 function schemas(doc: KmlDocument): Map<string, SchemaInfo> {
+  let found = schemaCache.get(doc)
+  if (!found) schemaCache.set(doc, (found = readSchemas(doc)))
+  return found
+}
+
+function readSchemas(doc: KmlDocument): Map<string, SchemaInfo> {
   const out = new Map<string, SchemaInfo>()
   const walk = (f: Feature) => {
     for (const raw of f.keep?.x ?? []) {
@@ -60,23 +75,22 @@ export function extendedData(doc: KmlDocument, f: Feature): DataField[] {
   const el = fragment(f, ['ExtendedData'], doc.namespaces)
   if (!el) return []
   const out: DataField[] = []
-  let defined: Map<string, SchemaInfo> | undefined
   for (const c of Array.from(el.children)) {
     if (c.localName === 'Data') {
       const name = c.getAttribute('name') ?? ''
-      out.push({ key: name, name, displayName: textOf(child(c, 'displayName')), value: textOf(child(c, 'value')) ?? '' })
+      out.push({ key: name, name, displayName: textOf(child(c, 'displayName')), value: textOf(child(c, 'value')) ?? '', source: { type: 'data' } })
     } else if (c.localName === 'SchemaData') {
       const url = c.getAttribute('schemaUrl') ?? ''
       const id = url.slice(url.indexOf('#') + 1)
-      const schema = (defined ??= schemas(doc)).get(id)
+      const schema = schemas(doc).get(id)
       for (const d of Array.from(c.children)) {
         if (d.localName !== 'SimpleData') continue
         const name = d.getAttribute('name') ?? ''
-        out.push({ key: `${schema?.name ?? id}/${name}`, name, displayName: schema?.fields[name], value: textOf(d) ?? '' })
+        out.push({ key: `${schema?.name ?? id}/${name}`, name, displayName: schema?.fields[name], value: textOf(d) ?? '', source: { type: 'schema', url, name } })
       }
     } else if (c.namespaceURI !== el.namespaceURI) {
       // 別の名前空間の要素。接頭辞を使わず、要素の xmlns で宣言していることもある
-      out.push({ key: c.prefix ? `${c.prefix}:${c.localName}` : c.localName, name: c.localName, value: textOf(c) ?? '' })
+      out.push({ key: c.prefix ? `${c.prefix}:${c.localName}` : c.localName, name: c.localName, value: textOf(c) ?? '', source: { type: 'extension', uri: c.namespaceURI ?? '', prefix: c.prefix, localName: c.localName } })
     }
   }
   return out

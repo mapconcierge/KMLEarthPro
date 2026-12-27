@@ -11,6 +11,7 @@ import Balloon from './components/Balloon'
 import ScreenOverlays from './components/ScreenOverlays'
 import TimeSlider from './components/TimeSlider'
 import TourPlayer from './components/TourPlayer'
+import TourEditor from './components/TourEditor'
 import PathDialog from './components/PathDialog'
 import OverlayDialog from './components/OverlayDialog'
 import OverlayDraftLayer from './components/OverlayDraftLayer'
@@ -63,6 +64,7 @@ export default function App() {
       <OverlayDialog />
       <PhotoDialog />
       <ModelDialog />
+      <TourEditor />
     </div>
   )
 }

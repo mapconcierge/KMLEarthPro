@@ -27,10 +27,10 @@ describe('gx:Tour の読み込みと保存', () => {
 
   it('地物として読み、再生する項目を並べる', () => {
     expect(tour).toMatchObject({ kind: 'Tour', id: 't1', name: 'ツアー', tag: 'gx:Tour' })
-    expect(tour.items.map((i) => [i.type, 'duration' in i ? i.duration : undefined])).toEqual([['flyTo', 3], ['wait', 1.5], ['pause', undefined], ['flyTo', 0]])
+    expect(tour.items.map((i) => [i.type, 'duration' in i ? i.duration : undefined])).toEqual([['flyTo', 3], ['wait', 1.5], ['pause', undefined], ['sound', undefined], ['flyTo', 0]])
     expect(tour.items[0]).toMatchObject({ mode: 'smooth', view: { kind: 'LookAt', longitude: 139, range: 500 } })
-    expect(tour.items[3]).toMatchObject({ mode: 'bounce', view: { kind: 'Camera', tilt: 60 } })
-    expect(doc.warnings.filter((w) => w.includes('ツアー'))).toHaveLength(2)
+    expect(tour.items[4]).toMatchObject({ mode: 'bounce', view: { kind: 'Camera', tilt: 60 } })
+    expect(doc.warnings.filter((w) => w.includes('ツアー'))).toHaveLength(1)
   })
 
   it('Playlist は中身も順序もそのまま保存し、地物の位置も保つ', () => {

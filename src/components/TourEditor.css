@@ -1,0 +1,17 @@
+.tour-editor select { display: block; width: 100%; margin-top: 3px; padding: 5px 7px; background: #14141f; color: inherit; border: 1px solid #3a3a55; border-radius: 4px; font: inherit; }
+.tour-editor-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.tour-editor-actions button,
+.tour-editor-list button { background: #1d1d30; color: inherit; border: 1px solid #3a3a55; border-radius: 4px; padding: 3px 8px; font: inherit; cursor: pointer; }
+.tour-editor-list button:disabled,
+.tour-editor-actions button:disabled { opacity: 0.4; cursor: default; }
+.tour-editor-list { list-style: none; margin: 0 0 10px; padding: 0; max-height: 180px; overflow: auto; }
+.tour-editor-list li { display: flex; gap: 3px; margin-bottom: 3px; }
+.tour-editor-list .tour-editor-item { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tour-editor-list li.selected .tour-editor-item { background: rgba(126, 184, 247, 0.2); border-color: #7eb8f7; }
+.tour-editor-list li.invalid .tour-editor-item { border-color: #f87171; }
+.tour-editor-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+.tour-editor textarea { font-family: ui-monospace, monospace; }
+.tour-editor-note { color: #aaa; margin: 0 0 8px; }
+.tour-editor-error { color: #f87171; margin: 0 0 8px; }
+.tour-editor .pm-buttons .tour-editor-preview { margin-right: auto; }
+.tour-editor .pm-buttons { position: sticky; bottom: -12px; margin: 0 -14px -12px; padding: 8px 14px 12px; background: #1f1f33; }

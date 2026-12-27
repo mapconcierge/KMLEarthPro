@@ -10,7 +10,7 @@ export interface Key {
   v: number[]
 }
 
-export type Step = { type: 'flyTo'; duration: number; mode: 'bounce' | 'smooth'; key?: Key } | { type: 'wait'; duration: number } | { type: 'pause' }
+export type Step = { type: 'flyTo'; duration: number; mode: 'bounce' | 'smooth'; key?: Key } | { type: 'wait'; duration: number } | { type: 'pause' } | { type: 'sound'; href: string; delayedStart: number }
 
 interface Segment {
   t0: number
@@ -27,6 +27,8 @@ export interface Timeline {
   segments: Segment[]
   /** TourControl（一時停止）の時刻（秒） */
   pauses: number[]
+  /** 音声（SoundCue）を鳴らし始める時刻（秒） */
+  sounds: { at: number; href: string }[]
   duration: number
 }
 
@@ -53,10 +55,12 @@ function unwrap(to: Key, from: Key): Key {
 export function buildTimeline(start: Key, steps: Step[]): Timeline {
   const segments: Segment[] = []
   const pauses: number[] = []
+  const sounds: Timeline['sounds'] = []
   let current = start
   let t = 0
   for (const s of steps) {
     if (s.type === 'pause') pauses.push(t)
+    else if (s.type === 'sound') sounds.push({ at: t + s.delayedStart, href: s.href })
     else {
       if (s.type === 'flyTo' && s.key) {
         // 種類が違うときは、その区間だけ、どちらもカメラの姿勢で補間する（次の区間は、視点の種類のまま）
@@ -69,7 +73,7 @@ export function buildTimeline(start: Key, steps: Step[]): Timeline {
       t += s.duration
     }
   }
-  return { start, segments, pauses, duration: t }
+  return { start, segments, pauses, sounds, duration: t }
 }
 
 /** 続けて飛ぶ smooth どうしは、速さがつながるようにする（Catmull-Rom の接線）。端では 0（静止から、静止へ） */

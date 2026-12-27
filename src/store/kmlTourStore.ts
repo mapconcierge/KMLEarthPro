@@ -5,6 +5,7 @@ import { geoidHeight, terrainHeight } from '../adapters/geoid'
 import { toGroundMode } from '../kml/altitude-mode'
 import { resolveAbsoluteView } from '../kml/camera'
 import { featureAtPath, type FeaturePath } from '../kml/target'
+import { resolveIconHref } from '../kml/style'
 import { buildTimeline, frameAt, poseKey, viewKey, type Step, type Timeline } from '../kml/tour'
 import type { AbstractView, TourItem } from '../kml/types'
 import { useCameraStore } from './cameraStore'
@@ -18,13 +19,24 @@ const HEIGHT_TIMEOUT_MS = 2500
 
 export type TourStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended'
 
+/** 音声の href を解くための情報 */
+export interface SoundSource {
+  resources?: Record<string, string>
+  baseUrl?: string
+}
+
 interface State {
-  tour: { entryId: string; path: FeaturePath; name: string; items: TourItem[] } | null
+  /** entryId が null は、編集中の下書きの試し再生 */
+  tour: ({ entryId: string | null; path: FeaturePath; name: string; items: TourItem[] } & SoundSource) | null
+  /** 音声を鳴らせなかったとき */
+  soundError: boolean
   status: TourStatus
   /** 再生の位置と長さ（秒） */
   time: number
   duration: number
   play: (entryId: string, path: FeaturePath) => Promise<void>
+  /** 文書に入れていない項目を再生する */
+  preview: (name: string, items: TourItem[], source: SoundSource) => Promise<void>
   pause: () => void
   /** 一時停止からは続きを、最後まで行ったあとは最初から */
   resume: () => void
@@ -41,6 +53,21 @@ let applied = ''
 /** カメラを置くたび・利用者が止めるたびに増やし、遅れて届く古い set を捨てる */
 let writes = 0
 let unwatch: (() => void) | null = null
+
+/** 鳴らし始めた音声（timeline.sounds の番号 → 要素） */
+const audios = new Map<number, HTMLAudioElement>()
+
+const playAudio = (a: HTMLAudioElement, failed: () => void) => {
+  void a.play()?.catch((err: unknown) => {
+    // 一時停止・停止で中断したものは、失敗にしない
+    if ((err as DOMException)?.name !== 'AbortError') failed()
+  })
+}
+
+function silence(forget: boolean) {
+  for (const a of audios.values()) a.pause()
+  if (forget) audios.clear()
+}
 
 const access = () => useCameraStore.getState().access[useEngineStore.getState().engine]
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -78,7 +105,7 @@ function apply(time: number, final: boolean) {
 
 /** 再生中に、利用者がほかの操作をしたら一時停止する（カメラの取り合いを防ぐ）。カメラを動かさない操作は除く */
 function watchInterruptions(pause: () => void): () => void {
-  const own = '.tour-player, .time-slider, .statusbar, .folder-header, .layer-info, .kml-tree-caret'
+  const own = '.tour-player, .tour-editor, .time-slider, .statusbar, .folder-header, .layer-info, .kml-tree-caret'
   const inside = (e: Event, selector: string) => e.target instanceof Element && !!e.target.closest(selector)
   const onPointer = (e: Event) => !inside(e, own) && pause()
   const onWheel = (e: Event) => inside(e, '.map-area') && !inside(e, own) && pause()
@@ -94,6 +121,40 @@ function watchInterruptions(pause: () => void): () => void {
 }
 
 export const useKmlTourStore = create<State>((set, get) => {
+  const failed = () => set({ soundError: true })
+  /** time までに鳴らし始める音声を鳴らす */
+  const sound = (time: number) => {
+    const tour = get().tour
+    timeline?.sounds.forEach((s, i) => {
+      if (s.at > time || audios.has(i) || !tour) return
+      const url = resolveIconHref(s.href, tour.resources, tour.baseUrl)
+      if (!url) return failed()
+      const a = new Audio()
+      // COEP（require-corp）の本番では、CORS で読まないと遮断される
+      a.crossOrigin = 'anonymous'
+      a.src = url
+      a.addEventListener('error', failed)
+      audios.set(i, a)
+      playAudio(a, failed)
+    })
+  }
+
+  const run_ = async (tour: NonNullable<State['tour']>) => {
+    get().stop()
+    const id = run
+    set({ tour, status: 'loading' })
+    const steps = await Promise.all(tour.items.map(toStep))
+    if (id !== run) return
+    const pose = access()?.get()
+    if (!pose) return get().stop()
+    timeline = buildTimeline(poseKey(pose), steps)
+    nextPause = 0
+    // 先頭の一時停止は、押した直後に止まってしまうので、数えない
+    while (timeline.pauses[nextPause] === 0) nextPause++
+    set({ time: 0, duration: timeline.duration })
+    start()
+  }
+
   const loop = (id: number) => {
     let last = performance.now()
     const frame = () => {
@@ -108,18 +169,21 @@ export const useKmlTourStore = create<State>((set, get) => {
         time = stopAt
         set({ time })
         apply(time, true)
+        sound(time)
         halt()
         return
       }
       if (time >= timeline.duration) {
         set({ time: timeline.duration })
         apply(timeline.duration, true)
+        sound(timeline.duration)
         unwatch?.()
         set({ status: 'ended' })
         return
       }
       set({ time })
       apply(time, false)
+      sound(time)
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
@@ -128,6 +192,7 @@ export const useKmlTourStore = create<State>((set, get) => {
   const halt = () => {
     run++
     unwatch?.()
+    silence(false)
     set({ status: 'paused' })
   }
 
@@ -138,6 +203,7 @@ export const useKmlTourStore = create<State>((set, get) => {
     unwatch?.()
     unwatch = watchInterruptions(() => get().pause())
     set({ status: 'playing' })
+    for (const a of audios.values()) if (!a.ended && !a.error) playAudio(a, failed)
     loop(++run)
   }
 
@@ -147,24 +213,16 @@ export const useKmlTourStore = create<State>((set, get) => {
     time: 0,
     duration: 0,
 
+    soundError: false,
+
     play: async (entryId, path) => {
-      const doc = useKmlStore.getState().entries.find((e) => e.id === entryId)?.doc
-      const f = doc && featureAtPath(doc, path)
+      const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+      const f = entry?.doc && featureAtPath(entry.doc, path)
       if (f?.kind !== 'Tour') return
-      get().stop()
-      const id = run
-      set({ tour: { entryId, path, name: f.name?.trim() || '(ツアー)', items: f.items }, status: 'loading' })
-      const steps = await Promise.all(f.items.map(toStep))
-      if (id !== run) return
-      const pose = access()?.get()
-      if (!pose) return get().stop()
-      timeline = buildTimeline(poseKey(pose), steps)
-      nextPause = 0
-      // 先頭の一時停止は、押した直後に止まってしまうので、数えない
-      while (timeline.pauses[nextPause] === 0) nextPause++
-      set({ time: 0, duration: timeline.duration })
-      start()
+      await run_({ entryId, path, name: f.name?.trim() || '(ツアー)', items: f.items, resources: entry!.resources, baseUrl: entry!.base?.url })
     },
+
+    preview: (name, items, source) => run_({ entryId: null, path: [], name, items, ...source }),
 
     pause: () => {
       if (get().status !== 'playing') return
@@ -175,23 +233,33 @@ export const useKmlTourStore = create<State>((set, get) => {
     resume: () => {
       const { status, tour } = get()
       if (status === 'paused') start()
-      else if (status === 'ended' && tour) void get().play(tour.entryId, tour.path)
+      else if (status === 'ended' && tour) void run_(tour)
     },
 
     stop: () => {
       run++
       writes++
       unwatch?.()
+      silence(true)
       timeline = null
-      set({ tour: null, status: 'idle', time: 0, duration: 0 })
+      set({ tour: null, status: 'idle', time: 0, duration: 0, soundError: false })
     },
   }
 })
 
+/** 視点へ移る（エディタの「この視点へ移動」）。再生と同じ高度の解釈にする */
+export async function goToView(view: AbstractView): Promise<void> {
+  useKmlTourStore.getState().stop()
+  cancelVisit()
+  cancelCameraAnimation()
+  const f = frameAt(buildTimeline(viewKey(await absolute(view)), []), 0)
+  await access()?.set(f.pose, f.targetHeight)
+}
+
 // 再生しているツアーが無くなったら（レイヤの削除・地物の削除）、止める
 useKmlStore.subscribe((s) => {
   const t = useKmlTourStore.getState().tour
-  if (!t) return
+  if (!t || t.entryId === null) return
   const doc = s.entries.find((e) => e.id === t.entryId)?.doc
   const f = doc && featureAtPath(doc, t.path)
   if (f?.kind !== 'Tour' || f.items !== t.items) useKmlTourStore.getState().stop()

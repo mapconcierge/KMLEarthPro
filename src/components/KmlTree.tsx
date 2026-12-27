@@ -5,7 +5,7 @@ import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
 import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
 import { clipFromFeature } from '../kml/clipboard'
-import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startModelDraft, startModelEdit, startPhotoDraft, startPhotoEdit, startPlacemarkDraft, startPlacemarkEdit } from '../kml/entry-actions'
+import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startModelDraft, startModelEdit, startPhotoDraft, startPhotoEdit, startPlacemarkDraft, startPlacemarkEdit, startTourDraft, startTourEdit } from '../kml/entry-actions'
 import { saveFeature } from '../kml/save'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
@@ -146,6 +146,7 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
                       { label: 'イメージ オーバーレイ', onSelect: () => entry && void startOverlayDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                       { label: 'フォト オーバーレイ', onSelect: () => entry && void startPhotoDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                       { label: '3Dモデル', onSelect: () => entry && void startModelDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
+                      { label: 'ツアー', onSelect: () => entry && startTourDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
                     ],
                   },
                 ]
@@ -160,6 +161,8 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
               onSelect: () => {
                 // 編集できる Point の Placemark は、「追加 ▸ 目印」と同じダイアログ・ピン（地図上でドラッグして位置を変えられる）。それ以外は、従来のダイアログ
                 if (!entry || readOnly) return setPropsPath(menu.path)
+                // ツアーは、ツアーのエディタ
+                if (startTourEdit(entry.id, menu.path)) return
                 // Point は目印の編集、LineString はパスの編集（どちらも、地図の上で編集できる）。ほかは従来のダイアログ
                 // GroundOverlay は、イメージ オーバーレイの編集（位置を、地図の上で直せる）
                 void startModelEdit(entry.id, menu.path)

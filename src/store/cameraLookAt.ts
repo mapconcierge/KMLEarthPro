@@ -1,6 +1,6 @@
 import { geoidHeight } from '../adapters/geoid'
 import { groundIntersection } from '../kml/camera'
-import { formatLookAt, lookAtFrom } from '../kml/lookat'
+import { formatLookAt, lookAtFrom, type LookAtValues } from '../kml/lookat'
 import { useCameraStore } from './cameraStore'
 import { withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
@@ -10,6 +10,12 @@ const GEOID_TIMEOUT_MS = 2500
 
 /** 表示中の画面の中心の地表を注視点にした LookAt。空を向いているなど、求まらないときは null */
 export async function currentLookAt(): Promise<string | null> {
+  const values = await currentLookAtValues()
+  return values && formatLookAt(values)
+}
+
+/** currentLookAt の数値 */
+export async function currentLookAtValues(): Promise<LookAtValues | null> {
   const access = useCameraStore.getState().access[useEngineStore.getState().engine]
   const pose = access?.get()
   const area = document.querySelector('.map-area')?.getBoundingClientRect()
@@ -25,10 +31,10 @@ export async function currentLookAt(): Promise<string | null> {
   if (!target) return null
   if (access.surfaceHeight) target = { ...target, height: (await withTimeout(access.surfaceHeight(target.lng, target.lat), TARGET_TIMEOUT_MS)) ?? target.height }
   const n = await withTimeout(geoidHeight(target.lng, target.lat), GEOID_TIMEOUT_MS)
-  return formatLookAt({
+  return {
     longitude: target.lng,
     latitude: target.lat,
     altitude: n === null || n === undefined ? null : target.height - n,
     ...lookAtFrom(pose, target),
-  })
+  }
 }

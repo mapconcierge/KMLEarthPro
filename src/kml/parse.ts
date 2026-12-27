@@ -254,7 +254,7 @@ function parseStyle(el: Element, ns: Namespaces): Style {
   return style
 }
 
-function parseView(el: Element | undefined): AbstractView | undefined {
+export function parseView(el: Element | undefined): AbstractView | undefined {
   if (!el) return undefined
   const base = {
     longitude: num(el, 'longitude'),
@@ -494,8 +494,8 @@ function parseFeature(el: Element, doc: KmlDocument): Feature | undefined {
   return keep ? { ...feature, keep } : feature
 }
 
-function parseTourItems(tour: Element, warnings: string[]): TourItem[] {
-  const playlist = child(tour, 'Playlist')
+/** gx:Playlist の中の、再生する項目 */
+export function parsePlaylist(playlist: Element | undefined, warnings: string[]): TourItem[] {
   const items: TourItem[] = []
   const skipped = new Set<string>()
   for (const c of playlist ? children(playlist) : []) {
@@ -504,6 +504,9 @@ function parseTourItems(tour: Element, warnings: string[]): TourItem[] {
     else if (c.localName === 'Wait') items.push({ type: 'wait', duration })
     else if (c.localName === 'TourControl') {
       if ((text(c, 'playMode') ?? 'pause') === 'pause') items.push({ type: 'pause' })
+    } else if (c.localName === 'SoundCue') {
+      const href = text(c, 'href')
+      if (href) items.push({ type: 'sound', href, delayedStart: Math.max(num(c, 'delayedStart', 0), 0) })
     } else skipped.add(c.nodeName)
   }
   for (const n of skipped) warnings.push(`ツアーの <${n}> は再生しません（保存では残します）`)
@@ -517,7 +520,7 @@ function readFeature(el: Element, name: string, base: Base, geometry: Geometry |
   if (name === 'GroundOverlay') return parseGroundOverlay(el, base, doc.warnings)
   if (name === 'ScreenOverlay') return parseScreenOverlay(el, base)
   if (name === 'PhotoOverlay') return parsePhotoOverlay(el, base, doc.warnings, ns)
-  if (name === 'Tour') return { kind: 'Tour', ...base, tag: qname(el, ns) as 'gx:Tour' | 'Tour', items: parseTourItems(el, doc.warnings) }
+  if (name === 'Tour') return { kind: 'Tour', ...base, tag: qname(el, ns) as 'gx:Tour' | 'Tour', items: parsePlaylist(child(el, 'Playlist'), doc.warnings) }
   if (name === 'NetworkLink') {
     const nl: NetworkLink = {
       kind: 'NetworkLink',

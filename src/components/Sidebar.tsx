@@ -13,7 +13,7 @@ import {
 } from '../store/placeStore'
 import { cancelVisit, visitPlace } from '../store/tourVisit'
 import { clipFromLayer } from '../kml/clipboard'
-import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc, startOverlayDraft, startPathDraft, startModelDraft, startPhotoDraft, startPlacemarkDraft } from '../kml/entry-actions'
+import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc, startOverlayDraft, startPathDraft, startModelDraft, startPhotoDraft, startPlacemarkDraft, startTourDraft } from '../kml/entry-actions'
 import { saveKml } from '../kml/save'
 import KmlContextMenu from './KmlContextMenu'
 import KmlPropertiesDialog from './KmlPropertiesDialog'
@@ -299,6 +299,7 @@ export default function Sidebar() {
                   { label: 'イメージ オーバーレイ', onSelect: () => void startOverlayDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
                   { label: 'フォト オーバーレイ', onSelect: () => void startPhotoDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
                   { label: '3Dモデル', onSelect: () => void startModelDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
+                  { label: 'ツアー', onSelect: () => startTourDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
                 ],
               },
               { label: 'コピー', onSelect: () => copyToClipboard(clipFromLayer(menuEntry)) },

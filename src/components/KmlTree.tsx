@@ -14,6 +14,7 @@ import FeaturePropertiesDialog from './FeaturePropertiesDialog'
 import PlacemarkPropertiesDialog from './PlacemarkPropertiesDialog'
 import KmlContextMenu from './KmlContextMenu'
 import './KmlTree.css'
+import { applyDataEdits } from '../kml/data-edit'
 
 /** 1 フォルダで一度に描画する子の上限（数千件の Placemark でサイドバーが重くなるのを防ぐ） */
 const MAX_CHILDREN_RENDERED = 200
@@ -179,11 +180,13 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
         <FeaturePropertiesDialog
           key={propsPath.join('/')}
           feature={propsFeature}
+          doc={doc}
+          path={propsPath}
           readOnly={readOnly}
           onClose={() => setPropsPath(null)}
-          onApply={(props) => {
+          onApply={(props, data) => {
             const next = renameFeatureAt(doc, propsPath, props)
-            if (next && entry) editEntryDoc(entry, next)
+            if (next && entry) editEntryDoc(entry, applyDataEdits(next, data))
             setPropsPath(null)
           }}
         />

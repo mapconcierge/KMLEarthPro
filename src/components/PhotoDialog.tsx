@@ -8,8 +8,11 @@ import { usePhotoDraft } from '../store/photoDraftStore'
 import { isTextField, NumField } from './OverlayDialog'
 import './PhotoDialog.css'
 import FloatingDialog from './FloatingDialog'
+import { useKmlStore } from '../store/kmlStore'
+import ExtendedDataPanel from './ExtendedDataPanel'
+import { useDataTable } from './useDataTable'
 
-type Tab = 'general' | 'view'
+type Tab = 'general' | 'view' | 'data'
 const DEFAULT_NAME = '無題 - フォト オーバーレイ'
 const PHOTO_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif'
 /** 全周写真の、GPU のテクスチャの上限に近づく寸法（px）。超えると、表示のとき、縮小して貼る */
@@ -59,6 +62,10 @@ export default function PhotoDialog() {
     return () => window.removeEventListener('keydown', onKey)
   }, [active])
 
+  // 「拡張データ」は、既存の地物の編集のときだけ
+  const target = draft?.target.kind === 'edit' ? draft.target : undefined
+  const targetDoc = useKmlStore((s) => s.entries.find((e) => e.id === target?.entryId)?.doc)
+  const data = useDataTable(targetDoc, target?.path, target?.entryId)
   if (!draft) return null
   const st = usePhotoDraft.getState()
   const g = draft.geo
@@ -102,7 +109,7 @@ export default function PhotoDialog() {
       storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
-        if (canOk && !commitPhotoDraft(draft)) window.alert(editing ? 'フォト オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはフォト オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
+        if (canOk && !commitPhotoDraft(draft, data.changed)) window.alert(editing ? 'フォト オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはフォト オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
       }}
     >
       <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
@@ -118,6 +125,7 @@ export default function PhotoDialog() {
           [
             ['general', '全般'],
             ['view', '視点と視野'],
+            ...(data.table ? [['data', '拡張データ'] as const] : []),
           ] as const
         ).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
@@ -126,6 +134,7 @@ export default function PhotoDialog() {
         ))}
       </div>
 
+      {tab === 'data' && <ExtendedDataPanel data={data} fileName={draft.name} />}
       {tab === 'general' && (
         <div className="pm-body">
           <label>

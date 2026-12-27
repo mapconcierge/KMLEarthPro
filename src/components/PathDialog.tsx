@@ -5,8 +5,11 @@ import { formatArea, formatDistance, minPoints, PATH_WIDTH_MAX, PATH_WIDTH_MIN, 
 import { usePathDraft } from '../store/pathDraftStore'
 import AltitudeFields from './AltitudeFields'
 import FloatingDialog from './FloatingDialog'
+import { useKmlStore } from '../store/kmlStore'
+import ExtendedDataPanel from './ExtendedDataPanel'
+import { useDataTable } from './useDataTable'
 
-type Tab = 'general' | 'style' | 'altitude'
+type Tab = 'general' | 'style' | 'altitude' | 'data'
 
 const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
 /** 文字を入力する欄（Undo / Redo / Delete は、その欄の編集に任せる） */
@@ -54,6 +57,10 @@ export default function PathDialog() {
     return () => window.removeEventListener('keydown', onKey)
   }, [active])
 
+  // 「拡張データ」は、既存の地物の編集のときだけ
+  const target = draft?.target.kind === 'edit' ? draft.target : undefined
+  const targetDoc = useKmlStore((s) => s.entries.find((e) => e.id === target?.entryId)?.doc)
+  const data = useDataTable(targetDoc, target?.path, target?.entryId)
   if (!draft) return null
   const st = usePathDraft.getState()
   const editing = draft.target.kind === 'edit'
@@ -72,7 +79,7 @@ export default function PathDialog() {
       storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
-        if (canOk && !commitPathDraft(draft)) window.alert(editing ? `${noun}を更新できませんでした（レイヤーが削除された可能性があります）` : `この場所には${noun}を追加できません（ネットワークリンクの先は編集できません）`)
+        if (canOk && !commitPathDraft(draft, data.changed)) window.alert(editing ? `${noun}を更新できませんでした（レイヤーが削除された可能性があります）` : `この場所には${noun}を追加できません（ネットワークリンクの先は編集できません）`)
       }}
     >
       <div className="path-toolbar" role="toolbar" aria-label="パスの編集">
@@ -100,8 +107,15 @@ export default function PathDialog() {
         <button type="button" role="tab" aria-selected={tab === 'altitude'} className={tab === 'altitude' ? 'active' : ''} onClick={() => setTab('altitude')}>
           高度
         </button>
+        {data.table && (
+          <button type="button" role="tab" aria-selected={tab === 'data'} className={tab === 'data' ? 'active' : ''} onClick={() => setTab('data')}>
+            拡張データ
+          </button>
+        )}
       </div>
-      {tab === 'altitude' ? (
+      {tab === 'data' ? (
+        <ExtendedDataPanel data={data} fileName={draft.name} />
+      ) : tab === 'altitude' ? (
         <AltitudeFields value={draft.geom} shape={polygon ? 'polygon' : 'line'} onChange={(p) => st.patch({ geom: { ...draft.geom, ...p } })} />
       ) : tab === 'general' ? (
         <div className="pm-body">

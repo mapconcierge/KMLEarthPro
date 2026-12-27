@@ -8,6 +8,9 @@ import { useModelDraft } from '../store/modelDraftStore'
 import { isTextField, NumField } from './OverlayDialog'
 import './PhotoDialog.css'
 import FloatingDialog from './FloatingDialog'
+import { useKmlStore } from '../store/kmlStore'
+import { useDataTable } from './useDataTable'
+import DataTabs from './DataTabs'
 
 /**
  * 3D モデル（KML の <Model>）の追加・編集のダイアログ。モードレス（地図を操作できる）。数値の変更は、すぐ地図に反映する。
@@ -48,6 +51,10 @@ export default function ModelDialog() {
     return () => window.removeEventListener('keydown', onKey)
   }, [active])
 
+  // 「拡張データ」は、既存の地物の編集のときだけ
+  const target = draft?.target.kind === 'edit' ? draft.target : undefined
+  const targetDoc = useKmlStore((s) => s.entries.find((e) => e.id === target?.entryId)?.doc)
+  const data = useDataTable(targetDoc, target?.path, target?.entryId)
   if (!draft) return null
   const st = useModelDraft.getState()
   const g = draft.geom
@@ -66,9 +73,10 @@ export default function ModelDialog() {
       storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
-        if (canOk && !commitModelDraft(draft)) window.alert(editing ? '3D モデルを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所には 3D モデルを追加できません（ネットワークリンクの先は編集できません）')
+        if (canOk && !commitModelDraft(draft, data.changed)) window.alert(editing ? '3D モデルを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所には 3D モデルを追加できません（ネットワークリンクの先は編集できません）')
       }}
     >
+      <DataTabs data={data} fileName={draft.name}>
       <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
         <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} aria-label="元に戻す" title="元に戻す（Ctrl/Cmd+Z）">
           ↶ 元に戻す
@@ -163,6 +171,7 @@ export default function ModelDialog() {
           <textarea aria-label="説明" value={draft.description} onChange={(e) => st.patch({ description: e.target.value })} rows={3} />
         </label>
       </div>
+      </DataTabs>
       <div className="pm-buttons">
         {!canOk && <span className="path-need">OK には、モデルの選択が必要です</span>}
         <button type="button" onClick={() => st.cancel()}>

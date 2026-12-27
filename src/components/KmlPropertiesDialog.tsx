@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { kmlProperties } from '../kml/properties'
-import { updateEntryProperties } from '../kml/entry-actions'
-import type { KmlEntry } from '../store/kmlStore'
+import { applyDataEdits } from '../kml/data-edit'
+import { editEntryDoc, updateEntryProperties } from '../kml/entry-actions'
+import { useKmlStore, type KmlEntry } from '../store/kmlStore'
 import FloatingDialog from './FloatingDialog'
+import DataTabs from './DataTabs'
+import { useDataTable } from './useDataTable'
 
 interface Props {
   entry: KmlEntry
   onClose: () => void
 }
 
+const ROOT: number[] = []
 const fmt = (n: number, d = 5) => (d > 0 ? n.toFixed(d).replace(/\.?0+$/, '') : String(Math.round(n)))
 
 /** 「プロパティ/情報を取得」。名前と説明を編集でき（OK で反映）、読み込んだ KML の情報を読み取り専用で出す */
@@ -22,10 +26,14 @@ export default function KmlPropertiesDialog({ entry, onClose }: Props) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  const data = useDataTable(entry.doc, ROOT)
   if (!props) return null
   const { counts, view } = props
   const apply = () => {
     updateEntryProperties(entry, { name, description })
+    // 拡張データを変えたら、地物が変わるので、描き直す
+    const current = useKmlStore.getState().entries.find((e) => e.id === entry.id)
+    if (data.changed.length && current?.doc) editEntryDoc(current, applyDataEdits(current.doc, data.changed))
     onClose()
   }
   return createPortal(
@@ -38,6 +46,7 @@ export default function KmlPropertiesDialog({ entry, onClose }: Props) {
         apply()
       }}
     >
+      <DataTabs data={data} readOnly={!!entry.parent} fileName={name}>
       <label>
         名前
         <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
@@ -62,6 +71,7 @@ export default function KmlPropertiesDialog({ entry, onClose }: Props) {
             : '（なし。範囲から自動で決まります）'}
         </dd>
       </dl>
+      </DataTabs>
       <div className="dialog-buttons">
         <button type="button" onClick={onClose}>キャンセル</button>
         <button type="submit" className="primary">OK</button>

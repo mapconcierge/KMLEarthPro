@@ -3,17 +3,24 @@ import { createPortal } from 'react-dom'
 import { featureInfo } from '../kml/properties'
 import type { Feature } from '../kml/types'
 import FloatingDialog from './FloatingDialog'
+import type { DataEdit } from '../kml/data-edit'
+import type { FeaturePath } from '../kml/target'
+import type { KmlDocument } from '../kml/types'
+import DataTabs from './DataTabs'
+import { useDataTable } from './useDataTable'
 
 interface Props {
   feature: Feature
+  doc: KmlDocument
+  path: FeaturePath
   /** NetworkLink の先の項目は、取得し直すと元に戻るので編集できない */
   readOnly: boolean
-  onApply: (props: { name: string; description: string }) => void
+  onApply: (props: { name: string; description: string }, data: DataEdit[]) => void
   onClose: () => void
 }
 
 /** ツリーの項目（フォルダ・Placemark など）のプロパティ。名前と説明を編集でき（OK で反映）、情報を読み取り専用で出す */
-export default function FeaturePropertiesDialog({ feature, readOnly, onApply, onClose }: Props) {
+export default function FeaturePropertiesDialog({ feature, doc, path, readOnly, onApply, onClose }: Props) {
   const [name, setName] = useState(feature.name ?? '')
   const [description, setDescription] = useState(feature.description ?? '')
   useEffect(() => {
@@ -21,6 +28,7 @@ export default function FeaturePropertiesDialog({ feature, readOnly, onApply, on
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  const data = useDataTable(doc, path)
   return createPortal(
     <FloatingDialog
       className="dialog"
@@ -28,9 +36,10 @@ export default function FeaturePropertiesDialog({ feature, readOnly, onApply, on
       storageKey="kmlearthpro.dialog.info"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!readOnly) onApply({ name, description })
+        if (!readOnly) onApply({ name, description }, data.changed)
       }}
     >
+      <DataTabs data={data} readOnly={readOnly} fileName={name}>
       <label>
         名前
         <input value={name} onChange={(e) => setName(e.target.value)} readOnly={readOnly} autoFocus />
@@ -53,6 +62,7 @@ export default function FeaturePropertiesDialog({ feature, readOnly, onApply, on
           </>
         )}
       </dl>
+      </DataTabs>
       <div className="dialog-buttons">
         <button type="button" onClick={onClose}>{readOnly ? '閉じる' : 'キャンセル'}</button>
         {!readOnly && <button type="submit" className="primary">OK</button>}

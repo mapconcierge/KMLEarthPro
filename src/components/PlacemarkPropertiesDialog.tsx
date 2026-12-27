@@ -6,6 +6,7 @@ import type { FeaturePath } from '../kml/target'
 import { useKmlStore } from '../store/kmlStore'
 import type { Placemark } from '../kml/types'
 import PlacemarkDialog, { type PlacemarkValue } from './PlacemarkDialog'
+import { useDataTable } from './useDataTable'
 
 interface Props {
   entryId: string
@@ -37,6 +38,7 @@ export default function PlacemarkPropertiesDialog({ entryId, path, feature, read
     if (p.style) setStyleDirty(true)
     setValue((v) => ({ ...v, ...p }))
   }
+  const data = useDataTable(doc, path)
   const ok = () => {
     const moved = point && (value.lng !== point.coordinates[0] || value.lat !== point.coordinates[1])
     const spec: PlacemarkStyleSpec = value.style
@@ -45,8 +47,8 @@ export default function PlacemarkPropertiesDialog({ entryId, path, feature, read
       description: value.description,
       ...(moved ? { position: { lng: value.lng, lat: value.lat } } : {}),
       ...(styleDirty ? { style: styleFromSpec(spec) } : {}),
-    })
+    }, data.changed)
     onClose()
   }
-  return <PlacemarkDialog title="プレイスマークの編集" value={value} onChange={onChange} onOk={ok} onCancel={onClose} readOnly={readOnly} hasPosition={!!point} />
+  return <PlacemarkDialog title="プレイスマークの編集" value={value} onChange={onChange} onOk={ok} onCancel={onClose} readOnly={readOnly} hasPosition={!!point} data={data} />
 }

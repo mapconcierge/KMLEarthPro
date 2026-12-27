@@ -1,0 +1,33 @@
+/* 表を開いている間は、ダイアログを広げる */
+.floating-dialog:not(.minimized):has(.data-panel) { width: min(640px, calc(100vw - 32px)); }
+.data-grid { max-height: min(340px, 45vh); overflow: auto; border: 1px solid #3a3a55; border-radius: 4px; }
+.data-grid table { width: 100%; border-collapse: collapse; }
+.data-grid th,
+.data-grid td { border: 1px solid #3a3a55; padding: 0; text-align: left; }
+.data-grid th { padding: 4px 7px; font-weight: 600; white-space: nowrap; max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
+.data-grid thead th { position: sticky; top: 0; background: #2a2a44; }
+.data-grid td { min-width: 8em; }
+.floating-dialog .data-panel .data-grid td input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 4px 7px;
+  box-sizing: border-box;
+  background: #14141f;
+  color: inherit;
+  border: none;
+  border-radius: 0;
+  font: inherit;
+}
+.floating-dialog .data-panel .data-grid td input:focus { outline: 2px solid #7eb8f7; outline-offset: -2px; }
+.data-note { margin: 6px 0 0; color: #aaa; }
+.floating-dialog .data-download {
+  margin: 8px 0;
+  padding: 4px 14px;
+  background: #1d1d30;
+  color: #e0e0e0;
+  border: 1px solid #3a3a55;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}

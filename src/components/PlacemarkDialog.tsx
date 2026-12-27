@@ -7,6 +7,8 @@ import GlyphIconPicker from './GlyphIconPicker'
 import TintedIcon from './TintedIcon'
 import AltitudeFields, { type AltitudeValue } from './AltitudeFields'
 import FloatingDialog from './FloatingDialog'
+import ExtendedDataPanel from './ExtendedDataPanel'
+import type { DataTableState } from './useDataTable'
 
 /** ダイアログが編集する値（下書きでは、ストアの値。ピンのドラッグで経緯度が変わる） */
 export interface PlacemarkValue {
@@ -32,9 +34,11 @@ interface Props {
   /** 「高度」タブ（高度モード・高度・extrude）。渡したときだけ、タブを出す */
   altitude?: AltitudeValue
   onAltitudeChange?: (patch: Partial<AltitudeValue>) => void
+  /** 「拡張データ」タブ。ExtendedData があるときだけ、タブを出す */
+  data?: DataTableState
 }
 
-type Tab = 'general' | 'style' | 'altitude'
+type Tab = 'general' | 'style' | 'altitude' | 'data'
 
 const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
 
@@ -43,8 +47,12 @@ const hexOk = (h: string) => /^#[0-9a-fA-F]{6}$/.test(h)
  * タブ「全般」: 名前・緯度・経度・説明。タブ「高度」: 高度モード（5 種）・高度・地面に接続。タブ「スタイル」: アイコン（形・URL・色・不透明度・拡大縮小）とラベル（色・不透明度・拡大縮小）。
  * 「追加 ▸ 目印」の下書きと、既存の Placemark の「プロパティ/情報を取得」で、同じダイアログを使う
  */
-export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel, readOnly = false, hasPosition = true, altitude, onAltitudeChange }: Props) {
+export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel, readOnly = false, hasPosition = true, altitude, onAltitudeChange, data }: Props) {
   const [tab, setTab] = useState<Tab>('general')
+  // 別の地物に切り替わって、拡張データが無くなったら、全般へ
+  useEffect(() => {
+    if (tab === 'data' && !data?.table) setTab('general')
+  }, [tab, data?.table])
   // アイコンの種類: 標準（内蔵の形）／Google互換（Google Earth・マップのサンプルアイコンすべて）。いまのアイコンから初期化する
   const [iconSet, setIconSet] = useState<'standard' | 'google' | 'maki' | 'temaki'>(() => parseGlyphHref(value.style.iconHref)?.set ?? (isGoogleIcon(value.style.iconHref) ? 'google' : 'standard'))
   const [category, setCategory] = useState(() => googleCategoryOf(value.style.iconHref) ?? GOOGLE_ICON_CATEGORIES[0].name)
@@ -99,8 +107,15 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
             高度
           </button>
         )}
+        {data?.table && (
+          <button type="button" role="tab" aria-selected={tab === 'data'} className={tab === 'data' ? 'active' : ''} onClick={() => setTab('data')}>
+            拡張データ
+          </button>
+        )}
       </div>
-      {tab === 'altitude' && altitude ? (
+      {tab === 'data' && data ? (
+        <ExtendedDataPanel data={data} readOnly={readOnly} fileName={value.name} />
+      ) : tab === 'altitude' && altitude ? (
         <AltitudeFields value={altitude} onChange={(p) => onAltitudeChange?.(p)} shape="point" readOnly={readOnly} />
       ) : tab === 'general' ? (
         <div className="pm-body">

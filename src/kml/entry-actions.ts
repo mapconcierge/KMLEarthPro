@@ -33,6 +33,7 @@ import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
 import type { FeaturePath } from './target'
 import type { KmlDocument } from './types'
+import { applyDataEdits, type DataEdit } from './data-edit'
 
 /**
  * レイヤー（読み込んだ KML）を削除する。NetworkLink から取得した派生エントリも一緒に消す（各エンジンの描画は、
@@ -262,7 +263,7 @@ export async function startPlacemarkDraft(target: DraftTarget): Promise<void> {
  * 目印の下書きを確定する（OK）。KML レイヤー／フォルダの末尾に Point の Placemark を入れる。パネルのフォルダなら、新しい KML レイヤーとして置く。
  * 確定できたら true（下書きを閉じる）。NetworkLink の先など、入れられないときは false
  */
-export function commitPlacemarkDraft(draft: PlacemarkDraft): boolean {
+export function commitPlacemarkDraft(draft: PlacemarkDraft, data: DataEdit[] = []): boolean {
   const t = draft.target
   // 既存の Placemark の編集: 名前・説明・（動かしたときだけ）位置・（触ったときだけ）スタイルを、その Placemark へ書く
   if (t.kind === 'edit') {
@@ -276,7 +277,7 @@ export function commitPlacemarkDraft(draft: PlacemarkDraft): boolean {
       altitudeMode: draft.altitudeMode,
       altitude: draft.altitude,
       extrude: draft.extrude,
-    })
+    }, data)
     if (ok) usePlacemarkDraft.getState().cancel()
     return ok
   }
@@ -299,10 +300,10 @@ export function commitPlacemarkDraft(draft: PlacemarkDraft): boolean {
 }
 
 /** 既存の Placemark のプロパティの編集を確定する（名前・説明・Point の位置・スタイル）。反映できたら true */
-export function applyPlacemarkEdit(entryId: string, path: FeaturePath, patch: PlacemarkPatch): boolean {
+export function applyPlacemarkEdit(entryId: string, path: FeaturePath, patch: PlacemarkPatch, data: DataEdit[] = []): boolean {
   const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
   const next = entry?.doc ? updatePlacemarkAt(entry.doc, path, patch) : null
-  return !!entry && !!next && !!editEntryDoc(entry, next)
+  return !!entry && !!next && !!editEntryDoc(entry, applyDataEdits(next, data))
 }
 
 /**
@@ -356,7 +357,7 @@ export const canCommitPath = (draft: Pick<PathDraft, 'points' | 'shape'>): boole
  * 既存の LineString の編集は、その Placemark の座標・名前・説明・（触ったときだけ）スタイルを書き換える。
  * 点が 2 つ未満・先が編集できない（NetworkLink の先）ときは false（下書きは残る）
  */
-export function commitPathDraft(draft: PathDraft): boolean {
+export function commitPathDraft(draft: PathDraft, data: DataEdit[] = []): boolean {
   if (!canCommitPath(draft)) return false
   const t = draft.target
   const name = draft.name.trim() || (draft.shape === 'polygon' ? DEFAULT_POLYGON_NAME : DEFAULT_PATH_NAME)
@@ -373,7 +374,7 @@ export function commitPathDraft(draft: PathDraft): boolean {
       tessellate: draft.geom.tessellate,
       ...(draft.geom.altitude === null ? {} : { altitude: draft.geom.altitude }),
       ...(draft.styleTouched ? { style: lineStyleFromSpec(draft.style, draft.shape) } : {}),
-    })
+    }, data)
   } else if (t.kind === 'doc') {
     const entry = useKmlStore.getState().entries.find((e) => e.id === t.entryId)
     const pm = make()
@@ -648,7 +649,7 @@ export const canCommitOverlay = (d: { image: unknown; geom: unknown }): boolean 
  * ファイルの画像は、KMZ の同梱ファイル（files/名前）にして保存し、Blob URL を resources に入れる。URL の画像は、そのまま参照。
  * 既存の編集は、その GroundOverlay を書き換える。確定できない（画像なし・NetworkLink の先）ときは false（下書きは残る）
  */
-export function commitOverlayDraft(draft: NonNullable<ReturnType<typeof useOverlayDraft.getState>['draft']>): boolean {
+export function commitOverlayDraft(draft: NonNullable<ReturnType<typeof useOverlayDraft.getState>['draft']>, data: DataEdit[] = []): boolean {
   if (!draft.image || !draft.geom) return false
   const t = draft.target
   const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
@@ -665,7 +666,7 @@ export function commitOverlayDraft(draft: NonNullable<ReturnType<typeof useOverl
   const name = draft.name.trim() || '無題 - イメージ オーバーレイ'
   if (t.kind === 'edit') {
     const next = updateOverlayAt(entry!.doc!, t.path, { name: draft.name, description: draft.description, geom: draft.geom, opacity: draft.opacity, ...(img.kind === 'existing' ? {} : { href }) })
-    if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
+    if (!next || !editEntryDoc(entry!, applyDataEdits(next, data), { files, resources })) return false
   } else {
     const overlay = newGroundOverlay({ name, description: draft.description, href, opacity: draft.opacity, geom: draft.geom })
     if (t.kind === 'doc') {
@@ -777,7 +778,7 @@ export const canCommitPhoto = (d: { image: unknown }): boolean => !!d.image
  * フォト オーバーレイの下書きを確定する（OK）。KML レイヤー／フォルダの末尾に PhotoOverlay を入れる（パネルのフォルダなら、新しい KML レイヤー）。
  * ファイルの画像は、KMZ の同梱ファイル（files/名前）にして保存する。URL の画像は、そのまま参照。確定できない（画像なし・NetworkLink の先）ときは false
  */
-export function commitPhotoDraft(draft: PhotoDraft): boolean {
+export function commitPhotoDraft(draft: PhotoDraft, data: DataEdit[] = []): boolean {
   if (!draft.image) return false
   const t = draft.target
   const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
@@ -806,7 +807,7 @@ export function commitPhotoDraft(draft: PhotoDraft): boolean {
       ...(cameraChanged ? { camera: g.camera } : {}),
       ...(img.kind === 'existing' ? {} : { href }),
     })
-    if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
+    if (!next || !editEntryDoc(entry!, applyDataEdits(next, data), { files, resources })) return false
   } else {
     const photo = newPhotoOverlay({ name, description: draft.description, href, geo: draft.geo })
     if (t.kind === 'doc') {
@@ -875,7 +876,7 @@ function cancelOtherDrafts(): void {
  * 3D モデルの下書きを確定する（OK）。モデルのファイルは KMZ の同梱ファイルにする。
  * 確定できない（ファイルなし・NetworkLink の先）ときは false
  */
-export function commitModelDraft(draft: ModelDraft): boolean {
+export function commitModelDraft(draft: ModelDraft, data: DataEdit[] = []): boolean {
   if (!canCommitModel(draft)) return false
   const t = draft.target
   const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
@@ -883,7 +884,7 @@ export function commitModelDraft(draft: ModelDraft): boolean {
   const name = draft.name.trim() || DEFAULT_MODEL_NAME
   if (t.kind === 'edit') {
     const next = updateModelAt(entry!.doc!, t.path, { name: draft.name, description: draft.description, geom: draft.geom })
-    if (!next || !editEntryDoc(entry!, next, { files: draft.files })) return false
+    if (!next || !editEntryDoc(entry!, applyDataEdits(next, data), { files: draft.files })) return false
   } else {
     const placemark: Placemark = { kind: 'Placemark', name, description: draft.description.trim() ? draft.description : undefined, visibility: true, open: false, geometry: draft.geom }
     if (t.kind === 'doc') {

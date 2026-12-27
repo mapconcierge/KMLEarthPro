@@ -6,8 +6,11 @@ import { M_PER_DEG, minControlPoints, quadFitBox, type BoxSpec, type LngLat, typ
 import { geomQuad, IMAGE_ACCEPT, LARGE_IMAGE_PX, type OverlayGeom } from '../kml/image-overlay'
 import { fitOf, useOverlayDraft } from '../store/overlayDraftStore'
 import FloatingDialog from './FloatingDialog'
+import { useKmlStore } from '../store/kmlStore'
+import ExtendedDataPanel from './ExtendedDataPanel'
+import { useDataTable } from './useDataTable'
 
-type Tab = 'general' | 'display' | 'position'
+type Tab = 'general' | 'display' | 'position' | 'data'
 const DEFAULT_NAME = '無題 - イメージ オーバーレイ'
 
 /** 読み込み中を示す、くるくる回るアイコン（読み込みが終わると、描かれなくなる） */
@@ -97,6 +100,10 @@ export default function OverlayDialog() {
     return () => window.removeEventListener('keydown', onKey)
   }, [active])
 
+  // 「拡張データ」は、既存の地物の編集のときだけ
+  const target = draft?.target.kind === 'edit' ? draft.target : undefined
+  const targetDoc = useKmlStore((s) => s.entries.find((e) => e.id === target?.entryId)?.doc)
+  const data = useDataTable(targetDoc, target?.path, target?.entryId)
   if (!draft) return null
   const st = useOverlayDraft.getState()
   const editing = draft.target.kind === 'edit'
@@ -168,7 +175,7 @@ export default function OverlayDialog() {
       storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
-        if (canOk && !commitOverlayDraft(draft)) window.alert(editing ? 'イメージ オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはイメージ オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
+        if (canOk && !commitOverlayDraft(draft, data.changed)) window.alert(editing ? 'イメージ オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはイメージ オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
       }}
     >
       <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
@@ -185,6 +192,7 @@ export default function OverlayDialog() {
             ['general', '全般'],
             ['display', '表示'],
             ['position', '位置'],
+            ...(data.table ? [['data', '拡張データ'] as const] : []),
           ] as const
         ).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
@@ -193,6 +201,7 @@ export default function OverlayDialog() {
         ))}
       </div>
 
+      {tab === 'data' && <ExtendedDataPanel data={data} fileName={draft.name} />}
       {tab === 'general' && (
         <div className="pm-body">
           <label>

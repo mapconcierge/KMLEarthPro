@@ -18,7 +18,7 @@ export interface FeatureTime {
 }
 
 /** 断片を、名前空間を宣言した根で包んで読む。読めなければ undefined */
-function parseFragment(raw: RawXml, ns: Namespaces | undefined): Element | undefined {
+export function parseFragment(raw: RawXml, ns: Namespaces | undefined): Element | undefined {
   const decl = Object.entries(ns ?? {}).map(([p, uri]) => ` xmlns:${p}="${uri.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('')
   const dom = new DOMParser().parseFromString(`<r xmlns="http://www.opengis.net/kml/2.2"${decl}>${raw.xml}</r>`, 'application/xml')
   if (dom.getElementsByTagName('parsererror').length) return undefined

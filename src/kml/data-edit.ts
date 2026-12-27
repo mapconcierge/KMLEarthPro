@@ -102,7 +102,8 @@ function editFeature(doc: KmlDocument, f: Feature, edits: DataEdit[], ns: Namesp
   /** 列と同じ形の、空の項目を足す */
   const append = ({ source, name }: DataColumn): Element => {
     if (source.type === 'schema') {
-      const group = Array.from(el.children).find((c) => c.localName === 'SchemaData' && c.getAttribute('schemaUrl') === source.url) ?? create(el, 'SchemaData', isExtension)
+      // 同じ schemaUrl のグループが複数あるときは、最後に足す（同じ項目の後に並び、何番目かが保たれる）
+      const group = Array.from(el.children).filter((c) => c.localName === 'SchemaData' && c.getAttribute('schemaUrl') === source.url).at(-1) ?? create(el, 'SchemaData', isExtension)
       group.setAttribute('schemaUrl', source.url)
       const data = create(group, 'SimpleData', (c) => c.localName !== 'SimpleData')
       data.setAttribute('name', source.name)

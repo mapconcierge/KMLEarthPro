@@ -131,6 +131,21 @@ describe('紛らわしい名前', () => {
   })
 })
 
+describe('同じ schemaUrl の SchemaData が複数ある地物', () => {
+  const group = (body: string) => `<SchemaData schemaUrl="#s">${body}</SchemaData>`
+  const sd = (v: string) => `<SimpleData name="x">${v}</SimpleData>`
+  const place = (name: string, body: string) => `<Placemark><name>${name}</name><ExtendedData>${body}</ExtendedData></Placemark>`
+  const d = () => parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>d</name>${place('two', group(sd('1')) + group(sd('2')))}${place('three', group(sd('a') + sd('b') + sd('c')))}</Document></kml>`)
+
+  it('足した重複項目は、既にある同名の項目の後に並ぶ', () => {
+    const before = d()
+    const column = dataTable(before, [])!.columns[2]
+    const after = parseKml(serializeKml(applyDataEdits(before, [{ path: [0], column, value: 'new' }])))
+    const table = dataTable(after, [])!
+    expect(table.columns.map((c) => table.rows[0].cells.get(c.id)?.value)).toEqual(['1', '2', 'new'])
+  })
+})
+
 describe('toCsv', () => {
   it('BOM・CRLF・引用符。編集中の値を書き、数式は実行させない', () => {
     const d = doc()

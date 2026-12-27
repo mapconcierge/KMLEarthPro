@@ -39,7 +39,7 @@ export default function ExtendedDataPanel({ data, readOnly, fileName }: { data: 
       aria-label={multiple ? `${row.name || '(名称なし)'} の ${column.label}` : column.label}
       value={edits.get(cellKey(row.path, column.id))?.value ?? row.cells.get(column.id)?.value ?? ''}
       readOnly={readOnly}
-      onChange={(e) => setCell(row.path, column.id, e.target.value)}
+      onChange={(e) => setCell(row.path, column, e.target.value)}
       onKeyDown={onEnter}
     />
   )
@@ -53,7 +53,7 @@ export default function ExtendedDataPanel({ data, readOnly, fileName }: { data: 
                 <>
                   <th scope="col">名前</th>
                   {columns.map((c) => (
-                    <th scope="col" key={c.id} title={c.id}>{c.label}</th>
+                    <th scope="col" key={c.id} title={c.header}>{c.label}</th>
                   ))}
                 </>
               ) : (
@@ -76,7 +76,7 @@ export default function ExtendedDataPanel({ data, readOnly, fileName }: { data: 
                 ))
               : columns.map((c) => (
                   <tr key={c.id}>
-                    <th scope="row" title={c.id}>{c.label}</th>
+                    <th scope="row" title={c.header}>{c.label}</th>
                     <td>{input(rows[0], c)}</td>
                   </tr>
                 ))}

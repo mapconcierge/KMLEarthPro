@@ -9,6 +9,9 @@ const ICON_MIME: Record<string, string> = {
   webp: 'image/webp',
 }
 
+/** ツアーの音声（SoundCue）で使う形式 */
+const AUDIO_MIME: Record<string, string> = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac' }
+
 /**
  * 先頭のバイト列（マジックナンバー）から画像の MIME を判定する。拡張子の無い画像（MapTiler の SuperOverlay は
  * `0/0/0` のような拡張子なしのファイルで、PNG と JPEG が混在する）を、同梱リソースとして扱うため。画像でなければ undefined
@@ -82,7 +85,7 @@ export function zipNameFixes(buf: Uint8Array): Map<string, string> {
 /** 同梱ファイルの MIME（画像のみ。拡張子で分かればそれ、無い・未知なら中身で判定。.kml や画像でないものは undefined） */
 export function mimeForResource(name: string, bytes: Uint8Array): string | undefined {
   const ext = /\.([^./]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
-  return ICON_MIME[ext] ?? (ext === 'kml' ? undefined : sniffImageMime(bytes))
+  return ICON_MIME[ext] ?? AUDIO_MIME[ext] ?? (ext === 'kml' ? undefined : sniffImageMime(bytes))
 }
 
 /** .kml / .kmz を読み、KML 文字列と同梱リソースを返す */
@@ -116,7 +119,7 @@ export async function readKmlFile(file: File): Promise<KmlSource> {
 }
 
 /** 圧縮済み形式は再圧縮しても縮まないので、無圧縮で格納する */
-const STORED = /\.(png|jpe?g|gif|webp|zip|kmz)$/i
+const STORED = /\.(png|jpe?g|gif|webp|zip|kmz|mp3|m4a|aac|ogg|opus|flac)$/i
 
 /**
  * KML 文字列を doc.kml として KMZ 化する。files（読み込んだ KMZ の同梱ファイル）はそのまま書き戻す。

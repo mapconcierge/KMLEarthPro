@@ -1,7 +1,7 @@
 import { folderOf, PENDING_ID, type KmlEntry, type PanelFolder } from '../store/kmlStore'
 import { alignNamespaces } from './namespaces'
 import { renameSchema, renameSchemaRefs, schemaId, schemasOf, withoutSchemas, withSchemas } from './schema'
-import type { Feature, Folder, KmlDocument, Style, StyleMap, Geometry } from './types'
+import type { Feature, Folder, KmlDocument, Style, StyleMap, Geometry, Tour } from './types'
 
 // 「場所」パネルのフォルダ以下の KML レイヤーを、1 つの文書（KML / KMZ）にまとめる。
 // フォルダ → KML の Folder、レイヤー → その文書の中身を持つ Folder（名前はレイヤー名）。
@@ -65,10 +65,24 @@ export function mapRelativeHrefs(doc: KmlDocument, fix: (href: string) => string
     const g = f.style ? { ...f, style: mapStyle(f.style, only) } : f
     if ((g.kind === 'GroundOverlay' || g.kind === 'ScreenOverlay' || g.kind === 'PhotoOverlay') && g.href) return { ...g, href: only(g.href) }
     if (g.kind === 'Placemark' && g.geometry) return { ...g, geometry: mapModelHrefs(g.geometry, only) }
+    if (g.kind === 'Tour') return mapSoundHrefs(g, only)
     if (g.kind === 'NetworkLink' && g.link?.href) return { ...g, link: { ...g.link, href: only(g.link.href) } }
     return g
   }) as Folder
   return { ...doc, root, styles, styleMaps }
+}
+
+const unescapeXml = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const escapeXml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** ツアーの SoundCue の href（Playlist の断片の中）を fix で書き換える */
+function mapSoundHrefs(tour: Tour, fix: (href: string) => string): Tour {
+  if (!tour.items.some((i) => i.type === 'sound')) return tour
+  // 断片は writeXml の出力なので、書き方は決まっている
+  const rewrite = (xml: string) =>
+    xml.replace(/<(gx:SoundCue|SoundCue)\b[^>]*?(?<!\/)>[\s\S]*?<\/\1>/g, (cue) => cue.replace(/(<href>)([^<]*)(<\/href>)/, (_, a, h, b) => `${a}${escapeXml(fix(unescapeXml(h).trim()))}${b}`))
+  const items = tour.items.map((i) => (i.type === 'sound' ? { ...i, href: fix(i.href) } : i))
+  return { ...tour, items, keep: { ...tour.keep, x: tour.keep?.x?.map((x) => (x.n === 'gx:Playlist' || x.n === 'Playlist' ? { ...x, xml: rewrite(x.xml) } : x)) } }
 }
 
 /** <Model> の Link と ResourceMap の targetHref（どちらも KML 基準）を fix で書き換える */

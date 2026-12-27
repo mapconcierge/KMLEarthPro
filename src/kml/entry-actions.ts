@@ -16,7 +16,7 @@ import { parseKml } from './parse'
 import { mapFeature } from './merge'
 import { useClipboard } from '../store/clipboardStore'
 import { featureAtPath } from './target'
-import { resolveIconHref, resolveStyle } from './style'
+import { resolveIconHref, resolveStyle, resourceKey } from './style'
 import { loadIconSize } from './icon'
 import { initialBox } from './georef'
 import { colorToOpacity, geomFromOverlay, geomQuad, imageKind, newGroundOverlay, uniqueImagePath, type OverlayGeom } from './image-overlay'
@@ -34,6 +34,10 @@ import type { Folder } from './types'
 import type { FeaturePath } from './target'
 import type { KmlDocument } from './types'
 import { applyDataEdits, type DataEdit } from './data-edit'
+import { readPlaylist, writePlaylist } from './tour-edit'
+import { useTourDraft, type TourDraft, type TourTarget } from '../store/tourDraftStore'
+import { useKmlTourStore } from '../store/kmlTourStore'
+import type { Feature, Tour } from './types'
 
 /**
  * レイヤー（読み込んだ KML）を削除する。NetworkLink から取得した派生エントリも一緒に消す（各エンジンの描画は、
@@ -895,5 +899,93 @@ export function commitModelDraft(draft: ModelDraft, data: DataEdit[] = []): bool
     }
   }
   useModelDraft.getState().cancel()
+  return true
+}
+
+export const DEFAULT_TOUR_NAME = '無題 - ツアー'
+
+const editableEntry = (id: string, lineage: string) => {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === id || e.lineage === lineage)
+  return entry?.doc && !entry.parent ? entry : undefined
+}
+
+/** 「追加 ▸ ツアー」: 空のツアーの下書きを始める */
+export function startTourDraft(to: { kind: 'doc'; entryId: string; folderPath: FeaturePath } | { kind: 'panel'; folderId: string }): void {
+  let target: TourTarget
+  if (to.kind === 'doc') {
+    const entry = useKmlStore.getState().entries.find((e) => e.id === to.entryId)
+    const folder = entry?.doc && featureAtPath(entry.doc, to.folderPath)
+    if (!entry || (folder?.kind !== 'Folder' && folder?.kind !== 'Document')) return
+    target = { ...to, lineage: entry.lineage ?? entry.id, folder: folder as Folder }
+  } else target = to
+  useKmlTourStore.getState().stop()
+  useTourDraft.getState().start({ target, tag: 'gx:Tour', name: DEFAULT_TOUR_NAME, description: '', entries: [] })
+}
+
+/** 既存のツアーの編集を始める。始められなければ false */
+export function startTourEdit(entryId: string, path: FeaturePath): boolean {
+  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  const f = entry?.doc && featureAtPath(entry.doc, path)
+  if (!entry?.doc || entry.parent || f?.kind !== 'Tour') return false
+  useKmlTourStore.getState().stop()
+  useTourDraft.getState().start({
+    target: { kind: 'edit', entryId, lineage: entry.lineage ?? entry.id, original: f },
+    tag: f.tag,
+    name: f.name ?? '',
+    description: f.description ?? '',
+    entries: readPlaylist(f, entry.doc.namespaces),
+  })
+  return true
+}
+
+/** 文書の中の、地物の位置（地物そのもので探す）。無ければ null */
+export function pathOf(root: Feature, target: Feature): FeaturePath | null {
+  if (root === target) return []
+  if (root.kind !== 'Folder' && root.kind !== 'Document') return null
+  for (const [i, c] of root.children.entries()) {
+    const hit = pathOf(c, target)
+    if (hit) return [i, ...hit]
+  }
+  return null
+}
+
+/** ツアーの下書きを確定する（OK）。data は「拡張データ」タブの変更。確定できたら true（下書きを閉じる） */
+export function commitTourDraft(draft: TourDraft, data: DataEdit[] = []): boolean {
+  const t = draft.target
+  const entry = t.kind === 'panel' ? undefined : editableEntry(t.entryId, t.lineage)
+  if (t.kind !== 'panel' && !entry) return false
+  const ns = { ...entry?.doc?.namespaces }
+  const base: Tour = t.kind === 'edit' ? t.original : { kind: 'Tour', tag: draft.tag, visibility: true, open: false, items: [] }
+  const description = draft.description.trim() ? draft.description : undefined
+  const tour = writePlaylist({ ...base, name: draft.name.trim() || DEFAULT_TOUR_NAME, description }, draft.entries, ns)
+  // 使っていない音声ファイルは、同梱しない
+  const used = new Set(tour.items.flatMap((i) => (i.type === 'sound' ? [resourceKey(i.href, draft.resources)] : [])))
+  const pick = <T,>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([name]) => used.has(name)))
+  const extra = { files: pick(draft.files), resources: pick(draft.resources) }
+  const withNs = (doc: KmlDocument): KmlDocument => ({ ...doc, ...(Object.keys(ns).length ? { namespaces: { ...doc.namespaces, ...ns } } : {}) })
+
+  if (t.kind === 'panel') {
+    createLayerFromMoved({ feature: tour, styles: {}, styleMaps: {}, ...extra, namespaces: ns }, t.folderId)
+  } else {
+    const doc = entry!.doc!
+    let next: KmlDocument | null = null
+    if (t.kind === 'edit') {
+      // 開いたときの地物を探して置き換える（位置は、ほかの編集でずれることがある）
+      const at = pathOf(doc.root, t.original)
+      const rec = (f: Feature): Feature => {
+        if (f === t.original) return tour
+        return f.kind === 'Folder' || f.kind === 'Document' ? { ...f, children: f.children.map(rec) } : f
+      }
+      next = at && applyDataEdits({ ...doc, root: rec(doc.root) as KmlDocument['root'] }, data)
+    } else {
+      // フォルダの中身が変わっていたら、同じ位置の、同じ名前のフォルダへ
+      const at = pathOf(doc.root, t.folder) ?? (featureAtPath(doc, t.folderPath)?.name === t.folder.name ? t.folderPath : null)
+      next = at && insertFeatureAt(doc, at, null, tour)
+    }
+    if (!next || !editEntryDoc(entry!, withNs(next), extra)) return false
+  }
+  for (const [name, url] of Object.entries(draft.resources)) if (!used.has(name)) URL.revokeObjectURL(url)
+  useKmlTourStore.getState().stop()
+  useTourDraft.getState().cancel(true)
   return true
 }

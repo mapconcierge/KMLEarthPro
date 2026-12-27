@@ -38,6 +38,12 @@ export function resolveIconHref(
     }
   }
   if (!resources) return viaBase()
+  const key = resourceKey(href, resources)
+  return key === undefined ? viaBase() : resources[key]
+}
+
+/** href が指す同梱リソースの名前（`./`・% エンコード・NFD の違いを吸収する）。無ければ undefined */
+export function resourceKey(href: string, resources: Record<string, unknown>): string | undefined {
   // 不正な % 列（"100%.png" など）は、そのままのパスとして扱う
   let path = href
   try {
@@ -46,11 +52,10 @@ export function resolveIconHref(
     /* そのまま */
   }
   const key = path.replace(/^\.\//, '').replace(/^\/+/, '')
-  if (key in resources) return resources[key]
+  if (key in resources) return key
   // macOS は名前を NFD（濁点・半濁点を分解）で保存するので、KML の href（NFC）と文字列が違うことがある。正規化して照合する
   const nfc = key.normalize('NFC')
-  for (const [name, url] of Object.entries(resources)) if (name.normalize('NFC') === nfc) return url
-  return viaBase()
+  return Object.keys(resources).find((name) => name.normalize('NFC') === nfc)
 }
 
 /** KML 既定のアイコン寸法（px）。scale=1 でこの大きさに描く */

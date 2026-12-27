@@ -35,3 +35,4 @@
 .tour-player button.tour-player-grip:active { cursor: grabbing; }
 .tour-player button:disabled { opacity: 0.45; cursor: default; }
 .tour-player.minimized { width: max-content; }
+.tour-player-error { color: #fbbf24; font-size: 0.72rem; }

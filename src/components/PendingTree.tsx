@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { clipFromPanelFolder } from '../kml/clipboard'
-import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder, pasteIntoPanelFolder, startOverlayDraft, startPathDraft, startModelDraft, startPhotoDraft, startPlacemarkDraft } from '../kml/entry-actions'
+import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder, pasteIntoPanelFolder, startOverlayDraft, startPathDraft, startModelDraft, startPhotoDraft, startPlacemarkDraft, startTourDraft } from '../kml/entry-actions'
 import { buildMergeTree, countLayers, mergeLayers, PENDING_NAME } from '../kml/merge'
 import { fileStamp, saveMerged } from '../kml/save'
 import { folderOf, PENDING_ID, useKmlStore, type KmlEntry } from '../store/kmlStore'
@@ -198,6 +198,7 @@ export default function PendingTree({ renderEntry }: Props) {
                 { label: 'イメージ オーバーレイ', onSelect: () => void startOverlayDraft({ kind: 'panel', folderId: menu.id }) },
                 { label: 'フォト オーバーレイ', onSelect: () => void startPhotoDraft({ kind: 'panel', folderId: menu.id }) },
                 { label: '3Dモデル', onSelect: () => void startModelDraft({ kind: 'panel', folderId: menu.id }) },
+                { label: 'ツアー', onSelect: () => startTourDraft({ kind: 'panel', folderId: menu.id }) },
               ],
             },
             { label: 'コピー', disabled: countLayers(menu.id, entries, folders) === 0, onSelect: () => copyToClipboard(clipFromPanelFolder(menu.id, nameOf(menu.id), entries, folders)) },

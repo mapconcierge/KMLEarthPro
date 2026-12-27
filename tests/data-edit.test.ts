@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { applyDataEdits, cellKey, dataTable, toCsv } from '../src/kml/data-edit'
 import { parseKml } from '../src/kml/parse'
@@ -71,6 +72,20 @@ describe('足す項目の形', () => {
     const saved = serializeKml(applyDataEdits(d, [edit(d, [], [1], 'a/b', '3'), edit(d, [], [1], 'trail/height', '4')]))
     expect(saved).toContain('<Data name="a/b"><value>3</value></Data>')
     expect(saved).toContain('<SchemaData schemaUrl="#t"><SimpleData name="height">4</SimpleData></SchemaData>')
+  })
+})
+
+describe('KML 2.2 の要素の順序', () => {
+  it('Data → SchemaData → 別の名前空間の要素の順に足す', () => {
+    const d = parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:camp="http://example.com/camp"><Document>
+<Schema name="trail" id="t"><SimpleField type="int" name="height"/></Schema>
+<Placemark><name>a</name><ExtendedData><Data name="par"><value>1</value></Data><SchemaData schemaUrl="#t"><SimpleData name="height">2</SimpleData></SchemaData><camp:number>3</camp:number></ExtendedData></Placemark>
+<Placemark><name>schema</name><ExtendedData><SchemaData schemaUrl="#t"><SimpleData name="height">2</SimpleData></SchemaData></ExtendedData></Placemark>
+<Placemark><name>ext</name><ExtendedData><camp:number>3</camp:number></ExtendedData></Placemark></Document></kml>`)
+    const saved = serializeKml(applyDataEdits(d, [edit(d, [], [1], 'par', '4'), edit(d, [], [2], 'trail/height', '5'), edit(d, [], [2], 'par', '6')]))
+    expect(saved).toContain('<ExtendedData><Data name="par"><value>4</value></Data><SchemaData schemaUrl="#t">')
+    expect(saved).toContain('<ExtendedData><Data name="par"><value>6</value></Data><SchemaData schemaUrl="#t"><SimpleData name="height">5</SimpleData></SchemaData><camp:number>3</camp:number></ExtendedData>')
+    if (process.env.DUMP_KML) writeFileSync(process.env.DUMP_KML, saved)
   })
 })
 

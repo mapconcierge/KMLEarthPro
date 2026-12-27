@@ -89,7 +89,11 @@ function editFeature(doc: KmlDocument, f: Feature, edits: DataEdit[], ns: Namesp
   const raw = f.keep?.x?.find((x) => x.n === 'ExtendedData')
   const el = parseFragment(raw ?? { n: 'ExtendedData', xml: '<ExtendedData/>' }, doc.namespaces)
   if (!el) return f
-  const create = (parent: Element, tag: string) => parent.appendChild(parent.ownerDocument.createElementNS(el.namespaceURI, tag))
+  /** parent の子で、after に当たる最初の要素の前（無ければ末尾）に、要素を足す */
+  const create = (parent: Element, tag: string, after: (c: Element) => boolean = () => false, uri = el.namespaceURI) =>
+    parent.insertBefore(parent.ownerDocument.createElementNS(uri, tag), Array.from(parent.children).find(after) ?? null)
+  // KML 2.2 の順序: Data → SchemaData → 別の名前空間の要素。SchemaData の中は SimpleData → 拡張（配列など）
+  const isExtension = (c: Element) => c.namespaceURI !== el.namespaceURI
   // extendedData() と同じ順に、値を持つ要素を並べる
   const elements = Array.from(el.children).flatMap((c) =>
     c.localName === 'Data' ? [c] : c.localName === 'SchemaData' ? Array.from(c.children).filter((d) => d.localName === 'SimpleData') : c.namespaceURI !== el.namespaceURI ? [c] : [],
@@ -98,17 +102,17 @@ function editFeature(doc: KmlDocument, f: Feature, edits: DataEdit[], ns: Namesp
   /** 列と同じ形の、空の項目を足す */
   const append = ({ source, name }: DataColumn): Element => {
     if (source.type === 'schema') {
-      const group = Array.from(el.children).find((c) => c.localName === 'SchemaData' && c.getAttribute('schemaUrl') === source.url) ?? create(el, 'SchemaData')
+      const group = Array.from(el.children).find((c) => c.localName === 'SchemaData' && c.getAttribute('schemaUrl') === source.url) ?? create(el, 'SchemaData', isExtension)
       group.setAttribute('schemaUrl', source.url)
-      const data = create(group, 'SimpleData')
+      const data = create(group, 'SimpleData', (c) => c.localName !== 'SimpleData')
       data.setAttribute('name', source.name)
       return data
     }
     if (source.type === 'extension') {
       const tag = source.prefix ? `${source.prefix}:${source.localName}` : source.localName
-      return el.appendChild(el.ownerDocument.createElementNS(source.uri, tag))
+      return create(el, tag, undefined, source.uri)
     }
-    const data = create(el, 'Data')
+    const data = create(el, 'Data', (c) => c.localName === 'SchemaData' || isExtension(c))
     data.setAttribute('name', name)
     return data
   }

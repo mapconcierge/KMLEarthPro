@@ -15,7 +15,12 @@
 .sidebar-header {
   padding: 16px;
   border-bottom: 1px solid #2a2a3e;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
+
+.app-logo { flex: none; }
 
 .app-title {
   font-size: 1.1rem;

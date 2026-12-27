@@ -95,6 +95,8 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
   const clip = useClipboard((s) => s.clip)
   const [menu, setMenu] = useState<{ x: number; y: number; path: FeaturePath } | null>(null)
   const [propsPath, setPropsPath] = useState<FeaturePath | null>(null)
+  // 文書を編集すると ID が変わり、同じ位置が別の項目を指すことがあるので、開いているプロパティは閉じる
+  useEffect(() => setPropsPath(null), [entryId])
   const menuFeature = menu ? featureAtPath(doc, menu.path) : undefined
   const propsFeature = propsPath ? featureAtPath(doc, propsPath) : undefined
   const label = (f: Feature) => f.name?.trim() || '(名称なし)'

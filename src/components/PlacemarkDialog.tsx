@@ -6,6 +6,7 @@ import { parseGlyphHref } from '../kml/glyph-icon'
 import GlyphIconPicker from './GlyphIconPicker'
 import TintedIcon from './TintedIcon'
 import AltitudeFields, { type AltitudeValue } from './AltitudeFields'
+import FloatingDialog from './FloatingDialog'
 
 /** ダイアログが編集する値（下書きでは、ストアの値。ピンのドラッグで経緯度が変わる） */
 export interface PlacemarkValue {
@@ -77,16 +78,15 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
   const selectedPreset = presetIdOf(st.iconHref)
 
   return createPortal(
-    <form
+    <FloatingDialog
       className="placemark-dialog"
-      role="dialog"
-      aria-label="プロパティ"
+      heading={title}
+      storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
         if (canOk) onOk()
       }}
     >
-      <h3>{title}</h3>
       <div className="pm-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'general'} className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
           全般
@@ -279,7 +279,7 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
           </button>
         )}
       </div>
-    </form>,
+    </FloatingDialog>,
     document.body,
   )
 }

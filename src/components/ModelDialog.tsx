@@ -7,6 +7,7 @@ import { canCommitModel, chooseModelFiles, MODEL_ACCEPT } from '../store/modelAc
 import { useModelDraft } from '../store/modelDraftStore'
 import { isTextField, NumField } from './OverlayDialog'
 import './PhotoDialog.css'
+import FloatingDialog from './FloatingDialog'
 
 /**
  * 3D モデル（KML の <Model>）の追加・編集のダイアログ。モードレス（地図を操作できる）。数値の変更は、すぐ地図に反映する。
@@ -59,16 +60,15 @@ export default function ModelDialog() {
   const href = g.link?.href
 
   return createPortal(
-    <form
+    <FloatingDialog
       className="placemark-dialog overlay-dialog photo-dialog"
-      role="dialog"
-      aria-label="プロパティ"
+      heading={editing ? '3D モデルの編集' : '新しい 3D モデル'}
+      storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
         if (canOk && !commitModelDraft(draft)) window.alert(editing ? '3D モデルを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所には 3D モデルを追加できません（ネットワークリンクの先は編集できません）')
       }}
     >
-      <h3>{editing ? '3D モデルの編集' : '新しい 3D モデル'}</h3>
       <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
         <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} aria-label="元に戻す" title="元に戻す（Ctrl/Cmd+Z）">
           ↶ 元に戻す
@@ -172,7 +172,7 @@ export default function ModelDialog() {
           OK
         </button>
       </div>
-    </form>,
+    </FloatingDialog>,
     document.body,
   )
 }

@@ -1,0 +1,32 @@
+/* スクロールしても、見出しの帯はつかめるように上に残す */
+.dialog-titlebar {
+  position: sticky;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+  background: #1f1f33;
+}
+.placemark-dialog .dialog-titlebar { top: -12px; margin: -12px -14px 8px; padding: 8px 14px 6px; }
+.dialog .dialog-titlebar { top: -16px; margin: -16px -18px 10px; padding: 10px 18px 6px; }
+.floating-dialog .dialog-titlebar h3 { flex: 1; min-width: 0; margin: 0; }
+.dialog-titlebar button {
+  background: #1d1d30;
+  color: #e0e0e0;
+  border: 1px solid #3a3a55;
+  border-radius: 4px;
+  min-width: 26px;
+  padding: 2px 6px;
+  font: inherit;
+  cursor: pointer;
+}
+.dialog-titlebar button.dialog-grip { cursor: grab; }
+.dialog-titlebar button.dialog-grip:active { cursor: grabbing; }
+/* 最小化: 帯だけ */
+.floating-dialog.minimized { width: max-content; max-width: calc(100vw - 32px); }
+.floating-dialog.minimized > :not(.dialog-titlebar) { display: none; }
+.floating-dialog.minimized .dialog-titlebar { margin-bottom: -12px; padding-bottom: 8px; }
+.dialog.floating-dialog.minimized .dialog-titlebar { margin-bottom: -16px; padding-bottom: 10px; }

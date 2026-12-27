@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { featureInfo } from '../kml/properties'
 import type { Feature } from '../kml/types'
+import FloatingDialog from './FloatingDialog'
 
 interface Props {
   feature: Feature
@@ -21,47 +22,42 @@ export default function FeaturePropertiesDialog({ feature, readOnly, onApply, on
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return createPortal(
-    <div className="dialog-backdrop" onMouseDown={onClose}>
-      <form
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="プロパティ"
-        onMouseDown={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!readOnly) onApply({ name, description })
-        }}
-      >
-        <h3>プロパティ</h3>
-        <label>
-          名前
-          <input value={name} onChange={(e) => setName(e.target.value)} readOnly={readOnly} autoFocus />
-        </label>
-        <label>
-          説明
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} readOnly={readOnly} />
-        </label>
-        <dl className="dialog-info">
-          {featureInfo(feature).map(([k, v]) => (
-            <div key={k} style={{ display: 'contents' }}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-          {readOnly && (
-            <>
-              <dt>編集</dt>
-              <dd>ネットワークリンクの先の内容は、読み取り専用です</dd>
-            </>
-          )}
-        </dl>
-        <div className="dialog-buttons">
-          <button type="button" onClick={onClose}>{readOnly ? '閉じる' : 'キャンセル'}</button>
-          {!readOnly && <button type="submit" className="primary">OK</button>}
-        </div>
-      </form>
-    </div>,
+    <FloatingDialog
+      className="dialog"
+      heading="プロパティ"
+      storageKey="kmlearthpro.dialog.info"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!readOnly) onApply({ name, description })
+      }}
+    >
+      <label>
+        名前
+        <input value={name} onChange={(e) => setName(e.target.value)} readOnly={readOnly} autoFocus />
+      </label>
+      <label>
+        説明
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} readOnly={readOnly} />
+      </label>
+      <dl className="dialog-info">
+        {featureInfo(feature).map(([k, v]) => (
+          <div key={k} style={{ display: 'contents' }}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+        {readOnly && (
+          <>
+            <dt>編集</dt>
+            <dd>ネットワークリンクの先の内容は、読み取り専用です</dd>
+          </>
+        )}
+      </dl>
+      <div className="dialog-buttons">
+        <button type="button" onClick={onClose}>{readOnly ? '閉じる' : 'キャンセル'}</button>
+        {!readOnly && <button type="submit" className="primary">OK</button>}
+      </div>
+    </FloatingDialog>,
     document.body,
   )
 }

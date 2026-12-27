@@ -7,6 +7,7 @@ import type { PhotoShape } from '../kml/types'
 import { usePhotoDraft } from '../store/photoDraftStore'
 import { isTextField, NumField } from './OverlayDialog'
 import './PhotoDialog.css'
+import FloatingDialog from './FloatingDialog'
 
 type Tab = 'general' | 'view'
 const DEFAULT_NAME = '無題 - フォト オーバーレイ'
@@ -95,16 +96,15 @@ export default function PhotoDialog() {
     })
 
   return createPortal(
-    <form
+    <FloatingDialog
       className="placemark-dialog overlay-dialog photo-dialog"
-      role="dialog"
-      aria-label="プロパティ"
+      heading={editing ? 'フォト オーバーレイの編集' : '新しいフォト オーバーレイ'}
+      storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
         if (canOk && !commitPhotoDraft(draft)) window.alert(editing ? 'フォト オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはフォト オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
       }}
     >
-      <h3>{editing ? 'フォト オーバーレイの編集' : '新しいフォト オーバーレイ'}</h3>
       <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
         <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title="元に戻す（Ctrl/Cmd+Z）" aria-label="元に戻す">
           ↶ 元に戻す
@@ -262,7 +262,7 @@ export default function PhotoDialog() {
           OK
         </button>
       </div>
-    </form>,
+    </FloatingDialog>,
     document.body,
   )
 }

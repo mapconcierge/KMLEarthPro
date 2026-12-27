@@ -4,6 +4,7 @@ import { canCommitPath, commitPathDraft } from '../kml/entry-actions'
 import { formatArea, formatDistance, minPoints, PATH_WIDTH_MAX, PATH_WIDTH_MIN, pathLength, polygonArea } from '../kml/path'
 import { usePathDraft } from '../store/pathDraftStore'
 import AltitudeFields from './AltitudeFields'
+import FloatingDialog from './FloatingDialog'
 
 type Tab = 'general' | 'style' | 'altitude'
 
@@ -65,16 +66,15 @@ export default function PathDialog() {
   const noun = polygon ? 'ポリゴン' : 'パス'
 
   return createPortal(
-    <form
+    <FloatingDialog
       className="placemark-dialog path-dialog"
-      role="dialog"
-      aria-label="プロパティ"
+      heading={editing ? `${noun}の編集` : `新しい${noun}`}
+      storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
         if (canOk && !commitPathDraft(draft)) window.alert(editing ? `${noun}を更新できませんでした（レイヤーが削除された可能性があります）` : `この場所には${noun}を追加できません（ネットワークリンクの先は編集できません）`)
       }}
     >
-      <h3>{editing ? `${noun}の編集` : `新しい${noun}`}</h3>
       <div className="path-toolbar" role="toolbar" aria-label="パスの編集">
         <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title="元に戻す（Ctrl/Cmd+Z）" aria-label="元に戻す">
           ↶ 元に戻す
@@ -189,7 +189,7 @@ export default function PathDialog() {
           OK
         </button>
       </div>
-    </form>,
+    </FloatingDialog>,
     document.body,
   )
 }

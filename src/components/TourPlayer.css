@@ -14,6 +14,8 @@
   border: 1px solid #2a2a3e;
   border-radius: 6px;
   font-size: 0.78rem;
+  cursor: move;
+  touch-action: none;
 }
 .tour-player button {
   background: #1d1d30;
@@ -28,3 +30,8 @@
 .tour-player-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tour-player progress { width: 100%; height: 6px; }
 .tour-player output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 移動のつまみと、最小化した形 */
+.tour-player button.tour-player-grip { cursor: grab; padding: 3px 4px; }
+.tour-player button.tour-player-grip:active { cursor: grabbing; }
+.tour-player button:disabled { opacity: 0.45; cursor: default; }
+.tour-player.minimized { width: max-content; }

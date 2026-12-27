@@ -171,11 +171,15 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
-        <div className="app-title-row">
-          <h1 className="app-title">KML Earth Pro</h1>
-          <span className="app-version">v{__APP_VERSION__}</span>
+        {/* 名前は隣に書いてあるので、読み上げない */}
+        <img className="app-logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={40} height={40} />
+        <div>
+          <div className="app-title-row">
+            <h1 className="app-title">KML Earth Pro</h1>
+            <span className="app-version">v{__APP_VERSION__}</span>
+          </div>
+          <p className="app-subtitle">Digital Earth Browser</p>
         </div>
-        <p className="app-subtitle">Digital Earth Browser</p>
       </div>
       <nav className="sidebar-nav">
         <section className="nav-section">

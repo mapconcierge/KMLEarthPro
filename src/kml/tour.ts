@@ -73,7 +73,8 @@ export function buildTimeline(start: Key, steps: Step[]): Timeline {
       t += s.duration
     }
   }
-  return { start, segments, pauses, sounds, duration: t }
+  // 遅れて鳴り始める音声があれば、その時刻まで再生を続ける
+  return { start, segments, pauses, sounds, duration: Math.max(t, ...sounds.map((s) => s.at)) }
 }
 
 /** 続けて飛ぶ smooth どうしは、速さがつながるようにする（Catmull-Rom の接線）。端では 0（静止から、静止へ） */

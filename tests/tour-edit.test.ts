@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { commitTourDraft } from '../src/kml/entry-actions'
 import { mapRelativeHrefs } from '../src/kml/merge'
 import { mimeForResource } from '../src/kml/kmz'
 import { parseKml } from '../src/kml/parse'
 import { serializeKml } from '../src/kml/serialize'
 import { buildTimeline } from '../src/kml/tour'
+import { useKmlStore } from '../src/store/kmlStore'
+import { useTourDraft } from '../src/store/tourDraftStore'
 import { checkChanges, newEntry, readPlaylist, writePlaylist, type TourEntry } from '../src/kml/tour-edit'
 import type { KmlDocument, Tour } from '../src/kml/types'
 
@@ -125,6 +128,28 @@ describe('音声', () => {
     const moved = mapRelativeHrefs(doc, (h) => `m1/${h}`)
     expect(serializeKml(moved)).toContain('<href>m1/files/a.mp3</href>')
     expect((moved.root.children[0] as Tour).items.find((i) => i.type === 'sound')).toMatchObject({ href: 'm1/files/a.mp3' })
+  })
+
+  it('最後の飛行・待ちより後に鳴り始める音声まで、再生を続ける', () => {
+    const start = { kind: 'camera' as const, v: [0, 0, 1000, 0, -90, 0] }
+    const sound = { type: 'sound' as const, href: 'a.wav', delayedStart: 3 }
+    expect(buildTimeline(start, [sound, { type: 'wait', duration: 1 }]).duration).toBe(3)
+    expect(buildTimeline(start, [sound]).duration).toBe(3)
+    expect(buildTimeline(start, [sound, { type: 'wait', duration: 5 }]).duration).toBe(5)
+  })
+
+  it('href を同じ場所の別の書き方にしても、選んだ音声を同梱する', () => {
+    const draft = useTourDraft.getState()
+    draft.start({ target: { kind: 'panel', folderId: 'pending' }, tag: 'gx:Tour', name: '音声', description: '', entries: [] })
+    useTourDraft.getState().patch({
+      entries: [newEntry({ type: 'sound', href: './files/a.wav', delayedStart: 0 })],
+      files: { 'files/a.wav': new Uint8Array([1]), 'files/unused.wav': new Uint8Array([2]) },
+      resources: { 'files/a.wav': 'blob:a', 'files/unused.wav': 'blob:unused' },
+    })
+    expect(commitTourDraft(useTourDraft.getState().draft!)).toBe(true)
+    const entry = useKmlStore.getState().entries.at(-1)!
+    expect(Object.keys(entry.files ?? {})).toEqual(['files/a.wav'])
+    expect(Object.keys(entry.resources ?? {})).toEqual(['files/a.wav'])
   })
 
   it('KMZ の音声は、同梱リソースとして扱う', () => {

@@ -16,7 +16,7 @@ import { parseKml } from './parse'
 import { mapFeature } from './merge'
 import { useClipboard } from '../store/clipboardStore'
 import { featureAtPath } from './target'
-import { resolveIconHref, resolveStyle } from './style'
+import { resolveIconHref, resolveStyle, resourceKey } from './style'
 import { loadIconSize } from './icon'
 import { initialBox } from './georef'
 import { colorToOpacity, geomFromOverlay, geomQuad, imageKind, newGroundOverlay, uniqueImagePath, type OverlayGeom } from './image-overlay'
@@ -959,7 +959,7 @@ export function commitTourDraft(draft: TourDraft, data: DataEdit[] = []): boolea
   const description = draft.description.trim() ? draft.description : undefined
   const tour = writePlaylist({ ...base, name: draft.name.trim() || DEFAULT_TOUR_NAME, description }, draft.entries, ns)
   // 使っていない音声ファイルは、同梱しない
-  const used = new Set(tour.items.flatMap((i) => (i.type === 'sound' ? [i.href] : [])))
+  const used = new Set(tour.items.flatMap((i) => (i.type === 'sound' ? [resourceKey(i.href, draft.resources)] : [])))
   const pick = <T,>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([name]) => used.has(name)))
   const extra = { files: pick(draft.files), resources: pick(draft.resources) }
   const withNs = (doc: KmlDocument): KmlDocument => ({ ...doc, ...(Object.keys(ns).length ? { namespaces: { ...doc.namespaces, ...ns } } : {}) })

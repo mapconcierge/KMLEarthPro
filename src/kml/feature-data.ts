@@ -11,6 +11,8 @@ export interface DataField {
   value: string
   /** 元の XML の形（同じ項目を、ほかの地物に足すときに使う） */
   source: DataSource
+  /** 値が中に要素を持つ（文字として書き換えると構造が失われるので、編集しない） */
+  structured: boolean
 }
 
 export type DataSource =
@@ -78,7 +80,7 @@ export function extendedData(doc: KmlDocument, f: Feature): DataField[] {
   for (const c of Array.from(el.children)) {
     if (c.localName === 'Data') {
       const name = c.getAttribute('name') ?? ''
-      out.push({ key: name, name, displayName: textOf(child(c, 'displayName')), value: textOf(child(c, 'value')) ?? '', source: { type: 'data' } })
+      out.push({ key: name, name, displayName: textOf(child(c, 'displayName')), value: textOf(child(c, 'value')) ?? '', source: { type: 'data' }, structured: !!child(c, 'value')?.children.length })
     } else if (c.localName === 'SchemaData') {
       const url = c.getAttribute('schemaUrl') ?? ''
       const id = url.slice(url.indexOf('#') + 1)
@@ -86,11 +88,11 @@ export function extendedData(doc: KmlDocument, f: Feature): DataField[] {
       for (const d of Array.from(c.children)) {
         if (d.localName !== 'SimpleData') continue
         const name = d.getAttribute('name') ?? ''
-        out.push({ key: `${schema?.name ?? id}/${name}`, name, displayName: schema?.fields[name], value: textOf(d) ?? '', source: { type: 'schema', url, name } })
+        out.push({ key: `${schema?.name ?? id}/${name}`, name, displayName: schema?.fields[name], value: textOf(d) ?? '', source: { type: 'schema', url, name }, structured: d.children.length > 0 })
       }
     } else if (c.namespaceURI !== el.namespaceURI) {
       // 別の名前空間の要素。接頭辞を使わず、要素の xmlns で宣言していることもある
-      out.push({ key: c.prefix ? `${c.prefix}:${c.localName}` : c.localName, name: c.localName, value: textOf(c) ?? '', source: { type: 'extension', uri: c.namespaceURI ?? '', prefix: c.prefix, localName: c.localName } })
+      out.push({ key: c.prefix ? `${c.prefix}:${c.localName}` : c.localName, name: c.localName, value: textOf(c) ?? '', source: { type: 'extension', uri: c.namespaceURI ?? '', prefix: c.prefix, localName: c.localName }, structured: c.children.length > 0 })
     }
   }
   return out

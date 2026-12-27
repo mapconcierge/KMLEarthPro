@@ -114,6 +114,8 @@ function editFeature(doc: KmlDocument, f: Feature, edits: DataEdit[], ns: Namesp
     }
     const data = create(el, 'Data', (c) => c.localName === 'SchemaData' || isExtension(c))
     data.setAttribute('name', name)
+    // Data には value が要る（XSD）。2 番目を足すために空で置くものにも付ける
+    create(data, 'value')
     return data
   }
   // 同じ項目の 2 番目を足すときは、1 番目から順に足す

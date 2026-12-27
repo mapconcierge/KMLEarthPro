@@ -111,3 +111,15 @@ for (const name of ['ground', 'photo', 'model']) {
     await expect(dialog(page).getByLabel('par')).toHaveValue('8')
   })
 }
+
+test('中に要素を持つ独自の値は、編集できない', async ({ page }) => {
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro?.camera.getState().access['2d-maplibre']?.get(), null, { timeout: 90_000 })
+  await dropText(page, 'n.kml', `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:camp="http://example.com/camp"><Document><name>n</name>
+<Placemark><name>nest</name><ExtendedData><camp:location><camp:code>A</camp:code></camp:location><camp:plain>B</camp:plain></ExtendedData><Point><coordinates>139,35</coordinates></Point></Placemark></Document></kml>`)
+  await page.locator('.kml-tree-caret').first().click()
+  await properties(page, 'nest')
+  await tab(page).click()
+  await expect(dialog(page).getByLabel('location')).not.toBeEditable()
+  await expect(dialog(page).getByLabel('plain')).toBeEditable()
+})

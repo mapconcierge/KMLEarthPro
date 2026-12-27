@@ -38,7 +38,8 @@ export default function ExtendedDataPanel({ data, readOnly, fileName }: { data: 
       type="text"
       aria-label={multiple ? `${row.name || '(名称なし)'} の ${column.label}` : column.label}
       value={edits.get(cellKey(row.path, column.id))?.value ?? row.cells.get(column.id)?.value ?? ''}
-      readOnly={readOnly}
+      readOnly={readOnly || row.cells.get(column.id)?.structured}
+      title={row.cells.get(column.id)?.structured ? '中に要素を持つ値は、編集できません' : undefined}
       onChange={(e) => setCell(row.path, column, e.target.value)}
       onKeyDown={onEnter}
     />

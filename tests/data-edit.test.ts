@@ -89,6 +89,22 @@ describe('KML 2.2 の要素の順序', () => {
   })
 })
 
+describe('値の形', () => {
+  it('同じ名前の Data の 2 番目を足すとき、空で置く 1 番目にも value を付ける', () => {
+    const d = parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+<Placemark><name>a</name><ExtendedData><Data name="x"><value>1</value></Data><Data name="x"><value>2</value></Data></ExtendedData></Placemark>
+<Placemark><name>b</name></Placemark></Document></kml>`)
+    const saved = serializeKml(applyDataEdits(d, [edit(d, [], [1], 'x#2', '5')]))
+    expect(saved).toMatch(/<Data name="x"><value(\/>|><\/value>)<\/Data><Data name="x"><value>5<\/value><\/Data>/)
+    if (process.env.DUMP_KML) writeFileSync(process.env.DUMP_KML, saved)
+  })
+  it('中に要素を持つ値は、編集しない印が付く', () => {
+    const d = parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:camp="http://example.com/camp"><Document>
+<Placemark><name>a</name><ExtendedData><camp:location><camp:code>A</camp:code></camp:location><camp:plain>B</camp:plain></ExtendedData></Placemark></Document></kml>`)
+    expect([...dataTable(d, [0])!.rows[0].cells.values()].map((f) => f.structured)).toEqual([true, false])
+  })
+})
+
 describe('紛らわしい名前', () => {
   const two = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
 <Schema name="trail" id="t1"><SimpleField type="int" name="height"/></Schema>

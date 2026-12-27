@@ -21,6 +21,10 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 
 - `TimeSpan/923465-TokyoPopulation1955_2025.kmz` は第三者の作品で、**このライセンス（CC BY-SA 4.0）の対象外**です。ファイル内の表示: 作成 TSUCHIYA Kazuaki（2007 年 6 月 16 日付）、人口データ 東京都、行政界 ESRI ジャパン。利用条件はファイルに書かれていないため、再利用する場合は各権利者に確認してください。
   `TimeSpan/923465-TokyoPopulation1955_2025.kmz` is a third-party work and **is not covered by this license**. Credits in the file: author TSUCHIYA Kazuaki (dated 2007-06-16), population data from the Tokyo Metropolitan Government, municipal boundaries from ESRI Japan. The file states no terms of use; check with the rights holders before reusing it.
+- `ExtendedData/KML_ExtendedData_GoogleSample.kml` は、Google の KML ドキュメント [Adding Custom Data](https://developers.google.com/kml/documentation/extendeddata) のサンプル（© Google。コードサンプルは [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)）で、**このライセンス（CC BY-SA 4.0）の対象外**です。
+  A sample from Google's KML documentation (© Google; code samples are licensed under Apache 2.0). **Not covered by this license.**
+- `NetworkLink/oif_oef_casualties.kmz` は、外部サイト [mapthefallen.org](http://www.mapthefallen.org) へリンクするだけの第三者の KMZ で、**このライセンスの対象外**です。リンク先のデータの利用条件は未確認です。
+  A third-party KMZ that only links to mapthefallen.org; **not covered by this license**. The terms of the linked data have not been checked.
 
 ## 内容 / Contents
 
@@ -29,6 +33,8 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 | `Placemark/DroneFlightPlan_Point.kmz`, `_Polygon.kmz`, `DroneFlightPlan_Line.kml` | ドローン飛行計画の点・面・線 |
 | `GroundImageOverlay/OSM_GroundImageOverlay.kmz` | GroundOverlay（地図画像、日本語名の同梱画像） |
 | `ScreenOverlay/habs_cc.kml` | ScreenOverlay と階層 NetworkLink |
+| `ExtendedData/KML_ExtendedData_GoogleSample.kml` | ExtendedData（`Data` / `value`）を持つ目印 2 件。吹き出しの表示の確認用（上記） |
+| `NetworkLink/oif_oef_casualties.kmz` | 外部サイトへの NetworkLink（上記）。リンク先は HTTP のみのため、HTTPS の公開サイトでは読み込めない見込み（未確認） |
 | `SuperOverlay/Kazawa_SuperOverlay_GoogleEarthPro.kmz` | Google Earth Pro で生成した SuperOverlay（43 MB、4896 KML + 4896 PNG） |
 | `TimeSpan/923465-TokyoPopulation1955_2025.kmz` | 時間スライダーの確認用。東京の市区町村の人口（1955〜2029 年の 5 年ごと、TimeSpan）を高さで表した面と凡例。第三者の作品（上記） |
 | `Tour/tokyo-fuji-tour.kml` | ツアー（`gx:Tour`）の再生の確認用。東京タワーを 1 周し、一時停止のあと富士山へ |

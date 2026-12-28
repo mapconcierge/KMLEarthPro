@@ -53,9 +53,31 @@ export function dragPose(action: DragAction, start: CameraPose, pivot: GeoPoint,
   return poseAt({ ...plan, range, from: { heading, pitch }, to: { heading, pitch } }, 1)
 }
 
-/** 画面の一部（幅・高さの割合の大きいほう = factor）にズームする: center を軸に、距離を factor 倍にする。向きと傾きは変えない */
-export function boxZoomPose(start: CameraPose, pivot: GeoPoint, center: GeoPoint, factor: number): CameraPose {
+/** 範囲ズームの途中。t = 0..1 の進み具合（イージングは呼び出し側）。ground は、そのとき見ている地表の高さ */
+export interface BoxZoom {
+  at: (t: number) => { pose: CameraPose; ground: number }
+  /** アニメーションの長さ（ms）。寄る割合が大きいほど長い */
+  duration: number
+}
+
+/**
+ * 画面の一部（幅・高さの割合の大きいほう = factor）にズームする: 軸を center へ移しながら、距離を factor 倍にする。向きと傾きは変えない。
+ * 距離は比で（一定の倍率で）縮め、軸は距離の縮みに合わせて動かすので、指定した範囲の中心は、画面の上をまっすぐ中央へ向かう
+ */
+export function boxZoom(start: CameraPose, pivot: GeoPoint, center: GeoPoint, factor: number): BoxZoom | null {
   const plan = planReset(start, pivot, 'down')
-  if (!plan) return start
-  return poseAt({ target: center, range: Math.max(plan.range * factor, 10), from: plan.from, to: plan.from }, 1)
+  if (!plan) return null
+  const end = Math.max(plan.range * factor, 10)
+  const ratio = end / plan.range
+  // 経度は、180 度をまたぐときも、近いほうへ
+  const dLng = ((((center.lng - pivot.lng) % 360) + 540) % 360) - 180
+  return {
+    duration: clamp(500 + 250 * Math.abs(Math.log2(ratio)), 500, 1500),
+    at: (t) => {
+      const range = plan.range * ratio ** t
+      const u = Math.abs(plan.range - end) < 1e-6 ? t : (plan.range - range) / (plan.range - end)
+      const target = { lng: pivot.lng + dLng * u, lat: pivot.lat + (center.lat - pivot.lat) * u, height: pivot.height + (center.height - pivot.height) * u }
+      return { pose: poseAt({ target, range, from: plan.from, to: plan.from }, 1), ground: target.height }
+    },
+  }
 }

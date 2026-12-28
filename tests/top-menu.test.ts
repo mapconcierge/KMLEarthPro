@@ -5,7 +5,7 @@ import { renameFeatureAt } from '../src/kml/doc-edit'
 import { editEntryDoc } from '../src/kml/entry-actions'
 import { lookAtToPose } from '../src/kml/camera'
 import { formatLatLng, formatLength, isImperial } from '../src/kml/format'
-import { dragPose, SCHEME_ACTIONS, type DragAction } from '../src/kml/nav-scheme'
+import { boxZoom, dragPose, SCHEME_ACTIONS, type DragAction } from '../src/kml/nav-scheme'
 import { add, canAdd, canClearContents, canRemove, clearAll, clearContents, itemTarget, remove, selectedTarget } from '../src/kml/placeCommands'
 import { parseKml } from '../src/kml/parse'
 import { PENDING_ID, useKmlStore } from '../src/store/kmlStore'
@@ -83,6 +83,18 @@ describe('操作体系', () => {
     expect(up.range).toBeCloseTo(base.range, 0)
     const right = view(action, 50, 0)
     expect(Math.sign(headingDelta(base.from.heading, right.from.heading))).toBe(turn)
+  })
+  it('範囲ズーム: いまの姿勢から始まり、距離は途切れず縮み、指定した中心に着く', () => {
+    const center = { lng: pivot.lng + 0.01, lat: pivot.lat + 0.01, height: 0 }
+    const zoom = boxZoom(start, pivot, center, 0.25)!
+    const range = (t: number) => Math.hypot(...(['lng', 'lat'] as const).map((k) => zoom.at(t).pose[k] - zoom.at(1).pose[k]), (zoom.at(t).pose.height - zoom.at(1).pose.height) / 111_000)
+    expect(zoom.at(0).pose.height).toBeCloseTo(start.height, 0)
+    expect(zoom.at(0).pose.lng).toBeCloseTo(start.lng, 6)
+    expect(range(0.25)).toBeGreaterThan(range(0.5))
+    expect(range(0.5)).toBeGreaterThan(range(0.75))
+    expect(planReset(zoom.at(1).pose, center, 'down')!.range).toBeCloseTo(base.range * 0.25, 0)
+    expect(zoom.duration).toBeGreaterThanOrEqual(500)
+    expect(zoom.duration).toBeLessThanOrEqual(1500)
   })
   it('Cesium の Shift: 位置はそのまま、向きだけ変わる。Navara の Shift は何もしない', () => {
     const look = dragPose(SCHEME_ACTIONS.cesium.shift, start, pivot, 60, -60, 60)

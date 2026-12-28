@@ -1,6 +1,6 @@
-import { easeInOutCubic, pivotFromPose, planReset, poseAt, resetDuration, resetPose, type ResetMode, type ResetPlan } from '../kml/camera-reset'
+import { easeInOutCubic, pivotFromPose, planReset, poseAt, resetDuration, resetPose, type ResetMode } from '../kml/camera-reset'
 import type { CameraPose } from '../kml/camera'
-import { useCameraStore } from './cameraStore'
+import { useCameraStore, type CameraAccess } from './cameraStore'
 import { useEngineStore } from './engineStore'
 
 /** ショートカットキー（3 エンジン共通）: N = 北を上に向ける、U = 直下視にする、R = 北を上＆直下視 */
@@ -43,23 +43,27 @@ export function cancelCameraAnimation(): void {
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-/** 計画どおりに、カメラを滑らかに動かす。途中は軽い step（あれば）、最後は通常の set で置く。止められたら false */
-async function animate(access: NonNullable<ReturnType<typeof accessOf>>, engine: string, plan: ResetPlan): Promise<boolean> {
+/**
+ * カメラを、at(t)（t = 0..1。ゆっくり始まり、ゆっくり止まる）に沿って duration ms で動かす。途中は軽い step（あれば）、
+ * 最後は通常の set で置く。ground（見ている地表の高さ）は、分かるときだけ返す。止められたら false。
+ * 動きを減らす設定（prefers-reduced-motion）のときは、瞬時に切り替える
+ */
+export async function animateCamera(access: CameraAccess, duration: number, at: (t: number) => { pose: CameraPose; ground?: number }): Promise<boolean> {
   const id = ++animation
-  const duration = resetDuration(plan)
+  const engine = useEngineStore.getState().engine
   const start = performance.now()
   const alive = () => id === animation && useEngineStore.getState().engine === engine
   for (;;) {
-    await new Promise<void>((r) => requestAnimationFrame(() => r()))
+    if (!reducedMotion()) await new Promise<void>((r) => requestAnimationFrame(() => r()))
     if (!alive()) return false
-    const t = Math.min((performance.now() - start) / duration, 1)
-    const pose = poseAt(plan, easeInOutCubic(t))
+    const t = reducedMotion() ? 1 : Math.min((performance.now() - start) / duration, 1)
+    const { pose, ground } = at(easeInOutCubic(t))
     if (t >= 1) {
-      await access.set(pose)
+      await access.set(pose, ground)
       return true
     }
-    if (access.step) access.step(pose)
-    else await access.set(pose)
+    if (access.step) access.step(pose, ground)
+    else await access.set(pose, ground)
   }
 }
 
@@ -70,7 +74,6 @@ const accessOf = () => useCameraStore.getState().access[useEngineStore.getState(
  * 地点が求まらない（空を指すなど）ときは、カメラの真下の地表を軸にする。動きを減らす設定（prefers-reduced-motion）のときは、瞬時に切り替える
  */
 export async function resetCamera(mode: ResetMode, options: { animated?: boolean } = {}): Promise<boolean> {
-  const engine = useEngineStore.getState().engine
   const access = accessOf()
   if (!access || !access.get()) return false
   cancelCameraAnimation() // 動いている途中なら、いまの位置から新しい計画を立てる
@@ -87,11 +90,11 @@ export async function resetCamera(mode: ResetMode, options: { animated?: boolean
   const below = asked || !access.groundHeight ? null : await withTimeout(access.groundHeight(pose.lng, pose.lat), PIVOT_TIMEOUT_MS / 2)
   const target = asked ?? pivotFromPose(pose, below ?? 0)
   const plan = planReset(pose, target, mode)
-  if (!plan || options.animated === false || reducedMotion()) {
+  if (!plan || options.animated === false) {
     await access.set(resetPose(pose, target, mode))
     return true
   }
-  return animate(access, engine, plan)
+  return animateCamera(access, resetDuration(plan), (t) => ({ pose: poseAt(plan, t) }))
 }
 
 /** キーボードのショートカットを登録する（App が 1 回）。戻り値は解除 */

@@ -171,7 +171,21 @@ for (const engine of ENGINES) {
         expect(Math.abs(right.turn)).toBeGreaterThan(10)
       }
       if (scheme === 'maplibre') {
+        // 途中の高さを記録して、一度で切り替わらず、滑らかに寄ることを確かめる
+        await page.evaluate((e) => {
+          const seen: number[] = []
+          ;(window as any).__heights = seen
+          const tick = () => {
+            const h = (window as any).__kmlEarthPro.camera.getState().access[e]?.get()?.height
+            if (h) seen.push(Math.round(h))
+            if (seen.length < 2000) requestAnimationFrame(tick)
+          }
+          setTimeout(tick, 0)
+        }, engine.id)
         const box = await run('Shift', 200, 150)
+        const heights: number[] = await page.evaluate(() => (window as any).__heights)
+        const last = heights.at(-1)!
+        expect(new Set(heights.filter((h) => h < START.height * 0.95 && h > last * 1.05)).size).toBeGreaterThan(5)
         expect(box.rise).toBeLessThan(0.7)
         return
       }

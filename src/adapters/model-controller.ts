@@ -8,6 +8,7 @@ import { useTimeStore } from '../store/timeStore'
 import type { Feature, Geometry, KmlDocument, ModelGeom } from '../kml/types'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { useLayerStore } from '../store/layerStore'
+import { exaggerate, useSettings } from '../store/settingsStore'
 import { useModelDraft } from '../store/modelDraftStore'
 import { geoidHeight, terrainHeight } from './geoid'
 
@@ -18,6 +19,8 @@ export interface ModelInstance extends ModelHeights {
 }
 
 export interface ModelRenderer {
+  /** 地形の起伏を、海面基準で拡大する（MapLibre） */
+  mslTerrain?: boolean
   /** 描くモデルの一覧を、いまの状態にする（id が同じものは更新、無くなったものは削除） */
   sync: (list: ModelInstance[]) => void
   /** エンジンに合わせて、モデルの URL を作り直す（任意） */
@@ -68,12 +71,13 @@ function specs(): Spec[] {
   return out
 }
 
-async function build({ id, geom, ctx }: Spec, prepare: ModelRenderer['prepare']): Promise<ModelInstance | null> {
+async function build({ id, geom, ctx }: Spec, { prepare, mslTerrain }: ModelRenderer): Promise<ModelInstance | null> {
   try {
     const terrainOn = useLayerStore.getState().terrain
     const [lng, lat] = geom.coordinates
     const [url, terrain, geoid] = await Promise.all([loadModelAsset(geom, ctx).then((u) => prepare?.(u) ?? u), terrainOn ? terrainHeight(lng, lat) : undefined, geoidHeight(lng, lat)])
-    const heights = modelHeights(geom, terrainOn, terrain ?? undefined, geoid ?? 0)
+    const ground = terrain === undefined ? undefined : exaggerate(terrain, mslTerrain ? geoid ?? 0 : 0)
+    const heights = modelHeights(geom, terrainOn, ground, geoid ?? 0)
     if (id === 'draft') useModelDraft.getState().setDrawn(heights)
     return { id, url, geom, ...heights }
   } catch (err) {
@@ -96,7 +100,7 @@ export function attachModels(renderer: ModelRenderer): () => void {
     running = true
     while (dirty && !stopped) {
       dirty = false
-      const list = (await Promise.all(specs().map((s) => build(s, renderer.prepare)))).filter((x): x is ModelInstance => !!x)
+      const list = (await Promise.all(specs().map((s) => build(s, renderer)))).filter((x): x is ModelInstance => !!x)
       if (stopped) break
       try {
         renderer.sync(list)
@@ -117,6 +121,9 @@ export function attachModels(renderer: ModelRenderer): () => void {
     }),
     useLayerStore.subscribe((s, prev) => {
       if (s.terrain !== prev.terrain) void update()
+    }),
+    useSettings.subscribe((s, prev) => {
+      if (s.exaggeration !== prev.exaggeration) void update()
     }),
     useModelDraft.subscribe((s, prev) => {
       if (s.draft !== prev.draft) void update()

@@ -41,7 +41,7 @@ test('保留の右クリック・フォルダ作成・ドラッグでの配置�
 
   // さらにその下にフォルダ（旅行 ▸ 追加 ▸ フォルダを作成）
   await folderHeader(page, '旅行').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   page.once('dialog', (d) => void d.accept('国内'))
   await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
   await expect(folderHeader(page, '国内')).toBeVisible()
@@ -111,7 +111,7 @@ test('KML レイヤーとツリー内のフォルダの「追加 ▸ フォル�
 
   // レイヤーの右クリック: ルートに作る
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   page.once('dialog', (d) => void d.accept('新規F'))
   await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
   await expect(page.locator('.kml-tree-label[title="新規F"]')).toBeVisible()
@@ -119,14 +119,14 @@ test('KML レイヤーとツリー内のフォルダの「追加 ▸ フォル�
   // ツリー内のフォルダの右クリック: その中に作る
   // 空のフォルダは飛べない（aria-disabled）が、右クリックはできる
   await page.locator('.kml-tree-label[title="新規F"]').click({ button: 'right', force: true })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   page.once('dialog', (d) => void d.accept('入れ子F'))
   await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
   await expect(page.locator('.kml-tree-label[title="入れ子F"]')).toBeVisible()
 
   // Placemark には「追加」が無い
   await page.locator('.kml-tree-label[title="A-p"]').click({ button: 'right' })
-  await expect(page.getByRole('menuitem', { name: /追加/ })).toHaveCount(0)
+  await expect(page.locator('.context-menu').getByRole('menuitem', { name: /追加/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
 })
 
@@ -152,7 +152,7 @@ test('保留の保存は保存時刻つきのファイル名・保留フォル�
 
   // 作ったフォルダの保存は、従来どおりフォルダ名のみ。クリアのメニューは保留だけ
   await folderHeader(page, '保留').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   page.once('dialog', (d) => void d.accept('旅行'))
   await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
   await page.locator('.kml-entry').filter({ has: page.locator('.kml-name', { hasText: /^B$/ }) }).locator('.kml-name').dragTo(folderHeader(page, '旅行'))

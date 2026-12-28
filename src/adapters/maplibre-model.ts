@@ -119,6 +119,7 @@ export function createMapLibreModels(map: MlMap): ModelRenderer {
   }
 
   return {
+    mslTerrain: true,
     sync: (list) => {
       wanted = list
       if (!list.length && !THREE) return

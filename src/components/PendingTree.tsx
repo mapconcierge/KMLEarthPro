@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { clipFromPanelFolder } from '../kml/clipboard'
-import { clearFolderLayers, deleteFolder, moveFeatureToPanelFolder, pasteIntoPanelFolder, startOverlayDraft, startPathDraft, startModelDraft, startPhotoDraft, startPlacemarkDraft, startTourDraft } from '../kml/entry-actions'
-import { buildMergeTree, countLayers, mergeLayers, PENDING_NAME } from '../kml/merge'
-import { fileStamp, saveMerged } from '../kml/save'
+import { moveFeatureToPanelFolder } from '../kml/entry-actions'
+import { countLayers } from '../kml/merge'
+import { addSubmenu, canClearContents, canCopy, clearContents, copy, folderName as nameOf, openProperties, paste, remove, save } from '../kml/placeCommands'
 import { folderOf, PENDING_ID, useKmlStore, type KmlEntry } from '../store/kmlStore'
-import { copyToClipboard, useClipboard } from '../store/clipboardStore'
+import { useClipboard } from '../store/clipboardStore'
+import { usePlaceSelection } from '../store/placeSelectionStore'
 import { useTreeDrag } from '../store/treeDragStore'
-import FolderPropertiesDialog from './FolderPropertiesDialog'
 import KmlContextMenu from './KmlContextMenu'
 
 /** レイヤーのドラッグで使う MIME（地図へのファイルのドロップと干渉しない独自の型） */
@@ -27,11 +26,11 @@ export default function PendingTree({ renderEntry }: Props) {
   const entries = useKmlStore((s) => s.entries)
   const folders = useKmlStore((s) => s.folders)
   const roots = entries.filter((e) => !e.parent)
-  const [closed, setClosed] = useState<Record<string, boolean>>({})
+  const closed = usePlaceSelection((s) => s.closed)
+  const setFolderOpen = usePlaceSelection((s) => s.setFolderOpen)
+  const selected = usePlaceSelection((s) => (s.selected?.kind === 'folder' ? s.selected.id : null))
   const isOpen = (id: string) => !closed[id]
-  const toggle = (id: string) => setClosed((c) => ({ ...c, [id]: !c[id] }))
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
-  const [propsId, setPropsId] = useState<string | null>(null)
   const [over, setOver] = useState<Over>(null)
   const dragId = useRef<string | null>(null)
   const clip = useClipboard((s) => s.clip)
@@ -43,40 +42,9 @@ export default function PendingTree({ renderEntry }: Props) {
 
   // 読み込みが増えたら「保留」を開く
   useEffect(() => {
-    if (roots.length > 0) setClosed((c) => (c[PENDING_ID] ? { ...c, [PENDING_ID]: false } : c))
-  }, [roots.length])
+    if (roots.length > 0 && usePlaceSelection.getState().closed[PENDING_ID]) setFolderOpen(PENDING_ID, true)
+  }, [roots.length, setFolderOpen])
 
-  const nameOf = (id: string) => (id === PENDING_ID ? PENDING_NAME : folders.find((f) => f.id === id)?.name ?? '')
-
-  const createFolder = (parentId: string) => {
-    const name = window.prompt('フォルダ名', '新しいフォルダ')
-    if (name === null) return
-    useKmlStore.getState().addFolder(parentId, name.trim() || '新しいフォルダ')
-    setClosed((c) => ({ ...c, [parentId]: false }))
-  }
-  const removeFolder = (id: string) => {
-    const n = countLayers(id, entries, folders)
-    const msg = n > 0 ? `「${nameOf(id)}」と、中の ${n} 件のレイヤーを削除しますか？` : `「${nameOf(id)}」を削除しますか？`
-    if (window.confirm(`${msg}\n（読み込んだ内容が地図と一覧から外れます。元のファイルは変わりません）`)) deleteFolder(id)
-  }
-  const clearPending = () => {
-    const n = countLayers(PENDING_ID, entries, folders)
-    if (n === 0) {
-      window.alert('保留フォルダ内に、レイヤーはありません')
-      return
-    }
-    if (window.confirm(`保留フォルダ内の ${n} 件のレイヤー（作ったフォルダの中も含む）をすべて削除しますか？\n（フォルダは残ります。読み込んだ内容が地図と一覧から外れます。元のファイルは変わりません）`)) clearFolderLayers(PENDING_ID)
-  }
-  const saveFolder = (id: string, format: 'kml' | 'kmz') => {
-    const tree = buildMergeTree(id, nameOf(id), entries, folders)
-    if (countLayers(id, entries, folders) === 0) {
-      window.alert('このフォルダには、保存できるレイヤーがありません')
-      return
-    }
-    // 「保留」は、保存のたびに別のファイルになるよう、保存時の年月日時分秒を接尾語にする（保留_20261206T173045.kml）
-    const fileName = id === PENDING_ID ? `${nameOf(id)}_${fileStamp()}` : nameOf(id)
-    saveMerged(fileName, mergeLayers(tree), format)
-  }
 
   const dropOn = (target: Over) => {
     const id = dragId.current
@@ -136,6 +104,7 @@ export default function PendingTree({ renderEntry }: Props) {
           className={`folder${over?.kind === 'folder' && over.id === id ? ' drop-into' : ''}`}
           onContextMenu={(ev) => {
             ev.preventDefault()
+            usePlaceSelection.getState().selectFolder(id)
             setMenu({ x: ev.clientX, y: ev.clientY, id })
           }}
           onDragOver={(ev) => {
@@ -150,7 +119,7 @@ export default function PendingTree({ renderEntry }: Props) {
               ev.preventDefault()
               useTreeDrag.getState().setDrag(null)
               setOver(null)
-              if (moveFeatureToPanelFolder(feature, id)) setClosed((c) => ({ ...c, [id]: false }))
+              if (moveFeatureToPanelFolder(feature, id)) setFolderOpen(id, true)
               return
             }
             if (!dragId.current) return
@@ -158,7 +127,14 @@ export default function PendingTree({ renderEntry }: Props) {
             dropOn({ kind: 'folder', id })
           }}
         >
-          <button className="folder-header" onClick={() => toggle(id)} aria-expanded={open}>
+          <button
+            className={`folder-header${selected === id ? ' selected' : ''}`}
+            onClick={() => {
+              usePlaceSelection.getState().selectFolder(id)
+              setFolderOpen(id, !open)
+            }}
+            aria-expanded={open}
+          >
             <span className="folder-caret">{open ? '▾' : '▸'}</span>
             {nameOf(id)}
             {total > 0 && <span className="folder-count">{total}</span>}
@@ -187,48 +163,21 @@ export default function PendingTree({ renderEntry }: Props) {
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
-          items={[
-            {
-              label: '追加',
-              submenu: [
-                { label: 'フォルダを作成', onSelect: () => createFolder(menu.id) },
-                { label: '目印', onSelect: () => void startPlacemarkDraft({ kind: 'panel', folderId: menu.id }) },
-                { label: 'パス', onSelect: () => startPathDraft({ kind: 'panel', folderId: menu.id }) },
-                { label: 'ポリゴン', onSelect: () => startPathDraft({ kind: 'panel', folderId: menu.id }, 'polygon') },
-                { label: 'イメージ オーバーレイ', onSelect: () => void startOverlayDraft({ kind: 'panel', folderId: menu.id }) },
-                { label: 'フォト オーバーレイ', onSelect: () => void startPhotoDraft({ kind: 'panel', folderId: menu.id }) },
-                { label: '3Dモデル', onSelect: () => void startModelDraft({ kind: 'panel', folderId: menu.id }) },
-                { label: 'ツアー', onSelect: () => startTourDraft({ kind: 'panel', folderId: menu.id }) },
-              ],
-            },
-            { label: 'コピー', disabled: countLayers(menu.id, entries, folders) === 0, onSelect: () => copyToClipboard(clipFromPanelFolder(menu.id, nameOf(menu.id), entries, folders)) },
-            {
-              label: '貼り付け',
-              disabled: !clip,
-              onSelect: () => {
-                if (pasteIntoPanelFolder(menu.id)) setClosed((c) => ({ ...c, [menu.id]: false }))
-              },
-            },
-            ...(menu.id === PENDING_ID ? [] : [{ label: '削除', danger: true, onSelect: () => removeFolder(menu.id) }]),
-            { label: '場所をKML保存...', onSelect: () => saveFolder(menu.id, 'kml') },
-            { label: '場所をKMZ保存...', onSelect: () => saveFolder(menu.id, 'kmz') },
-            ...(menu.id === PENDING_ID ? [{ label: '保留フォルダ内をクリア', danger: true, onSelect: clearPending }] : []),
-            { label: 'プロパティ/情報を取得', onSelect: () => setPropsId(menu.id) },
-          ]}
-        />
-      )}
-      {propsId && (
-        <FolderPropertiesDialog
-          key={propsId}
-          name={nameOf(propsId)}
-          readOnly={propsId === PENDING_ID}
-          layers={countLayers(propsId, entries, folders)}
-          subfolders={folders.filter((f) => f.parentId === propsId).length}
-          onClose={() => setPropsId(null)}
-          onApply={(name) => {
-            if (name.trim()) useKmlStore.getState().renameFolder(propsId, name.trim())
-            setPropsId(null)
-          }}
+          items={(() => {
+            const target = { kind: 'folder' as const, id: menu.id }
+            return [
+              { label: '追加', submenu: addSubmenu(target) },
+              { label: 'コピー', disabled: !canCopy(target), onSelect: () => copy(target) },
+              { label: '貼り付け', disabled: !clip, onSelect: () => paste(target) },
+              ...(menu.id === PENDING_ID ? [] : [{ label: '削除', danger: true, onSelect: () => remove(target) }]),
+              { label: '場所をKML保存...', onSelect: () => save(target, 'kml') },
+              { label: '場所をKMZ保存...', onSelect: () => save(target, 'kmz') },
+              ...(menu.id === PENDING_ID
+                ? [{ label: '保留フォルダ内をクリア', danger: true, onSelect: () => (canClearContents(target) ? clearContents(target) : window.alert('保留フォルダ内に、レイヤーはありません')) }]
+                : []),
+              { label: 'プロパティ/情報を取得', onSelect: () => openProperties(target) },
+            ]
+          })()}
         />
       )}
     </>

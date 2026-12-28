@@ -30,7 +30,7 @@ async function open(page: Page) {
 }
 const addMenu = async (page: Page) => {
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'フォト オーバーレイ', exact: true }).click()
 }
 const pick = async (page: Page, name = 'view.png') => {
@@ -240,7 +240,7 @@ test('「保留」フォルダの「追加」にも、フォト オーバーレ�
   await page.waitForTimeout(3000)
   // 保留フォルダの右クリック → 追加 ▸ フォト オーバーレイ
   await page.locator('.folder', { has: page.locator('.folder-header', { hasText: '保留' }) }).first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'フォト オーバーレイ', exact: true }).click()
   await pick(page, 'pending.png')
   await dialog(page).getByRole('button', { name: 'OK' }).click()

@@ -6,6 +6,8 @@ import { useEngineStore } from './engineStore'
 import { useKmlTourStore } from './kmlTourStore'
 import { useLayerStore } from './layerStore'
 import { FLY_DURATION_MS, tourPose, usePlaceStore, type Place } from './placeStore'
+import { jumpDuration } from './settingsStore'
+import { drawnGround } from './drawnGround'
 
 /** 南側の視点で静止する時間 */
 export const HOLD_MS = 4000
@@ -74,7 +76,7 @@ export async function visitPlace(place: Place): Promise<boolean> {
   // 読み込み前は 0 が返るので、代用の値（fromDem が false）は、到着後に引き直す
   const surfaceHeight = async (): Promise<{ height: number; fromDem: boolean }> => {
     const dem = useLayerStore.getState().terrain ? await withTimeout(terrainHeight(place.lng, place.lat), GROUND_TIMEOUT_MS) : null
-    if (dem !== null && dem !== undefined) return { height: dem, fromDem: true }
+    if (dem !== null && dem !== undefined) return { height: await drawnGround(place.lng, place.lat, dem), fromDem: true }
     const a = access()
     const query = a?.surfaceHeight ?? a?.groundHeight
     return { height: query ? ((await withTimeout(query(place.lng, place.lat), GROUND_TIMEOUT_MS)) ?? 0) : 0, fromDem: false }
@@ -86,7 +88,7 @@ export async function visitPlace(place: Place): Promise<boolean> {
   fly(target)
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const poseFor = (t: number) => tourPose(target, t)
-  await wait(FLY_DURATION_MS + SETTLE_MS)
+  await wait(jumpDuration(FLY_DURATION_MS) + SETTLE_MS)
   if (!alive()) return false
   if (!first.fromDem) target = { ...target, ground: (await surfaceHeight()).height }
   const a = access()

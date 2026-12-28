@@ -43,7 +43,7 @@ const expand = (page: Page) => page.locator('.kml-tree-caret').first().click()
 
 async function addTour(page: Page) {
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'ツアー', exact: true }).click()
   await expect(editor(page)).toBeVisible()
 }
@@ -186,7 +186,7 @@ test('音声ファイルを選ぶと KMZ に同梱され、試し再生と保存
 test('パネルのフォルダにもツアーを追加できる。鳴らせない音声は、プレイヤーに表示する', async ({ page }) => {
   await open(page)
   await page.locator('.folder-header', { hasText: '保留' }).click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'ツアー', exact: true }).click()
   await editor(page).getByLabel('名前').fill('テストの旅')
   await editor(page).getByRole('button', { name: '＋音声' }).click()

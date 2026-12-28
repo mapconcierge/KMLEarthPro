@@ -1,6 +1,6 @@
 .statusbar {
   grid-column: 1 / 3;
-  grid-row: 2;
+  grid-row: 3;
   display: flex;
   align-items: center;
   gap: 16px;

@@ -1,6 +1,7 @@
 // KML のツアー（gx:Tour）の再生。カメラは cameraStore の access で動かすので、3 エンジン共通
 
 import { create } from 'zustand'
+import { drawnGround } from './drawnGround'
 import { geoidHeight, terrainHeight } from '../adapters/geoid'
 import { toGroundMode } from '../kml/altitude-mode'
 import { resolveAbsoluteView } from '../kml/camera'
@@ -83,7 +84,7 @@ async function absolute(view: AbstractView): Promise<AbstractView> {
   const { longitude: lng, latitude: lat } = view
   // ジオイド高は先に読んでおく（置くときに待たないように）
   const geoid = withTimeout(geoidHeight(lng, lat), HEIGHT_TIMEOUT_MS)
-  const v = await resolveAbsoluteView(view, async () => (terrain ? await withTimeout(terrainHeight(lng, lat), HEIGHT_TIMEOUT_MS) ?? 0 : 0))
+  const v = await resolveAbsoluteView(view, async () => (terrain ? await drawnGround(lng, lat, (await withTimeout(terrainHeight(lng, lat), HEIGHT_TIMEOUT_MS)) ?? 0) : 0))
   if (!terrain || toGroundMode(view.altitudeMode) !== 'absolute') {
     await geoid
     return v

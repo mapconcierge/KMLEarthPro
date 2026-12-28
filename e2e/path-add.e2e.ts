@@ -27,7 +27,7 @@ const lineCoords = (page: Page, name: string) =>
   }, name)
 const addPath = async (page: Page) => {
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'パス', exact: true }).click()
 }
 /** 地図（キャンバス）のクリック。ダイアログ（右上）に掛からない位置で */
@@ -193,7 +193,7 @@ test('キャンセルで何も増えない・Esc でも閉じる・パネルの�
 
   // パネルのフォルダ（保留）の「追加 ▸ パス」→ 新しい KML レイヤー
   await page.locator('.folder', { has: page.locator('.folder-header', { hasText: '保留' }) }).first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'パス', exact: true }).click()
   await clickMap(page, 500, 450)
   await clickMap(page, 640, 470)
@@ -257,7 +257,7 @@ const AP = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Do
 <Placemark><name>area</name><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>139.760,35.675,5 139.775,35.675,6 139.775,35.685,7 139.760,35.685,8 139.760,35.675,5</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`
 const addPolygon = async (page: Page) => {
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'ポリゴン', exact: true }).click()
 }
 const polyCoords = (page: Page, name: string) =>
@@ -372,7 +372,7 @@ test('既存の Polygon の「プロパティ」で外周を編集（内側の�
 
   // パネルのフォルダ（保留）の「追加 ▸ ポリゴン」→ 新しい KML レイヤー
   await page.locator('.folder', { has: page.locator('.folder-header', { hasText: '保留' }) }).first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'ポリゴン', exact: true }).click()
   await clickMap(page, 480, 430)
   await clickMap(page, 640, 420)

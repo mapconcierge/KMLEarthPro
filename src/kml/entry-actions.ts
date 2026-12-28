@@ -35,6 +35,7 @@ import type { FeaturePath } from './target'
 import type { KmlDocument } from './types'
 import { applyDataEdits, type DataEdit } from './data-edit'
 import { readPlaylist, writePlaylist } from './tour-edit'
+import { pathOf } from './tree-path'
 import { useTourDraft, type TourDraft, type TourTarget } from '../store/tourDraftStore'
 import { useKmlTourStore } from '../store/kmlTourStore'
 import type { Feature, Tour } from './types'
@@ -196,8 +197,7 @@ export function clearFolderLayers(id: string): number {
  * クリップボードの KML ソースを読み直し、貼り付け先の文書に入れられる形にする（スタイル・同梱ファイル・相対 href を持ち込む。
  * KML の `id` 属性は、貼り付けのたびに重複しないよう外す）。クリップボードが空・壊れているときは null
  */
-function transplantClip(target: { doc: KmlDocument; files?: Record<string, Uint8Array> }): Transplanted | null {
-  const clip = useClipboard.getState().clip
+function transplantClip(target: { doc: KmlDocument; files?: Record<string, Uint8Array> }, clip = useClipboard.getState().clip): Transplanted | null {
   if (!clip) return null
   let doc: KmlDocument
   try {
@@ -214,10 +214,10 @@ function transplantClip(target: { doc: KmlDocument; files?: Record<string, Uint8
  * 貼り付け（KML の中）: クリップボードの内容を、KML レイヤーの folderPath のフォルダの index の位置（null は末尾）に入れる。
  * コピーしたのがレイヤー・パネルのフォルダなら、名前つきの Folder として入る。NetworkLink の先（派生エントリ）には貼れない。貼れたら true
  */
-export function pasteIntoDoc(entryId: string, folderPath: FeaturePath, index: number | null): boolean {
+export function pasteIntoDoc(entryId: string, folderPath: FeaturePath, index: number | null, clip = useClipboard.getState().clip): boolean {
   const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
   if (!entry?.doc || entry.parent) return false
-  const moved = transplantClip({ doc: entry.doc, files: entry.files })
+  const moved = transplantClip({ doc: entry.doc, files: entry.files }, clip)
   if (!moved) return false
   const inserted = insertFeatureAt(entry.doc, folderPath, index, moved.feature)
   return !!inserted && !!editEntryDoc(entry, withTransplantedStyles(inserted, moved), { files: moved.files, resources: moved.resources })
@@ -938,16 +938,6 @@ export function startTourEdit(entryId: string, path: FeaturePath): boolean {
   return true
 }
 
-/** 文書の中の、地物の位置（地物そのもので探す）。無ければ null */
-export function pathOf(root: Feature, target: Feature): FeaturePath | null {
-  if (root === target) return []
-  if (root.kind !== 'Folder' && root.kind !== 'Document') return null
-  for (const [i, c] of root.children.entries()) {
-    const hit = pathOf(c, target)
-    if (hit) return [i, ...hit]
-  }
-  return null
-}
 
 /** ツアーの下書きを確定する（OK）。data は「拡張データ」タブの変更。確定できたら true（下書きを閉じる） */
 export function commitTourDraft(draft: TourDraft, data: DataEdit[] = []): boolean {

@@ -1,9 +1,11 @@
-import { geoidHeight } from '../adapters/geoid'
+import { geoidHeight, terrainHeight } from '../adapters/geoid'
 import { groundIntersection } from '../kml/camera'
 import { formatLookAt, lookAtFrom, type LookAtValues } from '../kml/lookat'
 import { useCameraStore } from './cameraStore'
 import { withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
+import { useLayerStore } from './layerStore'
+import { useSettings } from './settingsStore'
 
 const TARGET_TIMEOUT_MS = 1500
 const GEOID_TIMEOUT_MS = 2500
@@ -31,6 +33,11 @@ export async function currentLookAtValues(): Promise<LookAtValues | null> {
   if (!target) return null
   if (access.surfaceHeight) target = { ...target, height: (await withTimeout(access.surfaceHeight(target.lng, target.lat), TARGET_TIMEOUT_MS)) ?? target.height }
   const n = await withTimeout(geoidHeight(target.lng, target.lat), GEOID_TIMEOUT_MS)
+  // 地形を強調して描いているときは、画面の高さではなく、DEM の実際の地表（楕円体高）にする
+  if (useLayerStore.getState().terrain && useSettings.getState().exaggeration !== 1) {
+    const ground = await withTimeout(terrainHeight(target.lng, target.lat), TARGET_TIMEOUT_MS)
+    if (typeof ground === 'number') target = { ...target, height: ground }
+  }
   return {
     longitude: target.lng,
     latitude: target.lat,

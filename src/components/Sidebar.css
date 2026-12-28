@@ -1,7 +1,7 @@
 .sidebar {
   grid-column: 1;
   /* 下端 24px はステータスバー（全幅）の行。サイドバーはそこへ食い込ませない */
-  grid-row: 1;
+  grid-row: 2;
   /* grid 項目の min-height:auto だと内容に押されて行が伸びるため、内部スクロールさせる */
   min-height: 0;
   display: flex;

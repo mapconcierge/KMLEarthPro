@@ -1,22 +1,23 @@
 import { useEffect, useState, type HTMLAttributes } from 'react'
 import { useEngineStore, type Engine } from '../store/engineStore'
 import { useKmlStore, type KmlEntry } from '../store/kmlStore'
-import { copyToClipboard, useClipboard } from '../store/clipboardStore'
+import { useClipboard } from '../store/clipboardStore'
+import { usePlaceSelection } from '../store/placeSelectionStore'
+import { jumpDuration } from '../store/settingsStore'
 import { useTreeDrag } from '../store/treeDragStore'
 import { useLayerStore } from '../store/layerStore'
 import {
   FAVORITE_PLACES,
+  FLY_DURATION_MS,
   TOUR_INTERVAL_MS,
   createTourQueue,
   groupByCountry,
   usePlaceStore,
 } from '../store/placeStore'
 import { cancelVisit, visitPlace } from '../store/tourVisit'
-import { clipFromLayer } from '../kml/clipboard'
-import { addKmlFolder, deleteEntry, moveFeatureAction, pasteIntoDoc, startOverlayDraft, startPathDraft, startModelDraft, startPhotoDraft, startPlacemarkDraft, startTourDraft } from '../kml/entry-actions'
-import { saveKml } from '../kml/save'
+import { moveFeatureAction } from '../kml/entry-actions'
+import { addSubmenu, copy, itemTarget, openProperties, paste, remove, save } from '../kml/placeCommands'
 import KmlContextMenu from './KmlContextMenu'
-import KmlPropertiesDialog from './KmlPropertiesDialog'
 import KmlTree from './KmlTree'
 import LayerRow from './LayerRow'
 import { IMAGERY_NAME, IMAGERY_URL } from '../adapters/mapterhorn-imagery'
@@ -59,14 +60,12 @@ export default function Sidebar() {
   // 国フォルダの開閉。利用者が触っていない国は、今いる都市の国だけ開く
   const [countryOpen, setCountryOpen] = useState<Record<string, boolean>>({})
   const currentCountry = FAVORITE_PLACES.find((p) => p.id === currentPlaceId)?.country
-  // レイヤー名の右クリックメニューと、プロパティのダイアログ
+  // レイヤー名の右クリックメニュー
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
-  const [propsId, setPropsId] = useState<string | null>(null)
   const menuEntry = menu && allEntries.find((x) => x.id === menu.id)
-  const propsEntry = propsId ? allEntries.find((x) => x.id === propsId) : undefined
-  const removeLayer = (e: KmlEntry) => {
-    if (window.confirm(`「${e.name}」を削除しますか？\n（読み込んだ内容が地図と一覧から外れます。元のファイルは変わりません）`)) deleteEntry(e.id)
-  }
+  const menuTarget = menuEntry ? itemTarget(menuEntry, []) : null
+  const selection = usePlaceSelection((s) => s.selected)
+  const selectedLayer = selection?.kind === 'item' && selection.path.length === 0 ? selection.lineage : null
   // KML ごとのフォルダ/Placemark 一覧の開閉
   const [treeOpen, setTreeOpen] = useState<Record<string, boolean>>({})
   // 地図クリックで選ばれた文書のツリーが閉じていれば開く
@@ -92,7 +91,8 @@ export default function Sidebar() {
     const next = createTourQueue(FAVORITE_PLACES)
     const go = () => void visitPlace(next())
     go()
-    const timer = setInterval(go, TOUR_INTERVAL_MS)
+    // ジャンプが遅い設定のときは、着く前に次へ移らないように、間隔を延ばす
+    const timer = setInterval(go, TOUR_INTERVAL_MS + Math.max(0, jumpDuration(FLY_DURATION_MS) - FLY_DURATION_MS))
     return () => {
       clearInterval(timer)
       cancelVisit()
@@ -123,7 +123,11 @@ export default function Sidebar() {
   const renderEntry = (e: KmlEntry, liProps: HTMLAttributes<HTMLLIElement>) => (
     <li key={e.lineage ?? e.id} {...liProps}>
       <div
-        className={`kml-item kml-${e.status}${treeOver?.entryId === e.id && treeOver.path.length === 0 ? ' drop-into' : ''}`}
+        className={`kml-item kml-${e.status}${treeOver?.entryId === e.id && treeOver.path.length === 0 ? ' drop-into' : ''}${selectedLayer === (e.lineage ?? e.id) ? ' selected' : ''}`}
+        onPointerDown={(ev) => {
+          // 名前のボタンが使えない（非表示・飛べない）ときも、選べるように行で受ける
+          if (!(ev.target instanceof HTMLInputElement) && e.status === 'loaded') usePlaceSelection.getState().selectItem(e.id, [])
+        }}
         {...dropOnLayer(e)}
         title={e.message ?? e.name}
         onContextMenu={(ev) => {
@@ -277,41 +281,22 @@ export default function Sidebar() {
           )}
           <PendingTree renderEntry={renderEntry} />
         </section>
-        {menu && menuEntry && (
+        {menu && menuTarget && (
           <KmlContextMenu
             x={menu.x}
             y={menu.y}
             onClose={() => setMenu(null)}
             items={[
-              {
-                label: '追加',
-                submenu: [
-                  {
-                    label: 'フォルダを作成',
-                    onSelect: () => {
-                      const name = window.prompt('フォルダ名', '新しいフォルダ')
-                      if (name !== null) addKmlFolder(menuEntry, [], name)
-                    },
-                  },
-                  { label: '目印', onSelect: () => void startPlacemarkDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
-                  { label: 'パス', onSelect: () => startPathDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
-                  { label: 'ポリゴン', onSelect: () => startPathDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }, 'polygon') },
-                  { label: 'イメージ オーバーレイ', onSelect: () => void startOverlayDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
-                  { label: 'フォト オーバーレイ', onSelect: () => void startPhotoDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
-                  { label: '3Dモデル', onSelect: () => void startModelDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
-                  { label: 'ツアー', onSelect: () => startTourDraft({ kind: 'doc', entryId: menuEntry.id, folderPath: [] }) },
-                ],
-              },
-              { label: 'コピー', onSelect: () => copyToClipboard(clipFromLayer(menuEntry)) },
-              { label: '貼り付け', disabled: !clip, onSelect: () => pasteIntoDoc(menuEntry.id, [], null) },
-              { label: 'レイヤを削除', danger: true, onSelect: () => removeLayer(menuEntry) },
-              { label: '場所をKML保存...', onSelect: () => saveKml(menuEntry, 'kml') },
-              { label: '場所をKMZ保存...', onSelect: () => saveKml(menuEntry, 'kmz') },
-              { label: 'プロパティ/情報を取得', onSelect: () => setPropsId(menuEntry.id) },
+              { label: '追加', submenu: addSubmenu(menuTarget) },
+              { label: 'コピー', onSelect: () => copy(menuTarget) },
+              { label: '貼り付け', disabled: !clip, onSelect: () => paste(menuTarget) },
+              { label: 'レイヤを削除', danger: true, onSelect: () => remove(menuTarget) },
+              { label: '場所をKML保存...', onSelect: () => save(menuTarget, 'kml') },
+              { label: '場所をKMZ保存...', onSelect: () => save(menuTarget, 'kmz') },
+              { label: 'プロパティ/情報を取得', onSelect: () => openProperties(menuTarget) },
             ]}
           />
         )}
-        {propsEntry && <KmlPropertiesDialog key={propsEntry.id} entry={propsEntry} onClose={() => setPropsId(null)} />}
         <section className="nav-section">
           {/* リストの上ほど、重なりの上（下から 地形・EOxCloudless 2025・Mapterhorn Imagery・OpenFreeMap・建物（全世界）・PLATEAU 建築物） */}
           <h2>レイヤ</h2>
@@ -340,7 +325,7 @@ export default function Sidebar() {
         </section>
       </nav>
       <div className="sidebar-footer">
-        <p className="phase-badge">Phase 3–4 — ExtendedData, TimeStamp/Span, Tour を実装中</p>
+        <p className="phase-badge">Phase 4–5 — Google Earth Pro の機能と最適化を実装中</p>
       </div>
     </aside>
   )

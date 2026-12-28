@@ -9,6 +9,8 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
+    // 測定単位の「システム」は、ブラウザの言語で決まる。テストは日本の環境にそろえる
+    locale: 'ja-JP',
     baseURL: 'http://localhost:5173/KMLEarthPro/',
     viewport: { width: 1280, height: 800 },
     channel: 'chrome',

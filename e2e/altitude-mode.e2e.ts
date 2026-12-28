@@ -23,7 +23,7 @@ const geomOf = (page: Page, name: string) =>
   }, name)
 const addMenu = async (page: Page, item: string) => {
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: item, exact: true }).click()
 }
 const openProps = async (page: Page, name: string) => {

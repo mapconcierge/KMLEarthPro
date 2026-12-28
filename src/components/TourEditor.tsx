@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { commitTourDraft, pathOf } from '../kml/entry-actions'
+import { commitTourDraft } from '../kml/entry-actions'
+import { pathOf } from '../kml/tree-path'
 import { uniqueImagePath } from '../kml/image-overlay'
 import { mimeForResource } from '../kml/kmz'
 import { resolveIconHref } from '../kml/style'

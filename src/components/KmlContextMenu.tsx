@@ -15,10 +15,16 @@ interface Props {
   y: number
   items: MenuItem[]
   onClose: () => void
+  /** ここ（開くのに使ったボタン）を押しても、閉じない（押した側が開閉する） */
+  anchor?: HTMLElement | null
+  /** 開いたときに、最初の項目にフォーカスする（キーボードで開いたとき） */
+  autoFocus?: boolean
+  /** 左右の矢印（上部メニューの隣へ移る） */
+  onSide?: (dir: -1 | 1) => void
 }
 
 /** 右クリックメニュー。画面の端に収め、Esc・外側のクリック・スクロール・リサイズで閉じる */
-export default function KmlContextMenu({ x, y, items, onClose }: Props) {
+export default function KmlContextMenu({ x, y, items, onClose, anchor, autoFocus, onSide }: Props) {
   const ref = useRef<HTMLUListElement>(null)
   const [pos, setPos] = useState({ left: x, top: y })
   const [openSub, setOpenSub] = useState<string | null>(null)
@@ -35,7 +41,7 @@ export default function KmlContextMenu({ x, y, items, onClose }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
+      if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose()
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('mousedown', onDown, true)
@@ -49,13 +55,42 @@ export default function KmlContextMenu({ x, y, items, onClose }: Props) {
       window.removeEventListener('resize', onClose)
       window.removeEventListener('wheel', onClose, true)
     }
-  }, [onClose])
+  }, [onClose, anchor])
+  useEffect(() => {
+    if (autoFocus) ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  }, [autoFocus, x, y])
+  /** 矢印キー: 上下で項目、右でサブメニューを開く、左で閉じる */
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const at = e.target as HTMLButtonElement
+    const list = at.closest('ul')
+    if (!list) return
+    const move = (d: 1 | -1) => {
+      const all = [...list.querySelectorAll<HTMLButtonElement>(':scope > li > button:not(:disabled)')]
+      all[(all.indexOf(at) + d + all.length) % all.length]?.focus()
+    }
+    if (e.key === 'ArrowDown') move(1)
+    else if (e.key === 'ArrowUp') move(-1)
+    else if (e.key === 'ArrowRight') {
+      if (at.getAttribute('aria-haspopup')) {
+        setOpenSub(at.dataset.label ?? null)
+        requestAnimationFrame(() => at.parentElement?.querySelector<HTMLButtonElement>('ul button:not(:disabled)')?.focus())
+      } else onSide?.(1)
+    } else if (e.key === 'ArrowLeft') {
+      if (list.classList.contains('context-submenu')) {
+        list.parentElement?.querySelector<HTMLButtonElement>(':scope > button')?.focus()
+        setOpenSub(null)
+      } else onSide?.(-1)
+    } else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
   return createPortal(
-    <ul className="context-menu" role="menu" ref={ref} style={pos} onContextMenu={(e) => e.preventDefault()}>
+    <ul className="context-menu" role="menu" ref={ref} style={pos} onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
       {items.map((it) => (
         <li key={it.label} role="none" className={it.submenu ? 'has-submenu' : undefined} onMouseEnter={() => setOpenSub(it.submenu && !it.disabled ? it.label : null)}>
           <button
             role="menuitem"
+            data-label={it.label}
             aria-haspopup={it.submenu ? 'menu' : undefined}
             aria-expanded={it.submenu ? openSub === it.label : undefined}
             className={it.danger ? 'danger' : undefined}
@@ -70,7 +105,7 @@ export default function KmlContextMenu({ x, y, items, onClose }: Props) {
             }}
           >
             {it.label}
-            {it.submenu && <span className="submenu-arrow">▸</span>}
+            {it.submenu && <span className="submenu-arrow" aria-hidden="true">▸</span>}
           </button>
           {it.submenu && openSub === it.label && (
             <ul className={`context-menu context-submenu${subLeft ? ' left' : ''}`} role="menu">

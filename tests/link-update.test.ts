@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { startNetworkLinks } from '../src/kml/linkManager'
+import { entryWithDoc, startNetworkLinks } from '../src/kml/linkManager'
 import { parseKml } from '../src/kml/parse'
 import { useKmlStore } from '../src/store/kmlStore'
+import { useSettings } from '../src/store/settingsStore'
 
 const kml = (body: string) => `<kml xmlns="http://www.opengis.net/kml/2.2">${body}</kml>`
 const link = (name: string, href: string) => `<NetworkLink><name>${name}</name><Link><href>${href}</href></Link></NetworkLink>`
@@ -42,5 +43,16 @@ describe('NetworkLinkControl の Update', () => {
     expect(entryOf('b')!.parent).toEqual({ id: a.id, path: [1] })
     expect(links[`${a.id}/1`]).toMatchObject({ status: 'loaded', derivedId: entryOf('b')!.id })
     expect(requests.sort()).toEqual(['a.kml', 'b.kml', 'u.kml'])
+  })
+})
+
+describe('中継して読んだ文書の Update', () => {
+  it('足された画像の参照も、中継を通す', async () => {
+    useSettings.getState().apply({ proxyUrl: 'https://relay.test' })
+    const doc = parseKml(kml('<Document/>'))
+    const next = kml('<Document><Style><IconStyle><Icon><href>pin.png</href></Icon></IconStyle></Style></Document>')
+    const out = entryWithDoc({ id: 'x', name: 'x', status: 'loaded', doc, base: { url: 'http://blocked.test/d/a.kml', proxied: true } }, parseKml(next), next)
+    expect(await out.file!.text()).toContain(encodeURIComponent('http://blocked.test/d/pin.png'))
+    useSettings.getState().apply({ proxyUrl: '' })
   })
 })

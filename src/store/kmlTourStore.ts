@@ -6,7 +6,7 @@ import { toGroundMode } from '../kml/altitude-mode'
 import { resolveAbsoluteView } from '../kml/camera'
 import { featureAtPath, type FeaturePath } from '../kml/target'
 import { resolveIconHref } from '../kml/style'
-import { buildTimeline, frameAt, poseKey, viewKey, type Step, type Timeline } from '../kml/tour'
+import { buildTimeline, frameAt, poseKey, viewKey, type Key, type Step, type Timeline } from '../kml/tour'
 import type { AbstractView, TourItem } from '../kml/types'
 import { useCameraStore } from './cameraStore'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
@@ -30,6 +30,9 @@ interface State {
   tour: ({ entryId: string | null; path: FeaturePath; name: string; items: TourItem[] } & SoundSource) | null
   /** 音声を鳴らせなかったとき */
   soundError: boolean
+  /** 最後まで行ったら、最初から繰り返す（停止しても、選んだままにする） */
+  repeat: boolean
+  toggleRepeat: () => void
   status: TourStatus
   /** 再生の位置と長さ（秒） */
   time: number
@@ -44,6 +47,8 @@ interface State {
 }
 
 let timeline: Timeline | null = null
+/** 繰り返すときに、時間の表を作り直す元 */
+let steps: Step[] = []
 /** 再生のたびに増やし、古い非同期の処理をやめさせる */
 let run = 0
 /** 次に止まる TourControl の番号 */
@@ -143,16 +148,23 @@ export const useKmlTourStore = create<State>((set, get) => {
     get().stop()
     const id = run
     set({ tour, status: 'loading' })
-    const steps = await Promise.all(tour.items.map(toStep))
+    const loaded = await Promise.all(tour.items.map(toStep))
     if (id !== run) return
     const pose = access()?.get()
     if (!pose) return get().stop()
-    timeline = buildTimeline(poseKey(pose), steps)
+    steps = loaded
+    rewind(poseKey(pose))
+    start()
+  }
+
+  /** from の視点から、最初の位置に戻す */
+  const rewind = (from: Key) => {
+    silence(true)
+    timeline = buildTimeline(from, steps)
     nextPause = 0
     // 先頭の一時停止は、押した直後に止まってしまうので、数えない
     while (timeline.pauses[nextPause] === 0) nextPause++
     set({ time: 0, duration: timeline.duration })
-    start()
   }
 
   const loop = (id: number) => {
@@ -177,6 +189,13 @@ export const useKmlTourStore = create<State>((set, get) => {
         set({ time: timeline.duration })
         apply(timeline.duration, true)
         sound(timeline.duration)
+        // 長さが無いツアーは、繰り返すと止まらないので除く
+        if (get().repeat && timeline.duration > 0) {
+          // 鳴っている音声が終わるのを待ってから、最後の視点から最初の視点へ
+          if (![...audios.values()].some((a) => !a.ended && !a.error && !a.paused)) rewind(timeline.segments.at(-1)?.end ?? timeline.start)
+          requestAnimationFrame(frame)
+          return
+        }
         unwatch?.()
         set({ status: 'ended' })
         return
@@ -214,6 +233,8 @@ export const useKmlTourStore = create<State>((set, get) => {
     duration: 0,
 
     soundError: false,
+    repeat: false,
+    toggleRepeat: () => set({ repeat: !get().repeat }),
 
     play: async (entryId, path) => {
       const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)

@@ -197,3 +197,33 @@ test('パネルのフォルダにもツアーを追加できる。鳴らせな�
   await editor(page).getByRole('button', { name: 'OK' }).click()
   await expect(page.locator('.kml-entry')).toHaveCount(2)
 })
+
+test('＋視点の時間は 5 秒。繰り返し再生は、最後まで行くと最初の視点へ戻って続く', async ({ page }) => {
+  await open(page)
+  await addTour(page)
+  await editor(page).getByLabel('名前').fill('テストの旅')
+  const engine = ENGINES[0].id
+  for (const [i, [lng, lat]] of [[139.76, 35.68], [139.8, 35.7]].entries()) {
+    await look(page, engine, lng, lat)
+    await editor(page).getByRole('button', { name: '＋視点' }).click()
+    await expect(editor(page).locator('.tour-editor-list li')).toHaveCount(i * 2 + 1)
+    await expect(editor(page).getByLabel('時間（秒）')).toHaveValue('5')
+    await editor(page).getByLabel('時間（秒）').fill('1')
+    // 視点に留まっている間に確かめられるように、待ちを入れる
+    await editor(page).getByRole('button', { name: '＋待ち' }).click()
+    await editor(page).getByLabel('時間（秒）').fill('3')
+  }
+  await editor(page).getByRole('button', { name: '▶ 試し再生' }).click()
+  const repeat = player(page).getByRole('button', { name: '繰り返し再生' })
+  await repeat.click()
+  await expect(repeat).toHaveAttribute('aria-pressed', 'true')
+  // 2 周目も、最初の視点を通って、最後の視点に着く
+  for (let i = 0; i < 2; i++) {
+    await at(page, engine, 139.76, 35.68)
+    await at(page, engine, 139.8, 35.7)
+  }
+  await expect(player(page).getByRole('button', { name: '一時停止' })).toBeVisible()
+  await repeat.click()
+  await expect(player(page).getByRole('button', { name: '再生', exact: true })).toBeVisible()
+  await expect(player(page).locator('output')).toHaveText('0:08 / 0:08', { timeout: 30_000 })
+})

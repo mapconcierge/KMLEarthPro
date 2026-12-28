@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { commitTourDraft, pathOf } from '../kml/entry-actions'
 import { uniqueImagePath } from '../kml/image-overlay'
 import { mimeForResource } from '../kml/kmz'
+import { resolveIconHref } from '../kml/style'
 import { checkChanges, newEntry, writePlaylist, type EntryValue, type TourEntry } from '../kml/tour-edit'
 import type { AbstractView, AltitudeMode, Tour } from '../kml/types'
 import { currentLookAtValues } from '../store/cameraLookAt'
@@ -16,6 +17,7 @@ import { useTourDraft, type TourDraft } from '../store/tourDraftStore'
 import DataTabs from './DataTabs'
 import FloatingDialog from './FloatingDialog'
 import { useDataTable } from './useDataTable'
+import { useRecorder } from './useRecorder'
 import './TourEditor.css'
 
 const ALTITUDE_MODES: [AltitudeMode, string][] = [
@@ -191,7 +193,7 @@ function Editor({ draft }: { draft: TourDraft }) {
     setEntries(list)
     setSelected(next.key)
   }
-  const addView = async () => add({ type: 'flyTo', duration: 3, mode: 'bounce', view: (await capture('LookAt')) ?? undefined })
+  const addView = async () => add({ type: 'flyTo', duration: 5, mode: 'bounce', view: (await capture('LookAt')) ?? undefined })
   const move = (i: number, d: number) => {
     const list = [...draft.entries]
     ;[list[i], list[i + d]] = [list[i + d], list[i]]
@@ -229,6 +231,15 @@ function Editor({ draft }: { draft: TourDraft }) {
     })
 
   const v = current?.value
+  const recorder = useRecorder()
+  // 録音中と変換中は、録った音を入れる先が変わらないように、ほかの操作を止める
+  const busy = recorder.state !== 'idle'
+  const record = () => {
+    // 再生中の音を、録り込まない
+    useKmlTourStore.getState().stop()
+    void recorder.start(chooseSound)
+  }
+  const listen = v?.type === 'sound' && v.href ? resolveIconHref(v.href, { ...entry?.resources, ...draft.resources }, entry?.base?.url) : undefined
 
   return (
     <FloatingDialog
@@ -254,6 +265,7 @@ function Editor({ draft }: { draft: TourDraft }) {
           <textarea rows={2} value={draft.description} onChange={(e) => patch({ description: e.target.value })} />
         </label>
 
+        <fieldset className="tour-editor-lock" disabled={busy}>
         <div className="tour-editor-actions" role="toolbar" aria-label="項目の追加">
           <button type="button" onClick={() => void addView()}>＋視点</button>
           <button type="button" onClick={() => add({ type: 'wait', duration: 2 })}>＋待ち</button>
@@ -274,6 +286,7 @@ function Editor({ draft }: { draft: TourDraft }) {
             </li>
           ))}
         </ol>
+        </fieldset>
         {!draft.entries.length && <p className="placeholder-text">地図を見たい向きにして「＋視点」を押すと、視点が追加されます</p>}
 
         {current && v && (
@@ -301,8 +314,23 @@ function Editor({ draft }: { draft: TourDraft }) {
                 </label>
                 <label>
                   ファイルを選ぶ（KMZ に同梱）
-                  <input type="file" accept="audio/*" onChange={(e) => e.target.files?.[0] && chooseSound(e.target.files[0])} />
+                  <input type="file" accept="audio/*" disabled={busy} onChange={(e) => e.target.files?.[0] && chooseSound(e.target.files[0])} />
                 </label>
+                {recorder.supported && (
+                  <div className="tour-editor-actions">
+                    {recorder.state === 'recording' ? (
+                      <button type="button" onClick={recorder.stop}>■ 録音を終える</button>
+                    ) : (
+                      <button type="button" disabled={busy} onClick={record}>● マイクで録音</button>
+                    )}
+                    {busy && (
+                      <span className="tour-editor-recording" role="status">
+                        {recorder.state === 'recording' ? `録音中 ${recorder.seconds} 秒` : recorder.state === 'starting' ? 'マイクを準備中…' : '変換中…'}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {listen && !busy && <audio controls preload="metadata" crossOrigin="anonymous" src={listen} aria-label="音声の確認" />}
                 <NumberField label="開始の遅れ（秒）" value={v.delayedStart} min={0} onChange={(delayedStart) => setValue({ ...v, delayedStart })} />
               </>
             )}
@@ -332,13 +360,13 @@ function Editor({ draft }: { draft: TourDraft }) {
       </DataTabs>
 
       <div className="pm-buttons">
-        <button type="button" className="tour-editor-preview" disabled={!draft.entries.length || errors.size > 0} onClick={preview}>
+        <button type="button" className="tour-editor-preview" disabled={busy || !draft.entries.length || errors.size > 0} onClick={preview}>
           ▶ 試し再生
         </button>
         <button type="button" onClick={close}>
           キャンセル
         </button>
-        <button type="submit" className="primary" disabled={errors.size > 0}>
+        <button type="submit" className="primary" disabled={busy || errors.size > 0}>
           OK
         </button>
       </div>

@@ -38,12 +38,12 @@ for (const engine of ENGINES) {
     const player = page.getByRole('group', { name: 'ツアー' })
     await item.click()
     // TourControl で止まる
-    await expect(player.getByRole('button', { name: '再生' })).toBeEnabled({ timeout: 60_000 })
+    await expect(player.getByRole('button', { name: '再生', exact: true })).toBeEnabled({ timeout: 60_000 })
     await expect(player.locator('output')).toHaveText('0:02 / 0:06')
     await at(139.76, 35.68)
 
     // 続きを再生して、途中で一時停止すると、カメラは動かない
-    await player.getByRole('button', { name: '再生' }).click()
+    await player.getByRole('button', { name: '再生', exact: true }).click()
     await page.waitForTimeout(1500)
     await player.getByRole('button', { name: '一時停止' }).click()
     await page.waitForTimeout(1500)
@@ -54,15 +54,15 @@ for (const engine of ENGINES) {
     expect(held.lng).toBeGreaterThan(139.761)
     expect(held.lng).toBeLessThan(139.799)
 
-    await player.getByRole('button', { name: '再生' }).click()
+    await player.getByRole('button', { name: '再生', exact: true }).click()
     await expect(player.locator('output')).toHaveText('0:06 / 0:06', { timeout: 30_000 })
     await at(139.8, 35.7)
 
     // 最後まで行ったあとの再生は、最初から。停止すると閉じる
-    await player.getByRole('button', { name: '再生' }).click()
+    await player.getByRole('button', { name: '再生', exact: true }).click()
     await expect(player.locator('output')).toHaveText('0:02 / 0:06', { timeout: 60_000 })
     await at(139.76, 35.68)
-    await player.getByRole('button', { name: '再生' }).click()
+    await player.getByRole('button', { name: '再生', exact: true }).click()
     await player.getByRole('button', { name: '停止', exact: true }).click()
     await expect(player).toHaveCount(0)
     const stopped = (await poseOf(page, engine.id))!
@@ -82,7 +82,7 @@ test('再生中に地図を操作すると一時停止し、ツアーのある�
   await expect(player.getByRole('button', { name: '一時停止' })).toBeVisible()
   const area = (await page.locator('.map-area').boundingBox())!
   await page.mouse.click(area.x + area.width * 0.8, area.y + area.height * 0.5)
-  await expect(player.getByRole('button', { name: '再生' })).toBeVisible()
+  await expect(player.getByRole('button', { name: '再生', exact: true })).toBeVisible()
 
   page.on('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: /テストツアー/ }).click({ button: 'right' })
@@ -134,7 +134,7 @@ test('ツアーのパネルを移動・最小化できて、再読み込みし�
   await expect(player.locator('progress')).toHaveCount(0)
   expect((await box()).width).toBeLessThan(260)
   await pause.click()
-  await expect(player.getByRole('button', { name: '再生' })).toBeVisible()
+  await expect(player.getByRole('button', { name: '再生', exact: true })).toBeVisible()
   await open()
   await expect(player.getByRole('button', { name: 'ツアーを開く' })).toBeVisible()
   expect((await box()).x).toBeCloseTo(area.x + 16, 0)

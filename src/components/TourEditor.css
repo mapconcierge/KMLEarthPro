@@ -15,3 +15,6 @@
 .tour-editor-error { color: #f87171; margin: 0 0 8px; }
 .tour-editor .pm-buttons .tour-editor-preview { margin-right: auto; }
 .tour-editor .pm-buttons { position: sticky; bottom: -12px; margin: 0 -14px -12px; padding: 8px 14px 12px; background: #1f1f33; }
+.tour-editor .tour-editor-lock { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tour-editor-recording { color: #f87171; align-self: center; }
+.tour-editor audio { display: block; width: 100%; height: 32px; margin-bottom: 8px; }

@@ -239,7 +239,7 @@ function Editor({ draft }: { draft: TourDraft }) {
     useKmlTourStore.getState().stop()
     void recorder.start(chooseSound)
   }
-  const listen = v?.type === 'sound' && v.href ? resolveIconHref(v.href, { ...entry?.resources, ...draft.resources }) : undefined
+  const listen = v?.type === 'sound' && v.href ? resolveIconHref(v.href, { ...entry?.resources, ...draft.resources }, entry?.base?.url) : undefined
 
   return (
     <FloatingDialog

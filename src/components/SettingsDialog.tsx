@@ -39,7 +39,7 @@ const inRange = (text: string, [min, max]: readonly [number, number]) => text.tr
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const current = useSettings()
   const [tab, setTab] = useState<Tab>('view')
-  const [value, setValue] = useState<Settings>(() => ({ language: current.language, coordFormat: current.coordFormat, units: current.units, exaggeration: current.exaggeration, jumpSpeed: current.jumpSpeed, navScheme: current.navScheme }))
+  const [value, setValue] = useState<Omit<Settings, 'sidebar' | 'grid'>>(() => ({ language: current.language, coordFormat: current.coordFormat, units: current.units, exaggeration: current.exaggeration, jumpSpeed: current.jumpSpeed, navScheme: current.navScheme }))
   const [exaggeration, setExaggeration] = useState(String(current.exaggeration))
   const [jumpSpeed, setJumpSpeed] = useState(String(current.jumpSpeed))
   const valid = inRange(exaggeration, EXAGGERATION_RANGE) && inRange(jumpSpeed, JUMP_SPEED_RANGE)
@@ -49,7 +49,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const radios = <T extends string>(name: keyof Settings, options: [T, string][]) =>
+  const radios = <T extends string>(name: Exclude<keyof Settings, 'sidebar' | 'grid'>, options: [T, string][]) =>
     options.map(([id, label]) => (
       <label key={id}>
         <input type="radio" name={name} checked={value[name] === id} onChange={() => setValue({ ...value, [name]: id })} />

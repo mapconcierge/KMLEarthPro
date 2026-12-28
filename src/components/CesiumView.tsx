@@ -28,6 +28,8 @@ import { exaggerate, jumpDuration, useSettings } from '../store/settingsStore'
 import { sseForTilt } from './cesiumTuning'
 import { MvtImageryProvider } from './MvtImageryProvider'
 import './CesiumView.css'
+import { gridCenter, gridDrawer } from '../adapters/grid-layer'
+import { cesiumGrid, isCesiumGridEntity } from '../adapters/cesium-grid'
 import { t } from '../i18n'
 
 type InitState = 'idle' | 'loading' | 'ready' | 'error'
@@ -748,10 +750,24 @@ export default function CesiumView({ visible }: Props) {
         const tilt = Cesium.Math.toDegrees(viewer.camera.pitch) + 90 // 真上から見下ろす = 0°、水平 = 90°
         viewer.scene.globe.maximumScreenSpaceError = sseForTilt(tilt)
       }
+      const drawGrid = gridDrawer(
+        'cesium',
+        () => {
+          if (!engineIsCesium() || viewer.canvas.clientWidth === 0) return null
+          const c = viewer.camera.positionCartographic
+          const camera: [number, number] = [Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude)]
+          // 地球全体が見えていて範囲が求まらないときは、全周
+          const v = currentView() ?? { west: -180, south: -90, east: 180, north: 90 }
+          return { west: v.west, south: v.south, east: v.east, north: v.north, center: gridCenter(v, camera) }
+        },
+        cesiumGrid(Cesium, viewer),
+      )
+      useSettings.subscribe(drawGrid)
       const onMoved = () => {
         tuneSse()
         applyRegions()
         publishView()
+        drawGrid()
       }
       let viewTimer: ReturnType<typeof setTimeout> | undefined
       // moveEnd は、カメラが止まってからだいぶ遅れて出る（計測で、NetworkLink の詳細化の開始が約 0.7 秒遅れた）。
@@ -845,9 +861,13 @@ export default function CesiumView({ visible }: Props) {
           viewer.selectedEntity = undefined
           return
         }
-        if (entity && ([...sourcesRef.current.values()].some((d) => d.entities.contains(entity)) || highlightDs?.entities.contains(entity))) {
+        if (entity && (isCesiumGridEntity(entity) || [...sourcesRef.current.values()].some((d) => d.entities.contains(entity)) || highlightDs?.entities.contains(entity))) {
           viewer.selectedEntity = undefined
         }
+      })
+      // グリッドは、ダブルクリックで追尾もしない
+      viewer.trackedEntityChanged.addEventListener((entity) => {
+        if (entity && isCesiumGridEntity(entity)) viewer.trackedEntity = undefined
       })
       // 選択中のフィーチャの強調（共通モデルから GeoJSON を作って別データソースで描く）
       let highlightDs: import('cesium').GeoJsonDataSource | null = null
@@ -879,7 +899,13 @@ export default function CesiumView({ visible }: Props) {
       const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
       handler.setInputAction((ev: { position: import('cesium').Cartesian2 }) => {
         if (isGeometryEditing()) return // パスの編集中は、クリックは点の追加に使う（選択しない）
-        const pickEntity = () => (viewer.scene.pick(ev.position) as { id?: import('cesium').Entity } | undefined)?.id
+        type Picked = { id?: import('cesium').Entity } | undefined
+        const pickEntity = () => {
+          const top = (viewer.scene.pick(ev.position) as Picked)?.id
+          if (!top || !isCesiumGridEntity(top)) return top
+          // グリッドの線・ラベルが上に重なるときは、その下の地物を選ぶ
+          return (viewer.scene.drillPick(ev.position) as Picked[]).map((p) => p?.id).find((e) => e && !isCesiumGridEntity(e))
+        }
         let entity = pickEntity()
         if (!entity) {
           // 建物の読み込み中は、画面に見えているマーカーでも、クリックの判定が建物に取られることがある

@@ -6,6 +6,8 @@ export interface MenuItem {
   onSelect?: () => void
   danger?: boolean
   disabled?: boolean
+  /** オン・オフの項目。オンなら、先頭に ✔ を出す */
+  checked?: boolean
   /** あれば、この項目は階層メニュー（ホバー・クリックで横に開く）。onSelect は使わない */
   submenu?: MenuItem[]
 }
@@ -89,7 +91,8 @@ export default function KmlContextMenu({ x, y, items, onClose, anchor, autoFocus
       {items.map((it) => (
         <li key={it.label} role="none" className={it.submenu ? 'has-submenu' : undefined} onMouseEnter={() => setOpenSub(it.submenu && !it.disabled ? it.label : null)}>
           <button
-            role="menuitem"
+            role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={it.checked}
             data-label={it.label}
             aria-haspopup={it.submenu ? 'menu' : undefined}
             aria-expanded={it.submenu ? openSub === it.label : undefined}
@@ -104,6 +107,7 @@ export default function KmlContextMenu({ x, y, items, onClose, anchor, autoFocus
               it.onSelect?.()
             }}
           >
+            {it.checked !== undefined && <span className="menu-check" aria-hidden="true">{it.checked ? '✔' : ''}</span>}
             {it.label}
             {it.submenu && <span className="submenu-arrow" aria-hidden="true">▸</span>}
           </button>

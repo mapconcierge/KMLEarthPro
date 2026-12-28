@@ -34,6 +34,8 @@ import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore
 import { jumpDuration, useSettings } from '../store/settingsStore'
 import { isImperial } from '../kml/format'
 import './MapView.css'
+import { gridDrawer } from '../adapters/grid-layer'
+import { setMapLibreGrid } from '../adapters/maplibre-grid'
 import { t } from '../i18n'
 
 // MapLibre 6 が既定で組み立てるワーカー URL はバンドル後に解決できず
@@ -419,6 +421,7 @@ export default function MapView() {
         map.resize()
         applyRegions()
         publishView()
+        drawGrid()
       })
     })
     // 選択中のフィーチャを強調する（選択した文書以外は消す）
@@ -474,7 +477,21 @@ export default function MapView() {
       ready = true
       publishView()
       syncKml()
+      drawGrid()
     })
+    const drawGrid = gridDrawer(
+      'maplibre',
+      () => {
+        if (!ready || useEngineStore.getState().engine !== '2d-maplibre') return null
+        const v = currentView()
+        if (!v) return null
+        const c = map.getCenter()
+        return { west: v.west, south: v.south, east: v.east, north: v.north, center: [c.lng, c.lat] }
+      },
+      (grid) => setMapLibreGrid(map, grid),
+    )
+    map.on('moveend', () => drawGrid())
+    const unsubscribeGrid = useSettings.subscribe(drawGrid)
     const unsubscribeKml = useKmlStore.subscribe((state, prev) => {
       syncKml()
       if (state.selection !== prev.selection) applyHighlight()
@@ -517,6 +534,7 @@ export default function MapView() {
       detachModels()
       unsubscribeLayers()
       unsubscribeSettings()
+      unsubscribeGrid()
       unsubscribeEngine()
       useKmlStore.getState().setView(null)
       useKmlStore.getState().registerFlyer('2d-maplibre', null)

@@ -20,9 +20,12 @@ export interface Settings {
   /** ジャンプ（地物・検索結果への移動）の速さ（倍） */
   jumpSpeed: number
   navScheme: NavScheme
+  /** 「表示」メニュー: サイドバーと緯度経度グリッド */
+  sidebar: boolean
+  grid: boolean
 }
 
-export const DEFAULT_SETTINGS: Settings = { language: 'system', coordFormat: 'dd', units: 'system', exaggeration: 1, jumpSpeed: 1, navScheme: 'gep' }
+export const DEFAULT_SETTINGS: Settings = { language: 'system', coordFormat: 'dd', units: 'system', exaggeration: 1, jumpSpeed: 1, navScheme: 'gep', sidebar: true, grid: false }
 export const EXAGGERATION_RANGE = [0.01, 10] as const
 export const JUMP_SPEED_RANGE = [0.001, 10] as const
 const KEY = 'kmlearthpro.settings'
@@ -40,6 +43,8 @@ export function sanitizeSettings(raw: unknown): Settings {
     exaggeration: num(v.exaggeration, EXAGGERATION_RANGE, d.exaggeration),
     jumpSpeed: num(v.jumpSpeed, JUMP_SPEED_RANGE, d.jumpSpeed),
     navScheme: one(NAV_SCHEMES, v.navScheme, d.navScheme),
+    sidebar: typeof v.sidebar === 'boolean' ? v.sidebar : d.sidebar,
+    grid: typeof v.grid === 'boolean' ? v.grid : d.grid,
   }
 }
 
@@ -51,10 +56,11 @@ function load(): Settings {
   }
 }
 
-export const useSettings = create<Settings & { apply: (next: Settings) => void }>((set) => ({
+export const useSettings = create<Settings & { apply: (next: Partial<Settings>) => void }>((set, get) => ({
   ...load(),
+  /** 渡した項目だけを変える */
   apply: (next) => {
-    const value = sanitizeSettings(next)
+    const value = sanitizeSettings({ ...get(), ...next })
     set(value)
     try {
       localStorage.setItem(KEY, JSON.stringify(value))

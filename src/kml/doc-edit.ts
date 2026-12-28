@@ -7,6 +7,7 @@ import { closeRing } from './path'
 import { schemasOf, withSchemas } from './schema'
 import { featureAtPath, type FeaturePath } from './target'
 import { childrenOf, type AltitudeMode, type Coord, type Feature, type Folder, type Geometry, type KmlDocument, type ModelGeom, type PhotoShape, type Style } from './types'
+import { t } from '../i18n'
 
 // 文書モデル（KmlDocument）の編集と一部の取り出し。どれも元の文書は変えず、経路上のフィーチャだけ作り直した新しい文書を返す（純関数）。
 
@@ -197,7 +198,7 @@ export function updateModelAt(doc: KmlDocument, path: FeaturePath, patch: { name
 
 /** path のフォルダ（ルートは []）の末尾に、新しい空のフォルダ（KML の Folder 要素）を加える。path がフォルダでなければ null */
 export function addFolderAt(doc: KmlDocument, path: FeaturePath, name: string): KmlDocument | null {
-  const folder: Folder = { kind: 'Folder', name: name.trim() || '新しいフォルダ', visibility: true, open: true, children: [] }
+  const folder: Folder = { kind: 'Folder', name: name.trim() || t('新しいフォルダ'), visibility: true, open: true, children: [] }
   return withChildren(doc, path, (kids) => [...kids, folder])
 }
 

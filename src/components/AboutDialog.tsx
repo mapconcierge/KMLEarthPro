@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import FloatingDialog from './FloatingDialog'
+import { t } from '../i18n'
 
 const REPO = 'https://github.com/mapconcierge/KMLEarthPro'
 
@@ -14,7 +15,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
   return createPortal(
     <FloatingDialog
       className="dialog about-dialog"
-      heading="KML Earth Pro のバージョン情報"
+      heading={t('KML Earth Pro のバージョン情報')}
       storageKey="kmlearthpro.dialog.about"
       onSubmit={(e) => {
         e.preventDefault()
@@ -22,21 +23,21 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
       }}
     >
       <dl className="dialog-info">
-        <dt>バージョン</dt>
+        <dt>{t('バージョン')}</dt>
         <dd>KML Earth Pro v{__APP_VERSION__}</dd>
-        <dt>地図エンジン</dt>
+        <dt>{t('地図エンジン')}</dt>
         <dd>
-          MapLibre GL JS {__ENGINE_VERSIONS__.maplibre}・Navara {__ENGINE_VERSIONS__.navara}・CesiumJS {__ENGINE_VERSIONS__.cesium}
+          {t('MapLibre GL JS {0}・Navara {1}・CesiumJS {2}', __ENGINE_VERSIONS__.maplibre, __ENGINE_VERSIONS__.navara, __ENGINE_VERSIONS__.cesium)}
         </dd>
-        <dt>ライセンス</dt>
-        <dd>CC0 1.0（コード）</dd>
-        <dt>ソース</dt>
+        <dt>{t('ライセンス')}</dt>
+        <dd>{t('CC0 1.0（コード）')}</dd>
+        <dt>{t('ソース')}</dt>
         <dd>
           <a href={REPO} target="_blank" rel="noopener noreferrer">{REPO}</a>
         </dd>
       </dl>
       <div className="dialog-buttons">
-        <button type="submit" className="primary" autoFocus>閉じる</button>
+        <button type="submit" className="primary" autoFocus>{t('閉じる')}</button>
       </div>
     </FloatingDialog>,
     document.body,

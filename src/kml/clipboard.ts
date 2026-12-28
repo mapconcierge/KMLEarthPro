@@ -6,6 +6,7 @@ import { schemasOf, withoutSchemas, withSchemas } from './schema'
 import { serializeKml } from './serialize'
 import { featureAtPath, type FeaturePath } from './target'
 import type { Feature, KmlDocument } from './types'
+import { t } from '../i18n'
 
 // 「コピー」: 要素（と、その下のすべての要素）を、1 つの Document に包んだ KML ソースにする（メモリのクリップボードへ）。
 // 包みの直下の子（パス [0]）が、コピーした要素そのもの。貼り付けは、これを読み直して transplantFeature で持ち込む（entry-actions.ts）
@@ -30,7 +31,7 @@ function clipOf(child: Feature, doc: Source, files: Record<string, Uint8Array> |
 export function clipFromFeature(entry: KmlEntry, path: FeaturePath): Clip | null {
   const f = entry.doc && featureAtPath(entry.doc, path)
   if (!entry.doc || !f || path.length === 0) return null
-  return clipOf(f, entry.doc, entry.files, 'feature', f.name?.trim() || '(名称なし)')
+  return clipOf(f, entry.doc, entry.files, 'feature', f.name?.trim() || t('(名称なし)'))
 }
 
 /** KML レイヤー（ファイル）全体をコピーする */

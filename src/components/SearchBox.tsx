@@ -7,6 +7,7 @@ import { geocode } from '../search/geocode'
 import { searchDocument } from '../search/localSearch'
 import { parseCoords } from '../search/parseCoords'
 import { placeFromBounds } from '../search/view'
+import { currentLang, t } from '../i18n'
 
 // 座標入力・読み込み済み KML の名前（どちらもローカル）と、地名（Nominatim。Enter 押下時だけ送信）を 1 つの欄から検索する。
 // 選ぶとそこへ飛ぶだけ（ピンや KML 化はしない）。
@@ -68,7 +69,7 @@ export default function SearchBox() {
       if (wait > 0) await new Promise((r) => setTimeout(r, wait))
       if (ctl.signal.aborted) return
       lastAt.current = Date.now()
-      const r = await geocode(q, ctl.signal, navigator.language || 'ja')
+      const r = await geocode(q, ctl.signal, currentLang())
       if (ctl.signal.aborted) return
       setSentToNominatim(true)
       if (!r.ok) {
@@ -81,7 +82,7 @@ export default function SearchBox() {
         place: h.place,
       }))
       setResults([...local, ...places])
-      if (local.length + places.length === 0) setMessage('見つかりませんでした')
+      if (local.length + places.length === 0) setMessage(t('見つかりませんでした'))
     } catch {
       // 取り消し（次の検索が始まった）。何もしない
     } finally {
@@ -103,23 +104,23 @@ export default function SearchBox() {
     <div className="search-box">
       <input
         type="search"
-        placeholder="地名・座標・KML の名前（Enter で検索）"
+        placeholder={t('地名・座標・KML の名前（Enter で検索）')}
         className="search-input"
-        aria-label="場所を検索"
+        aria-label={t('場所を検索')}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) void run()
         }}
       />
-      {busy && <p className="search-note">検索中…</p>}
+      {busy && <p className="search-note">{t('検索中…')}</p>}
       {message && <p className="search-note">{message}</p>}
       {results.length > 0 && (
         <ul className="search-results">
           {results.map((r, i) => (
             <li key={i}>
               <button className="search-result" disabled={!canFly(r)} onClick={() => go(r)} title={r.label}>
-                <span className="search-type">{TYPE_LABEL[r.type]}</span>
+                <span className="search-type">{t(TYPE_LABEL[r.type])}</span>
                 <span className="search-label">{r.label}</span>
                 {r.type === 'kml' && <span className="search-sub">{r.sub}</span>}
               </button>
@@ -129,7 +130,7 @@ export default function SearchBox() {
       )}
       {sentToNominatim && (
         <p className="search-note">
-          地名: © OpenStreetMap contributors（Nominatim）。入力した文字列は Enter 押下時に Nominatim へ送られます
+          {t('地名: © OpenStreetMap contributors（Nominatim）。入力した文字列は Enter 押下時に Nominatim へ送られます')}
         </p>
       )}
     </div>

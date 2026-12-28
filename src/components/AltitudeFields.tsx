@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ALTITUDE_MODES, canExtrude, canTessellate, isClamp, isSeaFloor, withAltitudeMode } from '../kml/altitude-mode'
 import type { AltitudeMode } from '../kml/types'
+import { t } from '../i18n'
 
 /** 「高度」タブの値。altitude が null は「点ごとに異なる」（既存の線。触らなければ、各点の元の高度を保つ） */
 export interface AltitudeValue {
@@ -39,29 +40,29 @@ export default function AltitudeFields({ value, onChange, shape, readOnly = fals
   return (
     <div className="pm-body" data-testid="altitude-fields">
       <label>
-        高度モード
+        {t('高度モード')}
         <select
-          aria-label="高度モード"
+          aria-label={t('高度モード')}
           value={mode}
           disabled={readOnly}
           onChange={(e) => onChange(withAltitudeMode(value, e.target.value as AltitudeMode))}
         >
           {ALTITUDE_MODES.map((m) => (
             <option key={m.value} value={m.value}>
-              {m.label}
+              {t(m.label)}
             </option>
           ))}
         </select>
       </label>
-      <p className="path-hint">{hint}</p>
+      <p className="path-hint">{hint && t(hint)}</p>
       <label>
-        高度（m）{shape === 'point' ? '' : '（全点に同じ高度）'}
+        {t('高度（m）{0}', shape === 'point' ? '' : t('（全点に同じ高度）'))}
         <input
-          aria-label="高度（m）"
+          aria-label={t('高度（m）')}
           inputMode="decimal"
           className={altOk ? '' : 'invalid'}
           value={text}
-          placeholder={value.altitude === null ? '（点ごとに異なる）' : '0'}
+          placeholder={value.altitude === null ? t('（点ごとに異なる）') : '0'}
           disabled={readOnly || clamp}
           onChange={(e) => {
             setText(e.target.value)
@@ -72,31 +73,29 @@ export default function AltitudeFields({ value, onChange, shape, readOnly = fals
       <label className="pm-check">
         <input
           type="checkbox"
-          aria-label="地面に接続"
+          aria-label={t('地面に接続')}
           checked={value.extrude}
           disabled={readOnly || !canExtrude(mode)}
           onChange={(e) => onChange({ extrude: e.target.checked })}
-        />{' '}
-        地面に接続（extrude: 地面までの壁・柱を描く）
+        />{t(' 地面に接続（extrude: 地面までの壁・柱を描く）')}
       </label>
       {shape !== 'point' && (
         <label className="pm-check">
           <input
             type="checkbox"
-            aria-label="地表に沿わせる"
+            aria-label={t('地表に沿わせる')}
             checked={value.tessellate}
             disabled={readOnly || !canTessellate(mode)}
             onChange={(e) => onChange({ tessellate: e.target.checked })}
-          />{' '}
-          地表に沿わせる（tessellate: 地表に貼る線・面のみ）
+          />{t(' 地表に沿わせる（tessellate: 地表に貼る線・面のみ）')}
         </label>
       )}
       {isSeaFloor(mode) && (
         <p className="path-hint" data-testid="seafloor-note">
-          海底の標高データがないため、陸上は地表と同じ、海上は海面（0 m）で描きます。
+          {t('海底の標高データがないため、陸上は地表と同じ、海上は海面（0 m）で描きます。')}
         </p>
       )}
-      {!clamp && <p className="path-hint">編集中の点・線は、地表の位置に表示されます（OK のあと、指定した高度の位置に描かれます）。</p>}
+      {!clamp && <p className="path-hint">{t('編集中の点・線は、地表の位置に表示されます（OK のあと、指定した高度の位置に描かれます）。')}</p>}
     </div>
   )
 }

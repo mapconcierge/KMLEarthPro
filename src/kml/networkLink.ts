@@ -1,6 +1,7 @@
 import { upgradeInsecureUrl } from './style'
 import { childrenOf, type Feature, type KmlDocument, type Link, type NetworkLink } from './types'
 import type { FeaturePath } from './target'
+import { t } from '../i18n'
 
 // NetworkLink の解決・更新まわりの純関数（取得そのものは linkManager.ts）。
 
@@ -41,23 +42,23 @@ export function resolveHref(
   pageProtocol: string | undefined,
 ): ResolvedHref {
   const h = href.trim()
-  if (h === '') return { kind: 'unresolved', reason: 'href が空です' }
+  if (h === '') return { kind: 'unresolved', reason: t('href が空です') }
   if (/^https?:\/\//i.test(h)) return { kind: 'url', url: upgradeInsecureUrl(h, pageProtocol) }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(h)) return { kind: 'unresolved', reason: `未対応のスキームです: ${h.split(':')[0]}:` }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(h)) return { kind: 'unresolved', reason: t('未対応のスキームです: {0}:', h.split(':')[0]) }
   // 相対参照。フラグメントとクエリは同梱ファイル名には含めない
   if (base.url) {
     try {
       return { kind: 'url', url: upgradeInsecureUrl(new URL(h, base.url).href, pageProtocol) }
     } catch {
-      return { kind: 'unresolved', reason: `URL として解決できません: ${h}` }
+      return { kind: 'unresolved', reason: t('URL として解決できません: {0}', h) }
     }
   }
   if (base.dir !== undefined) {
     const name = normalizeArchivePath(`${base.dir ?? ''}${base.dir ? '/' : ''}${decodeURIComponent(h.replace(/[?#].*$/, ''))}`)
     if (name !== undefined && files && name in files) return { kind: 'file', name }
-    return { kind: 'unresolved', reason: `KMZ 内に ${h} がありません` }
+    return { kind: 'unresolved', reason: t('KMZ 内に {0} がありません', h) }
   }
-  return { kind: 'unresolved', reason: '相対パスの基準がありません（ドロップした単体の KML では、相対参照を解決できません）' }
+  return { kind: 'unresolved', reason: t('相対パスの基準がありません（ドロップした単体の KML では、相対参照を解決できません）') }
 }
 
 /** httpQuery / viewFormat の [clientName] などを置き換える。表示範囲の値（[bboxWest] 等）は view があるときだけ */

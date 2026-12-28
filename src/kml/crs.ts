@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /**
  * ワールドファイル・GeoTIFF の座標を、経緯度（WGS 84 / JGD2011。差は 1 m 程度なので同一視）にするための、内蔵の座標系（CRS）。
  * 内蔵は、経緯度（4326・6668・4612）・Web メルカトル（3857）・日本の平面直角座標系 I〜XIX（JGD2011: 6669〜6687、JGD2000: 2443〜2461）・
@@ -7,7 +9,7 @@
 export interface CrsInfo {
   epsg: number
   name: string
-  group: '経緯度' | '投影（Web メルカトル・UTM）' | '平面直角座標系（JGD2011）' | '平面直角座標系（JGD2000）'
+  group: string
   /** 経緯度（度）の座標系。変換は要らない */
   geographic: boolean
   /** proj4 の定義（経緯度は無し） */
@@ -29,21 +31,21 @@ const zoneDef = (zone: number): string => {
 
 const build = (): CrsInfo[] => {
   const list: CrsInfo[] = [
-    { epsg: 4326, name: 'WGS 84（経緯度）', group: '経緯度', geographic: true },
-    { epsg: 6668, name: 'JGD2011（経緯度）', group: '経緯度', geographic: true },
-    { epsg: 4612, name: 'JGD2000（経緯度）', group: '経緯度', geographic: true },
+    { epsg: 4326, get name() { return t('WGS 84（経緯度）') }, get group() { return t('経緯度') }, geographic: true },
+    { epsg: 6668, get name() { return t('JGD2011（経緯度）') }, get group() { return t('経緯度') }, geographic: true },
+    { epsg: 4612, get name() { return t('JGD2000（経緯度）') }, get group() { return t('経緯度') }, geographic: true },
     {
       epsg: 3857,
-      name: 'Web メルカトル',
-      group: '投影（Web メルカトル・UTM）',
+      get name() { return t('Web メルカトル') },
+      get group() { return t('投影（Web メルカトル・UTM）') },
       geographic: false,
       def: '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs',
     },
   ]
-  for (let z = 51; z <= 54; z++) list.push({ epsg: 32600 + z, name: `WGS 84 / UTM ${z}N`, group: '投影（Web メルカトル・UTM）', geographic: false, def: `+proj=utm +zone=${z} +ellps=WGS84 +units=m +no_defs` })
-  for (let z = 51; z <= 55; z++) list.push({ epsg: 6688 + (z - 51), name: `JGD2011 / UTM ${z}N`, group: '投影（Web メルカトル・UTM）', geographic: false, def: `+proj=utm +zone=${z} +ellps=GRS80 +units=m +no_defs` })
-  for (let z = 1; z <= 19; z++) list.push({ epsg: 6668 + z, name: `JGD2011 / 平面直角座標系 ${ROMAN[z - 1]} 系`, group: '平面直角座標系（JGD2011）', geographic: false, def: zoneDef(z) })
-  for (let z = 1; z <= 19; z++) list.push({ epsg: 2442 + z, name: `JGD2000 / 平面直角座標系 ${ROMAN[z - 1]} 系`, group: '平面直角座標系（JGD2000）', geographic: false, def: zoneDef(z) })
+  for (let z = 51; z <= 54; z++) list.push({ epsg: 32600 + z, get name() { return `WGS 84 / UTM ${z}N` }, get group() { return t('投影（Web メルカトル・UTM）') }, geographic: false, def: `+proj=utm +zone=${z} +ellps=WGS84 +units=m +no_defs` })
+  for (let z = 51; z <= 55; z++) list.push({ epsg: 6688 + (z - 51), get name() { return `JGD2011 / UTM ${z}N` }, get group() { return t('投影（Web メルカトル・UTM）') }, geographic: false, def: `+proj=utm +zone=${z} +ellps=GRS80 +units=m +no_defs` })
+  for (let z = 1; z <= 19; z++) list.push({ epsg: 6668 + z, get name() { return t('JGD2011 / 平面直角座標系 {0} 系', ROMAN[z - 1]) }, get group() { return t('平面直角座標系（JGD2011）') }, geographic: false, def: zoneDef(z) })
+  for (let z = 1; z <= 19; z++) list.push({ epsg: 2442 + z, get name() { return t('JGD2000 / 平面直角座標系 {0} 系', ROMAN[z - 1]) }, get group() { return t('平面直角座標系（JGD2000）') }, geographic: false, def: zoneDef(z) })
   return list
 }
 
@@ -52,7 +54,7 @@ export const CRS_LIST: readonly CrsInfo[] = build()
 const BY_EPSG = new Map(CRS_LIST.map((c) => [c.epsg, c]))
 
 export const crsInfo = (epsg: number | null | undefined): CrsInfo | null => (epsg == null ? null : (BY_EPSG.get(epsg) ?? null))
-export const crsName = (epsg: number | null | undefined): string => crsInfo(epsg)?.name ?? (epsg == null ? '未指定' : `EPSG:${epsg}（未対応）`)
+export const crsName = (epsg: number | null | undefined): string => crsInfo(epsg)?.name ?? (epsg == null ? t('未指定') : t('EPSG:{0}（未対応）', epsg))
 
 /** 平面直角座標系の系番号（1〜19）から JGD2011 の EPSG */
 const zoneEpsg = (zone: number, jgd2000: boolean): number | null => (zone >= 1 && zone <= 19 ? (jgd2000 ? 2442 : 6668) + zone : null)

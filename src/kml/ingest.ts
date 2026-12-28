@@ -2,6 +2,7 @@ import { useKmlStore } from '../store/kmlStore'
 import { readKmlFile, writeKmz } from './kmz'
 import { parseKml } from './parse'
 import { validateKmlSemantics } from './validate'
+import { t } from '../i18n'
 
 export const KML_PATTERN = /\.(kml|kmz)$/i
 
@@ -78,7 +79,7 @@ async function ingestFolder(dir: FileSystemDirectoryEntry): Promise<void> {
   try {
     const kmz = folderToKmz(dir.name, await readDirectory(dir))
     if (kmz) await ingestKmlFile(kmz)
-    else add({ id: crypto.randomUUID(), name: dir.name, status: 'error', message: 'フォルダの直下に .kml がありません（doc.kml を直下に置いてください）' })
+    else add({ id: crypto.randomUUID(), name: dir.name, status: 'error', message: t('フォルダの直下に .kml がありません（doc.kml を直下に置いてください）') })
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
     console.error('[KML] フォルダの読み込みに失敗:', msg)

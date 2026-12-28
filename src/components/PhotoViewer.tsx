@@ -8,6 +8,7 @@ import type { PhotoOverlay } from '../kml/types'
 import { useEngineStore } from '../store/engineStore'
 import { useKmlStore } from '../store/kmlStore'
 import './PhotoViewer.css'
+import { t } from '../i18n'
 
 /**
  * PhotoOverlay の写真ビューアー。地図のマーカー（または、ツリーの項目）を選ぶと、視点（Camera）へ飛び、写真を、地図の領域の上に出す。
@@ -54,9 +55,9 @@ export function PhotoView({ photo, url, close }: { photo: PhotoOverlay; url: str
   const shape = photo.shape ?? 'rectangle'
   const volume = resolveVolume(shape, photo.viewVolume)
   return (
-    <div className="photo-viewer" role="dialog" aria-label="写真" data-testid="photo-viewer" data-shape={shape}>
+    <div className="photo-viewer" role="dialog" aria-label={t('写真')} data-testid="photo-viewer" data-shape={shape}>
       {!url ? (
-        <PhotoMessage photo={photo} close={close} text="この写真には、画像（Icon の href）がありません" />
+        <PhotoMessage photo={photo} close={close} text={t('この写真には、画像（Icon の href）がありません')} />
       ) : shape === 'rectangle' ? (
         <RectPhoto photo={photo} url={url} volume={volume} close={close} />
       ) : (
@@ -69,9 +70,9 @@ export function PhotoView({ photo, url, close }: { photo: PhotoOverlay; url: str
 function Header({ photo, close, children }: { photo: PhotoOverlay; close: () => void; children?: React.ReactNode }) {
   return (
     <header className="photo-viewer-head">
-      <strong className="photo-viewer-title">{photo.name || '写真'}</strong>
+      <strong className="photo-viewer-title">{photo.name || t('写真')}</strong>
       <span className="photo-viewer-tools">{children}</span>
-      <button type="button" className="photo-viewer-close" aria-label="閉じる" onClick={close}>
+      <button type="button" className="photo-viewer-close" aria-label={t('閉じる')} onClick={close}>
         ×
       </button>
     </header>
@@ -94,13 +95,13 @@ function RectPhoto({ photo, url, volume, close }: { photo: PhotoOverlay; url: st
   const [failed, setFailed] = useState(false)
   const aspect = rectAspect(volume)
   useEffect(() => setFailed(false), [url])
-  if (failed) return <PhotoMessage photo={photo} close={close} text={`写真を読み込めません: ${photo.href}`} />
+  if (failed) return <PhotoMessage photo={photo} close={close} text={t('写真を読み込めません: {0}', photo.href)} />
   return (
     <div className="photo-viewer-stage">
       <Header photo={photo} close={close}>
         <label>
-          写真の濃さ
-          <input type="range" min={0.1} max={1} step={0.05} value={opacity} aria-label="写真の濃さ" onChange={(e) => setOpacity(Number(e.target.value))} />
+          {t('写真の濃さ')}
+          <input type="range" min={0.1} max={1} step={0.05} value={opacity} aria-label={t('写真の濃さ')} onChange={(e) => setOpacity(Number(e.target.value))} />
         </label>
       </Header>
       <div className="photo-viewer-frame">
@@ -158,7 +159,7 @@ function PanoPhoto({ photo, url, shape, volume, close }: { photo: PhotoOverlay; 
         setError(e instanceof Error ? e.message : String(e))
       }
     }
-    img.onerror = () => !disposed && setError(`写真を読み込めません（外部の画像は、CORS の許可が必要です）: ${photo.href}`)
+    img.onerror = () => !disposed && setError(t('写真を読み込めません（外部の画像は、CORS の許可が必要です）: {0}', photo.href))
     img.src = url
     return () => {
       disposed = true
@@ -183,7 +184,7 @@ function PanoPhoto({ photo, url, shape, volume, close }: { photo: PhotoOverlay; 
   return (
     <div className="photo-viewer-pano">
       <Header photo={photo} close={close}>
-        <span className="photo-viewer-hint">ドラッグで見回す・ホイールで拡大縮小</span>
+        <span className="photo-viewer-hint">{t('ドラッグで見回す・ホイールで拡大縮小')}</span>
       </Header>
       <canvas
         ref={canvasRef}

@@ -8,6 +8,7 @@ import type { FeaturePath } from '../kml/target'
 import type { KmlDocument } from '../kml/types'
 import DataTabs from './DataTabs'
 import { useDataTable } from './useDataTable'
+import { t } from '../i18n'
 
 interface Props {
   feature: Feature
@@ -32,7 +33,7 @@ export default function FeaturePropertiesDialog({ feature, doc, path, readOnly, 
   return createPortal(
     <FloatingDialog
       className="dialog"
-      heading="プロパティ"
+      heading={t('プロパティ')}
       storageKey="kmlearthpro.dialog.info"
       onSubmit={(e) => {
         e.preventDefault()
@@ -41,11 +42,11 @@ export default function FeaturePropertiesDialog({ feature, doc, path, readOnly, 
     >
       <DataTabs data={data} readOnly={readOnly} fileName={name}>
       <label>
-        名前
+        {t('名前')}
         <input value={name} onChange={(e) => setName(e.target.value)} readOnly={readOnly} autoFocus />
       </label>
       <label>
-        説明
+        {t('説明')}
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} readOnly={readOnly} />
       </label>
       <dl className="dialog-info">
@@ -57,14 +58,14 @@ export default function FeaturePropertiesDialog({ feature, doc, path, readOnly, 
         ))}
         {readOnly && (
           <>
-            <dt>編集</dt>
-            <dd>ネットワークリンクの先の内容は、読み取り専用です</dd>
+            <dt>{t('編集')}</dt>
+            <dd>{t('ネットワークリンクの先の内容は、読み取り専用です')}</dd>
           </>
         )}
       </dl>
       </DataTabs>
       <div className="dialog-buttons">
-        <button type="button" onClick={onClose}>{readOnly ? '閉じる' : 'キャンセル'}</button>
+        <button type="button" onClick={onClose}>{readOnly ? t('閉じる') : t('キャンセル')}</button>
         {!readOnly && <button type="submit" className="primary">OK</button>}
       </div>
     </FloatingDialog>,

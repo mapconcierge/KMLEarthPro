@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import { t } from '../i18n'
 
 const ICON_MIME: Record<string, string> = {
   png: 'image/png',
@@ -104,7 +105,7 @@ export async function readKmlFile(file: File): Promise<KmlSource> {
   // サブフォルダ内の .kml（NetworkLink 先など）はメインにしない
   const rootKml = names.filter((n) => !n.includes('/') && /\.kml$/i.test(n))
   const main = rootKml.find((n) => n.toLowerCase() === 'doc.kml') ?? rootKml[0]
-  if (!main) throw new Error('KMZ に .kml が含まれていません')
+  if (!main) throw new Error(t('KMZ に .kml が含まれていません'))
 
   const resources: Record<string, string> = {}
   const files: Record<string, Uint8Array> = {}

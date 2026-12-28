@@ -9,6 +9,7 @@ import AltitudeFields, { type AltitudeValue } from './AltitudeFields'
 import FloatingDialog from './FloatingDialog'
 import ExtendedDataPanel from './ExtendedDataPanel'
 import type { DataTableState } from './useDataTable'
+import { t } from '../i18n'
 
 /** ダイアログが編集する値（下書きでは、ストアの値。ピンのドラッグで経緯度が変わる） */
 export interface PlacemarkValue {
@@ -97,19 +98,19 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
     >
       <div className="pm-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'general'} className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
-          全般
+          {t('全般')}
         </button>
         <button type="button" role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>
-          スタイル
+          {t('スタイル')}
         </button>
         {altitude && (
           <button type="button" role="tab" aria-selected={tab === 'altitude'} className={tab === 'altitude' ? 'active' : ''} onClick={() => setTab('altitude')}>
-            高度
+            {t('高度')}
           </button>
         )}
         {data?.table && (
           <button type="button" role="tab" aria-selected={tab === 'data'} className={tab === 'data' ? 'active' : ''} onClick={() => setTab('data')}>
-            拡張データ
+            {t('拡張データ')}
           </button>
         )}
       </div>
@@ -120,15 +121,15 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
       ) : tab === 'general' ? (
         <div className="pm-body">
           <label>
-            名前
+            {t('名前')}
             <input ref={nameRef} value={value.name} onChange={(e) => onChange({ name: e.target.value })} readOnly={readOnly} />
           </label>
           {hasPosition && (
             <div className="pm-coords">
               <label>
-                緯度
+                {t('緯度')}
                 <input
-                  aria-label="緯度"
+                  aria-label={t('緯度')}
                   inputMode="decimal"
                   className={latOk ? '' : 'invalid'}
                   value={latText}
@@ -141,9 +142,9 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
                 />
               </label>
               <label>
-                経度
+                {t('経度')}
                 <input
-                  aria-label="経度"
+                  aria-label={t('経度')}
                   inputMode="decimal"
                   className={lngOk ? '' : 'invalid'}
                   value={lngText}
@@ -158,23 +159,23 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
             </div>
           )}
           <label>
-            説明
+            {t('説明')}
             <textarea value={value.description} onChange={(e) => onChange({ description: e.target.value })} rows={5} readOnly={readOnly} />
           </label>
         </div>
       ) : (
         <div className="pm-body">
           <fieldset>
-            <legend>アイコン</legend>
+            <legend>{t('アイコン')}</legend>
             <div className="pm-preview">
               <TintedIcon href={st.iconHref} hex={st.iconColor} opacity={st.iconOpacity} width={Math.round(32 * st.iconScale * 1.5)} />
             </div>
-            <div className="pm-iconset" role="group" aria-label="アイコンの種類">
+            <div className="pm-iconset" role="group" aria-label={t('アイコンの種類')}>
               <button type="button" aria-pressed={iconSet === 'standard'} className={iconSet === 'standard' ? 'active' : ''} onClick={() => setIconSet('standard')}>
-                標準
+                {t('標準')}
               </button>
               <button type="button" aria-pressed={iconSet === 'google'} className={iconSet === 'google' ? 'active' : ''} onClick={() => setIconSet('google')}>
-                Google互換
+                {t('Google互換')}
               </button>
               <button type="button" aria-pressed={iconSet === 'maki'} className={iconSet === 'maki' ? 'active' : ''} onClick={() => setIconSet('maki')}>
                 maki
@@ -186,15 +187,15 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
             {iconSet === 'maki' || iconSet === 'temaki' ? (
               <GlyphIconPicker set={iconSet} href={st.iconHref} disabled={readOnly} onPick={(href) => setStyle({ iconHref: href })} />
             ) : iconSet === 'standard' ? (
-              <div className="pm-icons" role="listbox" aria-label="アイコンの形">
+              <div className="pm-icons" role="listbox" aria-label={t('アイコンの形')}>
                 {ICON_PRESETS.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     role="option"
                     aria-selected={selectedPreset === p.id}
-                    aria-label={p.label}
-                    title={p.label}
+                    aria-label={t(p.label)}
+                    title={t(p.label)}
                     className={selectedPreset === p.id ? 'active' : ''}
                     disabled={readOnly}
                     onClick={() => setStyle({ iconHref: presetHref(p.id), ...(st.iconColor.toLowerCase() === '#ffffff' ? { iconColor: '#ffff00' } : {}) })}
@@ -206,18 +207,18 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
             ) : (
               <div className="pm-google">
                 <div className="pm-google-head">
-                  <select aria-label="アイコンのカテゴリ" value={category} onChange={(e) => setCategory(e.target.value)}>
+                  <select aria-label={t('アイコンのカテゴリ')} value={category} onChange={(e) => setCategory(e.target.value)}>
                     {GOOGLE_ICON_CATEGORIES.map((c) => (
                       <option key={c.name} value={c.name}>
-                        {c.name}（{c.icons.length}）
+                        {t('{0}（{1}）', t(c.name), c.icons.length)}
                       </option>
                     ))}
                   </select>
-                  <input aria-label="アイコンを名前で絞り込む" placeholder="名前で絞り込み" value={filter} onChange={(e) => setFilter(e.target.value)} />
+                  <input aria-label={t('アイコンを名前で絞り込む')} placeholder={t('名前で絞り込み')} value={filter} onChange={(e) => setFilter(e.target.value)} />
                 </div>
-                <div className="pm-icons pm-google-grid" role="listbox" aria-label="Google互換のアイコン">
+                <div className="pm-icons pm-google-grid" role="listbox" aria-label={t('Google互換のアイコン')}>
                   {(GOOGLE_ICON_CATEGORIES.find((c) => c.name === category)?.icons ?? [])
-                    .filter(([label, path]) => !filter.trim() || `${label} ${path}`.toLowerCase().includes(filter.trim().toLowerCase()))
+                    .filter(([label, path]) => !filter.trim() || `${t(label)} ${label} ${path}`.toLowerCase().includes(filter.trim().toLowerCase()))
                     .map(([label, path]) => {
                       const url = googleIconUrl(path)
                       return (
@@ -226,8 +227,8 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
                           type="button"
                           role="option"
                           aria-selected={st.iconHref === url}
-                          aria-label={`${label}（${path.split('/').pop()}）`}
-                          title={`${label}（${path.split('/').pop()}）`}
+                          aria-label={t('{0}（{1}）', t(label), path.split('/').pop())}
+                          title={t('{0}（{1}）', t(label), path.split('/').pop())}
                           className={st.iconHref === url ? 'active' : ''}
                           disabled={readOnly}
                           // Google のアイコンは、すでに色がついているので、乗算の色は白（変えない）にする
@@ -241,44 +242,44 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
               </div>
             )}
             <label>
-              画像の URL
+              {t('画像の URL')}
               <input
-                aria-label="アイコンの画像の URL"
+                aria-label={t('アイコンの画像の URL')}
                 value={selectedPreset || parseGlyphHref(st.iconHref) ? '' : st.iconHref}
-                placeholder="（形を選ぶか、http(s) の画像の URL）"
+                placeholder={t('（形を選ぶか、http(s) の画像の URL）')}
                 readOnly={readOnly}
                 onChange={(e) => e.target.value.trim() && setStyle({ iconHref: e.target.value.trim() })}
               />
             </label>
             <div className="pm-row">
               <label>
-                色
-                <input type="color" aria-label="アイコンの色" value={hexOk(st.iconColor) ? st.iconColor : '#ffffff'} disabled={readOnly} onChange={(e) => setStyle({ iconColor: e.target.value })} />
+                {t('色')}
+                <input type="color" aria-label={t('アイコンの色')} value={hexOk(st.iconColor) ? st.iconColor : '#ffffff'} disabled={readOnly} onChange={(e) => setStyle({ iconColor: e.target.value })} />
               </label>
               <label>
-                不透明度
-                <input type="range" aria-label="アイコンの不透明度" min={0} max={1} step={0.05} value={st.iconOpacity} disabled={readOnly} onChange={(e) => setStyle({ iconOpacity: Number(e.target.value) })} />
+                {t('不透明度')}
+                <input type="range" aria-label={t('アイコンの不透明度')} min={0} max={1} step={0.05} value={st.iconOpacity} disabled={readOnly} onChange={(e) => setStyle({ iconOpacity: Number(e.target.value) })} />
               </label>
               <label>
-                拡大縮小
-                <input type="number" aria-label="アイコンの拡大縮小" min={0.1} max={10} step={0.1} value={st.iconScale} disabled={readOnly} onChange={(e) => Number(e.target.value) > 0 && setStyle({ iconScale: Number(e.target.value) })} />
+                {t('拡大縮小')}
+                <input type="number" aria-label={t('アイコンの拡大縮小')} min={0.1} max={10} step={0.1} value={st.iconScale} disabled={readOnly} onChange={(e) => Number(e.target.value) > 0 && setStyle({ iconScale: Number(e.target.value) })} />
               </label>
             </div>
           </fieldset>
           <fieldset>
-            <legend>ラベル</legend>
+            <legend>{t('ラベル')}</legend>
             <div className="pm-row">
               <label>
-                色
-                <input type="color" aria-label="ラベルの色" value={hexOk(st.labelColor) ? st.labelColor : '#ffffff'} disabled={readOnly} onChange={(e) => setStyle({ labelColor: e.target.value })} />
+                {t('色')}
+                <input type="color" aria-label={t('ラベルの色')} value={hexOk(st.labelColor) ? st.labelColor : '#ffffff'} disabled={readOnly} onChange={(e) => setStyle({ labelColor: e.target.value })} />
               </label>
               <label>
-                不透明度
-                <input type="range" aria-label="ラベルの不透明度" min={0} max={1} step={0.05} value={st.labelOpacity} disabled={readOnly} onChange={(e) => setStyle({ labelOpacity: Number(e.target.value) })} />
+                {t('不透明度')}
+                <input type="range" aria-label={t('ラベルの不透明度')} min={0} max={1} step={0.05} value={st.labelOpacity} disabled={readOnly} onChange={(e) => setStyle({ labelOpacity: Number(e.target.value) })} />
               </label>
               <label>
-                拡大縮小
-                <input type="number" aria-label="ラベルの拡大縮小" min={0} max={10} step={0.1} value={st.labelScale} disabled={readOnly} onChange={(e) => Number(e.target.value) >= 0 && setStyle({ labelScale: Number(e.target.value) })} />
+                {t('拡大縮小')}
+                <input type="number" aria-label={t('ラベルの拡大縮小')} min={0} max={10} step={0.1} value={st.labelScale} disabled={readOnly} onChange={(e) => Number(e.target.value) >= 0 && setStyle({ labelScale: Number(e.target.value) })} />
               </label>
             </div>
           </fieldset>
@@ -286,7 +287,7 @@ export default function PlacemarkDialog({ title, value, onChange, onOk, onCancel
       )}
       <div className="pm-buttons">
         <button type="button" onClick={onCancel}>
-          {readOnly ? '閉じる' : 'キャンセル'}
+          {readOnly ? t('閉じる') : t('キャンセル')}
         </button>
         {!readOnly && (
           <button type="submit" className="primary" disabled={!canOk}>

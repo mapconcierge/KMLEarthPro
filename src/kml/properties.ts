@@ -3,6 +3,7 @@ import { useSettings } from '../store/settingsStore'
 import type { KmlEntry } from '../store/kmlStore'
 import { findInitialView } from './camera'
 import { childrenOf, type AbstractView, type Feature, type KmlDocument } from './types'
+import { t } from '../i18n'
 
 /** 「プロパティ/情報を取得」に出す、読み込んだ KML の情報（読み取り専用の部分） */
 export interface KmlProperties {
@@ -62,39 +63,39 @@ const GEOMETRY_LABEL = { Point: '点', LineString: '線', Polygon: '面', Model:
 
 /** ツリーの 1 項目（フォルダ・Placemark・NetworkLink・オーバーレイ）の、プロパティに出す読み取り専用の情報（[見出し, 値] の並び） */
 export function featureInfo(f: Feature): [string, string][] {
-  const rows: [string, string][] = [['種類', KIND_LABEL[f.kind]]]
+  const rows: [string, string][] = [[t('種類'), t(KIND_LABEL[f.kind])]]
   switch (f.kind) {
     case 'Placemark': {
       const g = f.geometry
       if (g) {
-        rows.push(['形状', GEOMETRY_LABEL[g.type]])
+        rows.push([t('形状'), t(GEOMETRY_LABEL[g.type])])
         const first = g.type === 'Point' || g.type === 'Model' ? g.coordinates : g.type === 'LineString' ? g.coordinates[0] : g.type === 'Polygon' ? g.outer[0] : undefined
-        if (first) rows.push(['座標', `${positionText(first[0], first[1], useSettings.getState().coordFormat, 6)}${g.type === 'Point' || g.type === 'Model' ? '' : '（最初の点）'}`])
-        if (g.type === 'Model' && g.link?.href) rows.push(['モデル', g.link.href])
+        if (first) rows.push([t('座標'), `${positionText(first[0], first[1], useSettings.getState().coordFormat, 6)}${g.type === 'Point' || g.type === 'Model' ? '' : t('（最初の点）')}`])
+        if (g.type === 'Model' && g.link?.href) rows.push([t('モデル'), g.link.href])
       }
       break
     }
     case 'Folder':
     case 'Document': {
       const c = countFeatures({ root: f, styles: {}, styleMaps: {}, warnings: [] })
-      rows.push(['内容', `Placemark ${c.placemarks}・フォルダ ${c.folders}・地図画像 ${c.groundOverlays}・画面オーバーレイ ${c.screenOverlays}・写真 ${c.photoOverlays}・ネットワークリンク ${c.networkLinks}・ツアー ${c.tours}`])
+      rows.push([t('内容'), t('Placemark {0}・フォルダ {1}・地図画像 {2}・画面オーバーレイ {3}・写真 {4}・ネットワークリンク {5}・ツアー {6}', c.placemarks, c.folders, c.groundOverlays, c.screenOverlays, c.photoOverlays, c.networkLinks, c.tours)])
       break
     }
     case 'NetworkLink':
-      rows.push(['リンク先', f.link?.href ?? '（なし）'])
+      rows.push([t('リンク先'), f.link?.href ?? t('（なし）')])
       break
     case 'GroundOverlay':
     case 'ScreenOverlay':
-      rows.push(['画像', f.href ?? '（なし）'])
+      rows.push([t('画像'), f.href ?? t('（なし）')])
       break
     case 'Tour':
-      rows.push(['内容', `飛行 ${f.items.filter((i) => i.type === 'flyTo').length}・待ち ${f.items.filter((i) => i.type === 'wait').length}・一時停止 ${f.items.filter((i) => i.type === 'pause').length}`])
+      rows.push([t('内容'), t('飛行 {0}・待ち {1}・一時停止 {2}', f.items.filter((i) => i.type === 'flyTo').length, f.items.filter((i) => i.type === 'wait').length, f.items.filter((i) => i.type === 'pause').length)])
       break
     case 'PhotoOverlay':
-      rows.push(['画像', f.href ?? '（なし）'], ['形状', f.shape ?? 'rectangle'])
-      if (f.point) rows.push(['写真の位置', positionText(f.point.coordinates[0], f.point.coordinates[1], useSettings.getState().coordFormat, 6)])
+      rows.push([t('画像'), f.href ?? t('（なし）')], [t('形状'), f.shape ?? 'rectangle'])
+      if (f.point) rows.push([t('写真の位置'), positionText(f.point.coordinates[0], f.point.coordinates[1], useSettings.getState().coordFormat, 6)])
       break
   }
-  if (f.view) rows.push(['視点', `${f.view.kind} ${positionText(f.view.longitude, f.view.latitude, useSettings.getState().coordFormat, 5)}`])
+  if (f.view) rows.push([t('視点'), `${f.view.kind} ${positionText(f.view.longitude, f.view.latitude, useSettings.getState().coordFormat, 5)}`])
   return rows
 }

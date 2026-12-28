@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { AltitudeMode } from '../kml/types'
 import type { FeaturePath } from '../kml/target'
 import { DEFAULT_NAME, DEFAULT_STYLE_SPEC, type PlacemarkStyleSpec } from '../kml/placemark-style'
+import { t } from '../i18n'
 
 /**
  * 目印の下書き（「追加 ▸ 目印」で作る、まだ確定していない Point）。Google Earth Pro の「新しいプレイスマーク」と同じく、
@@ -45,7 +46,7 @@ interface DraftState {
 export const usePlacemarkDraft = create<DraftState>((set) => ({
   draft: null,
   start: (target, at) =>
-    set({ draft: { target, name: DEFAULT_NAME, description: '', lng: at.lng, lat: at.lat, height: at.height, style: DEFAULT_STYLE_SPEC(), altitudeMode: 'clampToGround', altitude: 0, extrude: false, styleTouched: true } }),
+    set({ draft: { target, name: t(DEFAULT_NAME), description: '', lng: at.lng, lat: at.lat, height: at.height, style: DEFAULT_STYLE_SPEC(), altitudeMode: 'clampToGround', altitude: 0, extrude: false, styleTouched: true } }),
   startEdit: (target, value) => set({ draft: { target, ...value, styleTouched: false } }),
   patch: (p) => set((s) => (s.draft ? { draft: { ...s.draft, ...p, ...('style' in p ? { styleTouched: true } : {}) } } : s)),
   cancel: () => set({ draft: null }),

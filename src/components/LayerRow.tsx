@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
+import { t } from '../i18n'
 
 interface Props {
   name: string
@@ -21,7 +22,7 @@ export default function LayerRow({ name, checked, onChange, children }: Props) {
         <button
           type="button"
           className="layer-info"
-          aria-label={`${name} の情報`}
+          aria-label={t('{0} の情報', name)}
           aria-expanded={open}
           aria-controls={noteId}
           onClick={() => setOpen((o) => !o)}

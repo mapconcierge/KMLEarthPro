@@ -4,10 +4,11 @@ import { extendedData, featureTime, keptText, type DataField, type FeatureTime }
 import { expandBalloonText, sanitizeHtml } from './sanitize'
 import { resolveStyle } from './style'
 import type { Feature, KmlDocument } from './types'
+import { t } from '../i18n'
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-export const timeText = (t: FeatureTime) => t.when ?? `${t.begin ?? ''} 〜 ${t.end ?? ''}`.trim()
+export const timeText = (time: FeatureTime) => time.when ?? t('{0} 〜 {1}', time.begin, time.end).trim()
 
 const dataTable = (fields: DataField[]) =>
   fields.length ? `<table><tbody>${fields.map((d) => `<tr><th>${d.displayName ?? escapeHtml(d.name)}</th><td>${d.value}</td></tr>`).join('')}</tbody></table>` : ''
@@ -45,6 +46,6 @@ export function balloonContent(doc: KmlDocument, f: Feature): Balloon | null {
   if (!name && !desc && !template && !fields.length && !time) return null
   const html = template
     ? expandBalloonText(template, variables(doc, f, fields))
-    : `${name ? `<h3>${escapeHtml(name)}</h3>` : ''}${desc || dataTable(fields)}${time ? `<p class="kml-time">時刻: ${escapeHtml(timeText(time))}</p>` : ''}`
+    : `${name ? `<h3>${escapeHtml(name)}</h3>` : ''}${desc || dataTable(fields)}${time ? t('<p class="kml-time">時刻: {0}</p>', escapeHtml(timeText(time))) : ''}`
   return { html: sanitizeHtml(html), plain: !/<[a-z][\s\S]*>/i.test(template ?? desc) }
 }

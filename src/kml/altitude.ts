@@ -1,5 +1,6 @@
 import { GX_NS, isClamp, parseAltitudeMode, toGroundMode } from './altitude-mode'
 import type { AltitudeMode, Coord, Feature, Geometry, KmlDocument } from './types'
+import { t } from '../i18n'
 
 /**
  * 高度モード（altitudeMode）を、3D エンジン（Navara / CesiumJS）が描ける「楕円体高」へ直す。
@@ -117,7 +118,7 @@ export async function resolveAltitudes(doc: KmlDocument, src: HeightSources): Pr
     if (g.type === 'Point') return { mode: toGroundMode(g.altitudeMode), extrude: g.extrude, coords: flat([g.coordinates]) }
     if (g.type === 'LineString') return { mode: toGroundMode(g.altitudeMode), extrude: g.extrude, coords: flat(g.coordinates) }
     if (g.type === 'Polygon') return { mode: toGroundMode(g.altitudeMode), extrude: g.extrude, coords: flat([...g.outer, ...g.inner.flat()]) }
-    throw new Error('MultiGeometry は展開済みのはず')
+    throw new Error(t('MultiGeometry は展開済みのはず'))
   }
   const runs = geoms.map(runOf)
   const terrain = await sampleTerrain(terrainPointsOf(runs), src)

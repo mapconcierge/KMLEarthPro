@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 
@@ -20,6 +20,7 @@ export default defineConfig({
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(version), __ENGINE_VERSIONS__: JSON.stringify(engineVersions) },
   base: '/KMLEarthPro/',
+  test: { setupFiles: ['./tests/setup.ts'] },
   build: {
     outDir: 'dist',
     sourcemap: true,

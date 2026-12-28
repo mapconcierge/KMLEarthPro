@@ -2,6 +2,8 @@
 // IconStyle の画像はラスターが前提（3 エンジンとも SVG は安定して描けない）なので、標準プリセットと同じく Canvas で描く。
 // 白い円（濃い灰色の縁）の中央に濃い灰色のグリフ。IconStyle.color の乗算で、円の色を変えられる（グリフは濃い色のまま読める）。
 
+import { t } from '../i18n'
+
 export type GlyphSet = 'maki' | 'temaki'
 
 const SIZE = 128
@@ -35,7 +37,7 @@ export function glyphTransform(viewBox: GlyphViewBox, size = SIZE, ratio = GLYPH
 
 /** グリフを、画像（PNG の data: URI）にする。paths は SVG の path の d、viewBox はそのアイコンの viewBox。Canvas が使えない環境では、1×1 の PNG */
 export function glyphHref(set: GlyphSet, name: string, paths: string[], viewBox: GlyphViewBox): string {
-  if (!NAME.test(name)) throw new Error(`アイコン名が不正です: ${name}`)
+  if (!NAME.test(name)) throw new Error(t('アイコン名が不正です: {0}', name))
   const prefix = `data:image/png;${glyphTag(set, name)};base64,`
   const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null
   const g = canvas?.getContext('2d') ?? null

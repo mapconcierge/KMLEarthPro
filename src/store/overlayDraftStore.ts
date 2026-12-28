@@ -3,6 +3,7 @@ import type { Georef } from '../kml/georef-source'
 import { fitControlPoints, minControlPoints, type ControlPoint, type FitModel, type FitResult } from '../kml/georef'
 import { geomFromQuad, geomQuad, type OverlayGeom } from '../kml/image-overlay'
 import type { FeaturePath } from '../kml/target'
+import { t } from '../i18n'
 
 /**
  * イメージ オーバーレイ（GroundOverlay）の下書き（「追加 ▸ イメージ オーバーレイ」、または既存の GroundOverlay の編集）。
@@ -116,7 +117,7 @@ export const useOverlayDraft = create<OverlayDraftState>((set, get) => {
       set({
         draft: {
           target,
-          name: initial.name ?? '無題 - イメージ オーバーレイ',
+          name: initial.name ?? t('無題 - イメージ オーバーレイ'),
           description: initial.description ?? '',
           image: initial.image ?? null,
           opacity: initial.opacity ?? 1,

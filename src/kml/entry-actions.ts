@@ -39,6 +39,7 @@ import { pathOf } from './tree-path'
 import { useTourDraft, type TourDraft, type TourTarget } from '../store/tourDraftStore'
 import { useKmlTourStore } from '../store/kmlTourStore'
 import type { Feature, Tour } from './types'
+import { t } from '../i18n'
 
 /**
  * レイヤー（読み込んだ KML）を削除する。NetworkLink から取得した派生エントリも一緒に消す（各エンジンの描画は、
@@ -149,7 +150,7 @@ export function moveFeatureAction(from: FeatureMoveFrom, to: FeatureMoveTo): boo
 function createLayerFromMoved(moved: Transplanted, folderId: string): string {
   const { add, moveEntry } = useKmlStore.getState()
   const f = moved.feature
-  const name = f.name?.trim() || '(名称なし)'
+  const name = f.name?.trim() || t('(名称なし)')
   const root: Folder = f.kind === 'Folder' || f.kind === 'Document' ? { ...f, kind: 'Document', name } : { kind: 'Document', name, visibility: true, open: true, children: [f] }
   const doc: KmlDocument = { root: withSchemas(root, moved.schemas ?? []), styles: moved.styles, styleMaps: moved.styleMaps, warnings: [], ...(moved.namespaces ? { namespaces: moved.namespaces } : {}) }
   const archive = Object.keys(moved.files).length > 0
@@ -268,11 +269,11 @@ export async function startPlacemarkDraft(target: DraftTarget): Promise<void> {
  * 確定できたら true（下書きを閉じる）。NetworkLink の先など、入れられないときは false
  */
 export function commitPlacemarkDraft(draft: PlacemarkDraft, data: DataEdit[] = []): boolean {
-  const t = draft.target
+  const to = draft.target
   // 既存の Placemark の編集: 名前・説明・（動かしたときだけ）位置・（触ったときだけ）スタイルを、その Placemark へ書く
-  if (t.kind === 'edit') {
-    const moved = draft.lng !== t.origin.lng || draft.lat !== t.origin.lat
-    const ok = applyPlacemarkEdit(t.entryId, t.path, {
+  if (to.kind === 'edit') {
+    const moved = draft.lng !== to.origin.lng || draft.lat !== to.origin.lat
+    const ok = applyPlacemarkEdit(to.entryId, to.path, {
       name: draft.name,
       description: draft.description,
       ...(moved ? { position: { lng: draft.lng, lat: draft.lat } } : {}),
@@ -285,18 +286,18 @@ export function commitPlacemarkDraft(draft: PlacemarkDraft, data: DataEdit[] = [
     if (ok) usePlacemarkDraft.getState().cancel()
     return ok
   }
-  const pm = newPlacemark(draft.name.trim() || '無題 - 目印', draft.description, draft.lng, draft.lat, draft.style, {
+  const pm = newPlacemark(draft.name.trim() || t('無題 - 目印'), draft.description, draft.lng, draft.lat, draft.style, {
     altitudeMode: draft.altitudeMode,
     extrude: draft.extrude,
     altitude: draft.altitude,
   })
   let ok = false
-  if (t.kind === 'doc') {
-    const entry = useKmlStore.getState().entries.find((e) => e.id === t.entryId)
-    const next = entry?.doc && !entry.parent ? insertFeatureAt(entry.doc, t.folderPath, null, pm) : null
+  if (to.kind === 'doc') {
+    const entry = useKmlStore.getState().entries.find((e) => e.id === to.entryId)
+    const next = entry?.doc && !entry.parent ? insertFeatureAt(entry.doc, to.folderPath, null, pm) : null
     ok = !!entry && !!next && !!editEntryDoc(entry, next)
   } else {
-    createLayerFromMoved({ feature: pm, styles: {}, styleMaps: {}, files: {}, resources: {} }, t.folderId)
+    createLayerFromMoved({ feature: pm, styles: {}, styleMaps: {}, files: {}, resources: {} }, to.folderId)
     ok = true
   }
   if (ok) usePlacemarkDraft.getState().cancel()
@@ -363,12 +364,12 @@ export const canCommitPath = (draft: Pick<PathDraft, 'points' | 'shape'>): boole
  */
 export function commitPathDraft(draft: PathDraft, data: DataEdit[] = []): boolean {
   if (!canCommitPath(draft)) return false
-  const t = draft.target
-  const name = draft.name.trim() || (draft.shape === 'polygon' ? DEFAULT_POLYGON_NAME : DEFAULT_PATH_NAME)
+  const to = draft.target
+  const name = draft.name.trim() || t(draft.shape === 'polygon' ? DEFAULT_POLYGON_NAME : DEFAULT_PATH_NAME)
   const make = () => (draft.shape === 'polygon' ? newPolygonPlacemark : newPathPlacemark)(name, draft.description, draft.points, draft.style, draft.geom)
   let ok = false
-  if (t.kind === 'edit') {
-    ok = applyPlacemarkEdit(t.entryId, t.path, {
+  if (to.kind === 'edit') {
+    ok = applyPlacemarkEdit(to.entryId, to.path, {
       name: draft.name,
       description: draft.description,
       coordinates: pointsToCoords(draft.points),
@@ -379,13 +380,13 @@ export function commitPathDraft(draft: PathDraft, data: DataEdit[] = []): boolea
       ...(draft.geom.altitude === null ? {} : { altitude: draft.geom.altitude }),
       ...(draft.styleTouched ? { style: lineStyleFromSpec(draft.style, draft.shape) } : {}),
     }, data)
-  } else if (t.kind === 'doc') {
-    const entry = useKmlStore.getState().entries.find((e) => e.id === t.entryId)
+  } else if (to.kind === 'doc') {
+    const entry = useKmlStore.getState().entries.find((e) => e.id === to.entryId)
     const pm = make()
-    const next = entry?.doc && !entry.parent ? insertFeatureAt(entry.doc, t.folderPath, null, pm) : null
+    const next = entry?.doc && !entry.parent ? insertFeatureAt(entry.doc, to.folderPath, null, pm) : null
     ok = !!entry && !!next && !!editEntryDoc(entry, next)
   } else {
-    createLayerFromMoved({ feature: make(), styles: {}, styleMaps: {}, files: {}, resources: {} }, t.folderId)
+    createLayerFromMoved({ feature: make(), styles: {}, styleMaps: {}, files: {}, resources: {} }, to.folderId)
     ok = true
   }
   if (ok) usePathDraft.getState().cancel()
@@ -471,7 +472,7 @@ export async function addOverlayFiles(files: File[]): Promise<OverlayFilesResult
   const cur0 = draft0.image
   const sorted = sortFiles(files, cur0?.kind === 'file' ? cur0.name : undefined)
   if (!sorted.image && !sorted.world && !sorted.prj) {
-    out.errors.push(UNSUPPORTED_FILES)
+    out.errors.push(t(UNSUPPORTED_FILES))
     return out
   }
 
@@ -482,18 +483,18 @@ export async function addOverlayFiles(files: File[]): Promise<OverlayFilesResult
     const f = sorted.image
     if (isTiffName(f.name)) {
       try {
-        if (f.size > MAX_TIFF_BYTES) throw new TiffError(`ファイルが大きすぎます（${(f.size / 1024 / 1024).toFixed(1)} MB。上限は ${MAX_TIFF_BYTES / 1024 / 1024} MB）`)
-        const t = await tiffToPng(await f.arrayBuffer())
-        const url = URL.createObjectURL(new Blob([t.png as BlobPart], { type: 'image/png' }))
-        image = { kind: 'file', name: `${f.name.replace(/\.[^.]+$/, '')}.png`, mime: 'image/png', bytes: t.png, url, width: t.width, height: t.height }
-        tiffGeo = { geo: t.geo, geoNote: t.geoNote }
-        out.messages.push(`${f.name} を PNG に変換しました（${t.width} × ${t.height} px）`)
+        if (f.size > MAX_TIFF_BYTES) throw new TiffError(t('ファイルが大きすぎます（{0} MB。上限は {1} MB）', (f.size / 1024 / 1024).toFixed(1), MAX_TIFF_BYTES / 1024 / 1024))
+        const png = await tiffToPng(await f.arrayBuffer())
+        const url = URL.createObjectURL(new Blob([png.png as BlobPart], { type: 'image/png' }))
+        image = { kind: 'file', name: `${f.name.replace(/\.[^.]+$/, '')}.png`, mime: 'image/png', bytes: png.png, url, width: png.width, height: png.height }
+        tiffGeo = { geo: png.geo, geoNote: png.geoNote }
+        out.messages.push(t('{0} を PNG に変換しました（{1} × {2} px）', f.name, png.width, png.height))
       } catch (e) {
-        out.errors.push(e instanceof TiffError ? `${f.name}: ${e.message}` : `${f.name} を読み込めません`)
+        out.errors.push(e instanceof TiffError ? `${f.name}: ${e.message}` : t('{0} を読み込めません', f.name))
       }
     } else {
       image = await overlayImageFromFile(f)
-      if (!image) out.errors.push(`${f.name} を読み込めません。${UNSUPPORTED_FILES}`)
+      if (!image) out.errors.push(t('{0} を読み込めません。{1}', f.name, t(UNSUPPORTED_FILES)))
     }
     if (!image) return out // 画像が読めないときは、ほかのファイルも使わない
     chooseOverlayImage(image)
@@ -511,10 +512,10 @@ export async function addOverlayFiles(files: File[]): Promise<OverlayFilesResult
   } else if (tiffGeo?.geoNote) out.messages.push(tiffGeo.geoNote)
   let freshWorld = false
   if (sorted.world) {
-    if (!img) out.errors.push(`${sorted.world.name}: 先に画像を選んでください`)
+    if (!img) out.errors.push(t('{0}: 先に画像を選んでください', sorted.world.name))
     else {
       const params = parseWorldFile(await sorted.world.text())
-      if (!params) out.errors.push(`${sorted.world.name} を読めません（ワールドファイルは、6 行の数値です）`)
+      if (!params) out.errors.push(t('{0} を読めません（ワールドファイルは、6 行の数値です）', sorted.world.name))
       else {
         georef = { source: 'worldfile', fileName: sorted.world.name, params, crs: null, width: img.width, height: img.height }
         freshWorld = true
@@ -522,28 +523,28 @@ export async function addOverlayFiles(files: File[]): Promise<OverlayFilesResult
     }
   }
   if (sorted.prj) {
-    if (!georef) out.errors.push(`${sorted.prj.name}: 座標系は、ワールドファイルか GeoTIFF の座標情報があるときに使えます`)
+    if (!georef) out.errors.push(t('{0}: 座標系は、ワールドファイルか GeoTIFF の座標情報があるときに使えます', sorted.prj.name))
     else {
       const epsg = epsgFromPrj(await sorted.prj.text())
       if (epsg != null) {
         georef = { ...georef, crs: epsg, note: undefined }
-        out.messages.push(`${sorted.prj.name} の座標系: ${crsName(epsg)}`)
+        out.messages.push(t('{0} の座標系: {1}', sorted.prj.name, crsName(epsg)))
       } else {
-        georef = { ...georef, crs: null, note: `${sorted.prj.name} の座標系は、内蔵の一覧にありません。近い座標系を選んでください` }
+        georef = { ...georef, crs: null, note: t('{0} の座標系は、内蔵の一覧にありません。近い座標系を選んでください', sorted.prj.name) }
         freshWorld = false
       }
     }
   } else if (freshWorld && georef) {
     // .prj が無いワールドファイル: 値が度に見えるときだけ 4326
     const crs = defaultCrs(georef.params, georef.width, georef.height)
-    georef = { ...georef, crs, note: crs == null ? '座標系の情報（.prj）がありません。座標系を選んでください' : undefined }
+    georef = { ...georef, crs, note: crs == null ? t('座標系の情報（.prj）がありません。座標系を選んでください') : undefined }
   }
   useOverlayDraft.getState().patch({ georef })
   if (georef) {
     if (georef.crs != null) {
-      if (await applyGeoref()) out.messages.push(`${georef.fileName} の座標情報で、位置を合わせました（${crsName(georef.crs)}）`)
-      else out.errors.push(`${georef.fileName} の座標情報から、位置を求められません（座標系 ${crsName(georef.crs)} に合わない値です。座標系を選び直してください）`)
-    } else out.messages.push(`${georef.fileName}: ${georef.note ?? '座標系を選ぶと、位置が決まります'}（「位置」タブ）`)
+      if (await applyGeoref()) out.messages.push(t('{0} の座標情報で、位置を合わせました（{1}）', georef.fileName, crsName(georef.crs)))
+      else out.errors.push(t('{0} の座標情報から、位置を求められません（座標系 {1} に合わない値です。座標系を選び直してください）', georef.fileName, crsName(georef.crs)))
+    } else out.messages.push(t('{0}: {1}（「位置」タブ）', georef.fileName, georef.note ?? t('座標系を選ぶと、位置が決まります')))
   }
   return out
 }
@@ -655,9 +656,9 @@ export const canCommitOverlay = (d: { image: unknown; geom: unknown }): boolean 
  */
 export function commitOverlayDraft(draft: NonNullable<ReturnType<typeof useOverlayDraft.getState>['draft']>, data: DataEdit[] = []): boolean {
   if (!draft.image || !draft.geom) return false
-  const t = draft.target
-  const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
-  if (t.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
+  const to = draft.target
+  const entry = to.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === to.entryId) : undefined
+  if (to.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
   const img = draft.image
   const files: Record<string, Uint8Array> = {}
   const resources: Record<string, string> = {}
@@ -667,17 +668,17 @@ export function commitOverlayDraft(draft: NonNullable<ReturnType<typeof useOverl
     files[href] = img.bytes
     resources[href] = img.url
   } else href = img.kind === 'url' ? img.url : img.href
-  const name = draft.name.trim() || '無題 - イメージ オーバーレイ'
-  if (t.kind === 'edit') {
-    const next = updateOverlayAt(entry!.doc!, t.path, { name: draft.name, description: draft.description, geom: draft.geom, opacity: draft.opacity, ...(img.kind === 'existing' ? {} : { href }) })
+  const name = draft.name.trim() || t('無題 - イメージ オーバーレイ')
+  if (to.kind === 'edit') {
+    const next = updateOverlayAt(entry!.doc!, to.path, { name: draft.name, description: draft.description, geom: draft.geom, opacity: draft.opacity, ...(img.kind === 'existing' ? {} : { href }) })
     if (!next || !editEntryDoc(entry!, applyDataEdits(next, data), { files, resources })) return false
   } else {
     const overlay = newGroundOverlay({ name, description: draft.description, href, opacity: draft.opacity, geom: draft.geom })
-    if (t.kind === 'doc') {
-      const next = insertFeatureAt(entry!.doc!, t.folderPath, null, overlay)
+    if (to.kind === 'doc') {
+      const next = insertFeatureAt(entry!.doc!, to.folderPath, null, overlay)
       if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
     } else {
-      createLayerFromMoved({ feature: overlay, styles: {}, styleMaps: {}, files, resources }, t.folderId)
+      createLayerFromMoved({ feature: overlay, styles: {}, styleMaps: {}, files, resources }, to.folderId)
     }
   }
   finishOverlayDraft()
@@ -784,9 +785,9 @@ export const canCommitPhoto = (d: { image: unknown }): boolean => !!d.image
  */
 export function commitPhotoDraft(draft: PhotoDraft, data: DataEdit[] = []): boolean {
   if (!draft.image) return false
-  const t = draft.target
-  const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
-  if (t.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
+  const to = draft.target
+  const entry = to.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === to.entryId) : undefined
+  if (to.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
   const img = draft.image
   const files: Record<string, Uint8Array> = {}
   const resources: Record<string, string> = {}
@@ -796,12 +797,12 @@ export function commitPhotoDraft(draft: PhotoDraft, data: DataEdit[] = []): bool
     files[href] = img.bytes
     resources[href] = img.url
   } else href = img.kind === 'url' ? img.url : img.href
-  const name = draft.name.trim() || '無題 - フォト オーバーレイ'
-  if (t.kind === 'edit') {
+  const name = draft.name.trim() || t('無題 - フォト オーバーレイ')
+  if (to.kind === 'edit') {
     // 触っていない視点（と、既存の写真）は、文書のまま保つ。写真は、選び直したとき（ファイル・URL）だけ置き換える
     const cameraChanged = !draft.origin || JSON.stringify(draft.origin.camera) !== JSON.stringify(draft.geo.camera)
     const g = draft.geo
-    const next = updatePhotoAt(entry!.doc!, t.path, {
+    const next = updatePhotoAt(entry!.doc!, to.path, {
       name: draft.name,
       description: draft.description,
       shape: g.shape,
@@ -814,11 +815,11 @@ export function commitPhotoDraft(draft: PhotoDraft, data: DataEdit[] = []): bool
     if (!next || !editEntryDoc(entry!, applyDataEdits(next, data), { files, resources })) return false
   } else {
     const photo = newPhotoOverlay({ name, description: draft.description, href, geo: draft.geo })
-    if (t.kind === 'doc') {
-      const next = insertFeatureAt(entry!.doc!, t.folderPath, null, photo)
+    if (to.kind === 'doc') {
+      const next = insertFeatureAt(entry!.doc!, to.folderPath, null, photo)
       if (!next || !editEntryDoc(entry!, next, { files, resources })) return false
     } else {
-      createLayerFromMoved({ feature: photo, styles: {}, styleMaps: {}, files, resources }, t.folderId)
+      createLayerFromMoved({ feature: photo, styles: {}, styleMaps: {}, files, resources }, to.folderId)
     }
   }
   usePhotoDraft.setState({ draft: null }) // 画像の Blob URL は、文書の resources が使うので解放しない
@@ -882,20 +883,20 @@ function cancelOtherDrafts(): void {
  */
 export function commitModelDraft(draft: ModelDraft, data: DataEdit[] = []): boolean {
   if (!canCommitModel(draft)) return false
-  const t = draft.target
-  const entry = t.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === t.entryId) : undefined
-  if (t.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
-  const name = draft.name.trim() || DEFAULT_MODEL_NAME
-  if (t.kind === 'edit') {
-    const next = updateModelAt(entry!.doc!, t.path, { name: draft.name, description: draft.description, geom: draft.geom })
+  const to = draft.target
+  const entry = to.kind !== 'panel' ? useKmlStore.getState().entries.find((e) => e.id === to.entryId) : undefined
+  if (to.kind !== 'panel' && (!entry?.doc || entry.parent)) return false
+  const name = draft.name.trim() || t(DEFAULT_MODEL_NAME)
+  if (to.kind === 'edit') {
+    const next = updateModelAt(entry!.doc!, to.path, { name: draft.name, description: draft.description, geom: draft.geom })
     if (!next || !editEntryDoc(entry!, applyDataEdits(next, data), { files: draft.files })) return false
   } else {
     const placemark: Placemark = { kind: 'Placemark', name, description: draft.description.trim() ? draft.description : undefined, visibility: true, open: false, geometry: draft.geom }
-    if (t.kind === 'doc') {
-      const next = insertFeatureAt(entry!.doc!, t.folderPath, null, placemark)
+    if (to.kind === 'doc') {
+      const next = insertFeatureAt(entry!.doc!, to.folderPath, null, placemark)
       if (!next || !editEntryDoc(entry!, next, { files: draft.files })) return false
     } else {
-      createLayerFromMoved({ feature: placemark, styles: {}, styleMaps: {}, files: draft.files, resources: {} }, t.folderId)
+      createLayerFromMoved({ feature: placemark, styles: {}, styleMaps: {}, files: draft.files, resources: {} }, to.folderId)
     }
   }
   useModelDraft.getState().cancel()
@@ -919,7 +920,7 @@ export function startTourDraft(to: { kind: 'doc'; entryId: string; folderPath: F
     target = { ...to, lineage: entry.lineage ?? entry.id, folder: folder as Folder }
   } else target = to
   useKmlTourStore.getState().stop()
-  useTourDraft.getState().start({ target, tag: 'gx:Tour', name: DEFAULT_TOUR_NAME, description: '', entries: [] })
+  useTourDraft.getState().start({ target, tag: 'gx:Tour', name: t(DEFAULT_TOUR_NAME), description: '', entries: [] })
 }
 
 /** 既存のツアーの編集を始める。始められなければ false */
@@ -941,35 +942,35 @@ export function startTourEdit(entryId: string, path: FeaturePath): boolean {
 
 /** ツアーの下書きを確定する（OK）。data は「拡張データ」タブの変更。確定できたら true（下書きを閉じる） */
 export function commitTourDraft(draft: TourDraft, data: DataEdit[] = []): boolean {
-  const t = draft.target
-  const entry = t.kind === 'panel' ? undefined : editableEntry(t.entryId, t.lineage)
-  if (t.kind !== 'panel' && !entry) return false
+  const to = draft.target
+  const entry = to.kind === 'panel' ? undefined : editableEntry(to.entryId, to.lineage)
+  if (to.kind !== 'panel' && !entry) return false
   const ns = { ...entry?.doc?.namespaces }
-  const base: Tour = t.kind === 'edit' ? t.original : { kind: 'Tour', tag: draft.tag, visibility: true, open: false, items: [] }
+  const base: Tour = to.kind === 'edit' ? to.original : { kind: 'Tour', tag: draft.tag, visibility: true, open: false, items: [] }
   const description = draft.description.trim() ? draft.description : undefined
-  const tour = writePlaylist({ ...base, name: draft.name.trim() || DEFAULT_TOUR_NAME, description }, draft.entries, ns)
+  const tour = writePlaylist({ ...base, name: draft.name.trim() || t(DEFAULT_TOUR_NAME), description }, draft.entries, ns)
   // 使っていない音声ファイルは、同梱しない
   const used = new Set(tour.items.flatMap((i) => (i.type === 'sound' ? [resourceKey(i.href, draft.resources)] : [])))
   const pick = <T,>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([name]) => used.has(name)))
   const extra = { files: pick(draft.files), resources: pick(draft.resources) }
   const withNs = (doc: KmlDocument): KmlDocument => ({ ...doc, ...(Object.keys(ns).length ? { namespaces: { ...doc.namespaces, ...ns } } : {}) })
 
-  if (t.kind === 'panel') {
-    createLayerFromMoved({ feature: tour, styles: {}, styleMaps: {}, ...extra, namespaces: ns }, t.folderId)
+  if (to.kind === 'panel') {
+    createLayerFromMoved({ feature: tour, styles: {}, styleMaps: {}, ...extra, namespaces: ns }, to.folderId)
   } else {
     const doc = entry!.doc!
     let next: KmlDocument | null = null
-    if (t.kind === 'edit') {
+    if (to.kind === 'edit') {
       // 開いたときの地物を探して置き換える（位置は、ほかの編集でずれることがある）
-      const at = pathOf(doc.root, t.original)
+      const at = pathOf(doc.root, to.original)
       const rec = (f: Feature): Feature => {
-        if (f === t.original) return tour
+        if (f === to.original) return tour
         return f.kind === 'Folder' || f.kind === 'Document' ? { ...f, children: f.children.map(rec) } : f
       }
       next = at && applyDataEdits({ ...doc, root: rec(doc.root) as KmlDocument['root'] }, data)
     } else {
       // フォルダの中身が変わっていたら、同じ位置の、同じ名前のフォルダへ
-      const at = pathOf(doc.root, t.folder) ?? (featureAtPath(doc, t.folderPath)?.name === t.folder.name ? t.folderPath : null)
+      const at = pathOf(doc.root, to.folder) ?? (featureAtPath(doc, to.folderPath)?.name === to.folder.name ? to.folderPath : null)
       next = at && insertFeatureAt(doc, at, null, tour)
     }
     if (!next || !editEntryDoc(entry!, withNs(next), extra)) return false

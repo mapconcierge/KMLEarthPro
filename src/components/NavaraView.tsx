@@ -27,6 +27,7 @@ import { loadedEntryIds, useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import { exaggerate, jumpDuration, useSettings } from '../store/settingsStore'
 import './NavaraView.css'
+import { t } from '../i18n'
 
 type InitState = 'idle' | 'loading' | 'ready' | 'error' | 'needs-reload'
 
@@ -550,25 +551,25 @@ export default function NavaraView({ visible }: Props) {
         ingestDrop(e.dataTransfer)
       }}
     >
-      {dragging && <div className="navara-drophint">KML / KMZ / フォルダをドロップして読み込み</div>}
+      {dragging && <div className="navara-drophint">{t('KML / KMZ / フォルダをドロップして読み込み')}</div>}
       {initState === 'loading' && (
         <div className="navara-overlay">
           <span className="navara-spinner" />
-          <span>Navara 3D を初期化中…</span>
+          <span>{t('Navara 3D を初期化中…')}</span>
         </div>
       )}
       {initState === 'needs-reload' && (
         <div className="navara-overlay navara-error">
-          <strong>ページを再読み込みしています…</strong>
-          <span>セキュリティポリシーを適用中です</span>
+          <strong>{t('ページを再読み込みしています…')}</strong>
+          <span>{t('セキュリティポリシーを適用中です')}</span>
         </div>
       )}
       {initState === 'error' && (
         <div className="navara-overlay navara-error">
-          <strong>Navara 初期化エラー</strong>
+          <strong>{t('Navara 初期化エラー')}</strong>
           <code>{errorMsg}</code>
           <button className="navara-retry-btn" onClick={() => window.location.reload()}>
-            再読み込み
+            {t('再読み込み')}
           </button>
         </div>
       )}

@@ -4,6 +4,7 @@ import { bearingTo, destination } from '../kml/photo-overlay'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { useModelDraft } from '../store/modelDraftStore'
+import { t } from '../i18n'
 
 type Pt = [number, number] | null
 const isMapCanvas = (t: EventTarget | null): boolean => t instanceof HTMLCanvasElement && !!t.closest('.map-area')
@@ -186,9 +187,9 @@ export default function ModelDraftLayer() {
       <svg className="path-svg" aria-hidden="true">
         {point && head && <line x1={point[0]} y1={point[1]} x2={head[0]} y2={head[1]} stroke="#7eb8f7" strokeWidth={2} />}
       </svg>
-      {head && <div className="ov-handle ph-heading" data-testid="model-heading" style={{ left: head[0], top: head[1] }} title="ドラッグして、向き（heading）を変える" {...handleProps('head')} />}
+      {head && <div className="ov-handle ph-heading" data-testid="model-heading" style={{ left: head[0], top: head[1] }} title={t('ドラッグして、向き（heading）を変える')} {...handleProps('head')} />}
       {point && (
-        <div className="ov-handle ph-point" data-testid="model-point" style={{ left: point[0], top: point[1] }} title="モデルの原点。ドラッグして移動（地図をクリックしても置けます）" {...handleProps('point')}>
+        <div className="ov-handle ph-point" data-testid="model-point" style={{ left: point[0], top: point[1] }} title={t('モデルの原点。ドラッグして移動（地図をクリックしても置けます）')} {...handleProps('point')}>
           ◎
         </div>
       )}

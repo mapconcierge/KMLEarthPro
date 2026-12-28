@@ -1,6 +1,7 @@
 import { useEngineStore } from '../store/engineStore'
 import CameraStatus from './CameraStatus'
 import './Statusbar.css'
+import { t } from '../i18n'
 
 const REPO_URL = 'https://github.com/mapconcierge/KMLEarthPro'
 
@@ -17,8 +18,8 @@ export default function Statusbar() {
     <footer className="statusbar">
       <CameraStatus />
       <span className="status-sep" />
-      <span className="status-item status-keys" title="ショートカットキー（3 エンジン共通）: N = 北を上に向ける、U = カメラを直下視にする、R = 北を上＆直下視">
-        <kbd>N</kbd> 北 <kbd>U</kbd> 直下 <kbd>R</kbd> リセット
+      <span className="status-item status-keys" title={t('ショートカットキー（3 エンジン共通）: N = 北を上に向ける、U = カメラを直下視にする、R = 北を上＆直下視')}>
+        <kbd>N</kbd>{t(' 北 ')}<kbd>U</kbd>{t(' 直下 ')}<kbd>R</kbd>{t(' リセット')}
       </span>
       <span className="status-item engine-label">{ENGINE_LABELS[engine]}</span>
       <a
@@ -26,8 +27,8 @@ export default function Statusbar() {
         href={REPO_URL}
         target="_blank"
         rel="noopener noreferrer"
-        title="GitHub リポジトリ"
-        aria-label="GitHub リポジトリを開く"
+        title={t('GitHub リポジトリ')}
+        aria-label={t('GitHub リポジトリを開く')}
       >
         {/* GitHub mark（Octicons mark-github, MIT） */}
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor">

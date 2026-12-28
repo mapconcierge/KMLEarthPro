@@ -15,6 +15,7 @@ import { useEngineStore } from './engineStore'
 import { useKmlStore } from './kmlStore'
 import { useLayerStore } from './layerStore'
 import { cancelVisit } from './tourVisit'
+import { t } from '../i18n'
 
 const HEIGHT_TIMEOUT_MS = 2500
 
@@ -241,7 +242,7 @@ export const useKmlTourStore = create<State>((set, get) => {
       const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
       const f = entry?.doc && featureAtPath(entry.doc, path)
       if (f?.kind !== 'Tour') return
-      await run_({ entryId, path, name: f.name?.trim() || '(ツアー)', items: f.items, resources: entry!.resources, baseUrl: entry!.base?.url })
+      await run_({ entryId, path, name: f.name?.trim() || t('(ツアー)'), items: f.items, resources: entry!.resources, baseUrl: entry!.base?.url })
     },
 
     preview: (name, items, source) => run_({ entryId: null, path: [], name, items, ...source }),

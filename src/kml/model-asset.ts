@@ -3,6 +3,7 @@
 import { modelRefs } from './doc-edit'
 import { glbJson, hasGltfLines, prepareCollada, stripGlbEdges, stripGltfEdges } from './model-lines'
 import type { ModelGeom } from './types'
+import { t } from '../i18n'
 
 export interface AssetContext {
   /** KMZ の同梱ファイル（KML 基準のパス → 中身） */
@@ -39,7 +40,7 @@ const lookup = (files: AssetContext['files'], path: string | undefined) => (path
 
 async function fetchBytes(url: string): Promise<Uint8Array> {
   const res = await fetch(url)
-  if (!res.ok) throw new Error(`取得できません（HTTP ${res.status}）: ${url.slice(0, 200)}`)
+  if (!res.ok) throw new Error(t('取得できません（HTTP {0}）: {1}', res.status, url.slice(0, 200)))
   return new Uint8Array(await res.arrayBuffer())
 }
 
@@ -60,16 +61,16 @@ export const modelHasLines = (url: string) => withLines.has(url)
 /** モデルの Link を読み込んで、描画に使う blob URL を返す。同じ内容は 1 回だけ作る */
 export async function loadModelAsset(g: Pick<ModelGeom, 'link' | 'aliases'>, ctx: AssetContext): Promise<string> {
   const href = g.link?.href?.trim()
-  if (!href) throw new Error('モデルのファイル（Link の href）がありません')
+  if (!href) throw new Error(t('モデルのファイル（Link の href）がありません'))
   const local = isUrl(href) ? undefined : joinPath('', href)
   let main = lookup(ctx.files, local)
   let mainUrl: string | undefined
   if (!main) {
-    if (!isUrl(href) && !ctx.baseUrl) throw new Error(`モデルのファイルが見つかりません: ${href}`)
+    if (!isUrl(href) && !ctx.baseUrl) throw new Error(t('モデルのファイルが見つかりません: {0}', href))
     mainUrl = new URL(href, ctx.baseUrl).href
     main = await fetchBytes(mainUrl)
   }
-  if (main.length > MAX_MODEL_BYTES) throw new Error(`モデルが大きすぎます（上限 ${MAX_MODEL_BYTES / 1024 / 1024} MB）`)
+  if (main.length > MAX_MODEL_BYTES) throw new Error(t('モデルが大きすぎます（上限 {0} MB）', MAX_MODEL_BYTES / 1024 / 1024))
 
   /** モデルの中の参照名を、中身にする。ResourceMap の Alias（targetHref は KML 基準）を先に使う */
   const resolveRef = async (raw: string): Promise<Uint8Array | undefined> => {
@@ -87,7 +88,7 @@ export async function loadModelAsset(g: Pick<ModelGeom, 'link' | 'aliases'>, ctx
 
   const head = new TextDecoder().decode(main.subarray(0, 4096))
   const format = head.startsWith('glTF') ? 'glb' : /<COLLADA[\s>]/.test(head) ? 'dae' : head.trimStart().startsWith('{') ? 'gltf' : undefined
-  if (!format) throw new Error('対応していない形式です（.glb・.gltf・.dae に対応）')
+  if (!format) throw new Error(t('対応していない形式です（.glb・.gltf・.dae に対応）'))
 
   const refs = format === 'glb' ? [] : modelRefs(format === 'dae' ? 'm.dae' : 'm.gltf', new TextDecoder().decode(main)).map(unescapeXml)
   const side = new Map<string, Uint8Array>()
@@ -95,7 +96,7 @@ export async function loadModelAsset(g: Pick<ModelGeom, 'link' | 'aliases'>, ctx
     const bytes = await resolveRef(ref).catch(() => undefined)
     if (bytes) side.set(ref, bytes)
     // テクスチャの欠けた COLLADA は、色だけで描く。glTF は、バッファが欠けると読めないので、失敗にする
-    else if (format === 'gltf') throw new Error(`モデルが参照するファイルがありません: ${ref}`)
+    else if (format === 'gltf') throw new Error(t('モデルが参照するファイルがありません: {0}', ref))
   }
 
   const parts = [main, ...[...side].flatMap(([name, bytes]) => [new TextEncoder().encode(name), bytes])]

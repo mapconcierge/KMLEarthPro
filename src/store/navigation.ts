@@ -3,9 +3,9 @@
 
 import { pivotFromPose, type GeoPoint } from '../kml/camera-reset'
 import type { CameraPose } from '../kml/camera'
-import { boxZoomPose, dragPose, SCHEME_ACTIONS, type DragAction } from '../kml/nav-scheme'
+import { boxZoom, dragPose, SCHEME_ACTIONS, type DragAction } from '../kml/nav-scheme'
 import { useCameraStore, type CameraAccess } from './cameraStore'
-import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
+import { animateCamera, cancelCameraAnimation, withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
 import { useSettings } from './settingsStore'
 
@@ -92,7 +92,8 @@ function drag(e: PointerEvent, action: DragAction, access: CameraAccess): void {
       if (box) {
         if (Math.abs(dx) < 6 || Math.abs(dy) < 6) return
         const center = await groundAt(access, x0 - rect.left + dx / 2, y0 - rect.top + dy / 2)
-        if (center) await access.set(boxZoomPose(start, pivot!, center, Math.max(Math.abs(dx) / rect.width, Math.abs(dy) / rect.height)), center.height)
+        const zoom = center && boxZoom(start, pivot!, center, Math.max(Math.abs(dx) / rect.width, Math.abs(dy) / rect.height))
+        if (zoom) await animateCamera(access, zoom.duration, zoom.at)
       } else if (action.kind !== 'none') await access.set(poseNow(), orbit ? pivot!.height : undefined)
     })
   }

@@ -1,20 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useEngineStore } from '../store/engineStore'
 import { linkKey, useKmlStore } from '../store/kmlStore'
-import { copyToClipboard, useClipboard } from '../store/clipboardStore'
+import { useClipboard } from '../store/clipboardStore'
 import { TREE_DRAG_MIME, useTreeDrag } from '../store/treeDragStore'
-import { descendantCount, extractFeature, isDropAllowed, removeFeatureAt, renameFeatureAt } from '../kml/doc-edit'
-import { clipFromFeature } from '../kml/clipboard'
-import { addKmlFolder, editEntryDoc, moveFeatureAction, pasteAtFeature, startOverlayDraft, startOverlayEdit, startPathDraft, startPathEdit, startModelDraft, startModelEdit, startPhotoDraft, startPhotoEdit, startPlacemarkDraft, startPlacemarkEdit, startTourDraft, startTourEdit } from '../kml/entry-actions'
-import { saveFeature } from '../kml/save'
+import { isDropAllowed } from '../kml/doc-edit'
+import { addSubmenu, copy, openProperties, paste, remove, save, type PlaceTarget } from '../kml/placeCommands'
+import { moveFeatureAction } from '../kml/entry-actions'
 import { featureAtPath, resolveFlyView, type FeaturePath } from '../kml/target'
 import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
 import { useKmlTourStore } from '../store/kmlTourStore'
-import FeaturePropertiesDialog from './FeaturePropertiesDialog'
-import PlacemarkPropertiesDialog from './PlacemarkPropertiesDialog'
 import KmlContextMenu from './KmlContextMenu'
 import './KmlTree.css'
-import { applyDataEdits } from '../kml/data-edit'
 
 /** 1 フォルダで一度に描画する子の上限（数千件の Placemark でサイドバーが重くなるのを防ぐ） */
 const MAX_CHILDREN_RENDERED = 200
@@ -95,24 +91,8 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
   const readOnly = !!entry?.parent
   const clip = useClipboard((s) => s.clip)
   const [menu, setMenu] = useState<{ x: number; y: number; path: FeaturePath } | null>(null)
-  const [propsPath, setPropsPath] = useState<FeaturePath | null>(null)
-  // 文書を編集すると ID が変わり、同じ位置が別の項目を指すことがあるので、開いているプロパティは閉じる
-  useEffect(() => setPropsPath(null), [entryId])
   const menuFeature = menu ? featureAtPath(doc, menu.path) : undefined
-  const propsFeature = propsPath ? featureAtPath(doc, propsPath) : undefined
-  const label = (f: Feature) => f.name?.trim() || '(名称なし)'
-  const remove = (path: FeaturePath, f: Feature) => {
-    if (!entry) return
-    const n = descendantCount(f)
-    const msg = n > 0 ? `「${label(f)}」と、中の ${n} 件を削除しますか？` : `「${label(f)}」を削除しますか？`
-    if (!window.confirm(`${msg}\n（読み込んだ内容から外れます。元のファイルは変わりません）`)) return
-    const next = removeFeatureAt(doc, path)
-    if (next) editEntryDoc(entry, next)
-  }
-  const save = (path: FeaturePath, format: 'kml' | 'kmz') => {
-    const part = entry && extractFeature(doc, path)
-    if (entry && part) saveFeature(entry, part, format)
-  }
+  const menuTarget: PlaceTarget | null = menu && menuFeature && entry ? { kind: 'item', entry: { ...entry, doc }, path: menu.path, feature: menuFeature } : null
   const sel = useKmlStore((s) => s.selection)
   const selected = sel?.id === entryId ? sel.path.join('/') : null
   const setSelected = (key: string) =>
@@ -121,77 +101,20 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
   return (
     <ul className="kml-tree">
       <Children entryId={entryId} doc={doc} parent={root} path={[]} selected={selected} setSelected={setSelected} onFly={onFly} onContext={(path, x, y) => setMenu({ x, y, path })} />
-      {menu && menuFeature && (
+      {menu && menuTarget && menuFeature && (
         <KmlContextMenu
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            ...(menuFeature.kind === 'Folder' || menuFeature.kind === 'Document'
-              ? [
-                  {
-                    label: '追加',
-                    disabled: readOnly,
-                    submenu: [
-                      {
-                        label: 'フォルダを作成',
-                        onSelect: () => {
-                          const name = window.prompt('フォルダ名', '新しいフォルダ')
-                          if (name !== null && entry) addKmlFolder(entry, menu.path, name)
-                        },
-                      },
-                      { label: '目印', onSelect: () => entry && void startPlacemarkDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
-                      { label: 'パス', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
-                      { label: 'ポリゴン', onSelect: () => entry && startPathDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }, 'polygon') },
-                      { label: 'イメージ オーバーレイ', onSelect: () => entry && void startOverlayDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
-                      { label: 'フォト オーバーレイ', onSelect: () => entry && void startPhotoDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
-                      { label: '3Dモデル', onSelect: () => entry && void startModelDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
-                      { label: 'ツアー', onSelect: () => entry && startTourDraft({ kind: 'doc', entryId: entry.id, folderPath: menu.path }) },
-                    ],
-                  },
-                ]
-              : []),
-            { label: 'コピー', onSelect: () => entry && copyToClipboard(clipFromFeature(entry, menu.path)) },
-            { label: '貼り付け', disabled: readOnly || !clip, onSelect: () => entry && pasteAtFeature(entry.id, menu.path) },
-            { label: '削除', danger: true, disabled: readOnly, onSelect: () => remove(menu.path, menuFeature) },
-            { label: '場所をKML保存...', onSelect: () => save(menu.path, 'kml') },
-            { label: '場所をKMZ保存...', onSelect: () => save(menu.path, 'kmz') },
-            {
-              label: 'プロパティ/情報を取得',
-              onSelect: () => {
-                // 編集できる Point の Placemark は、「追加 ▸ 目印」と同じダイアログ・ピン（地図上でドラッグして位置を変えられる）。それ以外は、従来のダイアログ
-                if (!entry || readOnly) return setPropsPath(menu.path)
-                // ツアーは、ツアーのエディタ
-                if (startTourEdit(entry.id, menu.path)) return
-                // Point は目印の編集、LineString はパスの編集（どちらも、地図の上で編集できる）。ほかは従来のダイアログ
-                // GroundOverlay は、イメージ オーバーレイの編集（位置を、地図の上で直せる）
-                void startModelEdit(entry.id, menu.path)
-                  .then((started) => started || startPlacemarkEdit(entry.id, menu.path))
-                  .then((started) => started || startPathEdit(entry.id, menu.path))
-                  .then((started) => started || startOverlayEdit(entry.id, menu.path))
-                  .then((started) => started || startPhotoEdit(entry.id, menu.path))
-                  .then((started) => !started && setPropsPath(menu.path))
-              },
-            },
+            ...(menuFeature.kind === 'Folder' || menuFeature.kind === 'Document' ? [{ label: '追加', disabled: readOnly, submenu: addSubmenu(menuTarget) }] : []),
+            { label: 'コピー', onSelect: () => copy(menuTarget) },
+            { label: '貼り付け', disabled: readOnly || !clip, onSelect: () => paste(menuTarget) },
+            { label: '削除', danger: true, disabled: readOnly, onSelect: () => remove(menuTarget) },
+            { label: '場所をKML保存...', onSelect: () => save(menuTarget, 'kml') },
+            { label: '場所をKMZ保存...', onSelect: () => save(menuTarget, 'kmz') },
+            { label: 'プロパティ/情報を取得', onSelect: () => openProperties(menuTarget) },
           ]}
-        />
-      )}
-      {propsPath && propsFeature && propsFeature.kind === 'Placemark' && propsFeature.geometry?.type === 'Point' && entry && (
-        <PlacemarkPropertiesDialog key={propsPath.join('/')} entryId={entry.id} path={propsPath} feature={propsFeature} readOnly={readOnly} onClose={() => setPropsPath(null)} />
-      )}
-      {propsPath && propsFeature && !(propsFeature.kind === 'Placemark' && propsFeature.geometry?.type === 'Point') && (
-        <FeaturePropertiesDialog
-          key={propsPath.join('/')}
-          feature={propsFeature}
-          doc={doc}
-          path={propsPath}
-          readOnly={readOnly}
-          onClose={() => setPropsPath(null)}
-          onApply={(props, data) => {
-            const next = renameFeatureAt(doc, propsPath, props)
-            if (next && entry) editEntryDoc(entry, applyDataEdits(next, data))
-            setPropsPath(null)
-          }}
         />
       )}
     </ul>
@@ -241,12 +164,13 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
   const canFly = useMemo(() => resolveFlyView(doc, path) !== undefined, [doc, path])
   const fly = () => {
     setSelected(key)
-    onFly?.(path)
+    if (canFly) onFly?.(path)
   }
   const ctx = onContext
     ? (e: React.MouseEvent) => {
         e.preventDefault()
         e.stopPropagation()
+        setSelected(key)
         onContext(path, e.clientX, e.clientY)
       }
     : undefined
@@ -280,7 +204,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
   if (feature.kind === 'Placemark' || feature.kind === 'GroundOverlay' || feature.kind === 'ScreenOverlay' || feature.kind === 'PhotoOverlay') {
     return (
       <li className={`kml-tree-item${dnd.cls}`} ref={ref} onContextMenu={ctx} {...dnd.props}>
-        <button className={cls} aria-disabled={!canFly || !onFly} onClick={canFly && onFly ? fly : undefined} title={label}>
+        <button className={cls} aria-disabled={!canFly || !onFly} onClick={fly} title={label}>
           <span className="kml-tree-icon">{feature.kind === 'GroundOverlay' ? '▨' : feature.kind === 'ScreenOverlay' ? '▭' : feature.kind === 'PhotoOverlay' ? '▣' : feature.kind === 'Placemark' && feature.geometry?.type === 'Model' ? '⬢' : '●'}</span>
           {label}
         </button>
@@ -298,7 +222,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
         >
           {open ? '▾' : '▸'}
         </button>
-        <button className={cls} aria-disabled={!canFly || !onFly} onClick={canFly && onFly ? fly : undefined} title={label}>
+        <button className={cls} aria-disabled={!canFly || !onFly} onClick={fly} title={label}>
           {label}
           <span className="kml-tree-count">{childrenOf(feature).length}</span>
         </button>
@@ -351,7 +275,7 @@ function LinkNode({ entryId, path, label, cls, canFly, fly, liRef, onContextMenu
         >
           {derived?.doc ? (open ? '▾' : '▸') : ''}
         </button>
-        <button className={cls} aria-disabled={!canFly} onClick={canFly ? fly : undefined} title={state?.message ?? label}>
+        <button className={cls} aria-disabled={!canFly} onClick={fly} title={state?.message ?? label}>
           <span className="kml-tree-icon">⛓</span>
           {label}
           {status && <span className={`kml-tree-linkstate ${state?.status}`}>{status}</span>}

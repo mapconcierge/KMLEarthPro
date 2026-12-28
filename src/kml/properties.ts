@@ -1,3 +1,5 @@
+import { positionText } from './format'
+import { useSettings } from '../store/settingsStore'
 import type { KmlEntry } from '../store/kmlStore'
 import { findInitialView } from './camera'
 import { childrenOf, type AbstractView, type Feature, type KmlDocument } from './types'
@@ -67,7 +69,7 @@ export function featureInfo(f: Feature): [string, string][] {
       if (g) {
         rows.push(['形状', GEOMETRY_LABEL[g.type]])
         const first = g.type === 'Point' || g.type === 'Model' ? g.coordinates : g.type === 'LineString' ? g.coordinates[0] : g.type === 'Polygon' ? g.outer[0] : undefined
-        if (first) rows.push(['座標', `経度 ${+first[0].toFixed(6)}・緯度 ${+first[1].toFixed(6)}${g.type === 'Point' || g.type === 'Model' ? '' : '（最初の点）'}`])
+        if (first) rows.push(['座標', `${positionText(first[0], first[1], useSettings.getState().coordFormat, 6)}${g.type === 'Point' || g.type === 'Model' ? '' : '（最初の点）'}`])
         if (g.type === 'Model' && g.link?.href) rows.push(['モデル', g.link.href])
       }
       break
@@ -90,9 +92,9 @@ export function featureInfo(f: Feature): [string, string][] {
       break
     case 'PhotoOverlay':
       rows.push(['画像', f.href ?? '（なし）'], ['形状', f.shape ?? 'rectangle'])
-      if (f.point) rows.push(['写真の位置', `経度 ${+f.point.coordinates[0].toFixed(6)}・緯度 ${+f.point.coordinates[1].toFixed(6)}`])
+      if (f.point) rows.push(['写真の位置', positionText(f.point.coordinates[0], f.point.coordinates[1], useSettings.getState().coordFormat, 6)])
       break
   }
-  if (f.view) rows.push(['視点', `${f.view.kind} 経度 ${+f.view.longitude.toFixed(5)}・緯度 ${+f.view.latitude.toFixed(5)}`])
+  if (f.view) rows.push(['視点', `${f.view.kind} ${positionText(f.view.longitude, f.view.latitude, useSettings.getState().coordFormat, 5)}`])
   return rows
 }

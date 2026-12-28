@@ -84,7 +84,7 @@ test('ツリーの地物を、パネルのフォルダ（保留・作ったフ�
   await expect.poll(() => rendered(page).then((r) => r.length), { timeout: 60_000 }).toBe(1)
   // パネルにフォルダ「旅行」を作る
   await page.locator('.folder', { has: page.locator('.folder-header', { hasText: '保留' }) }).first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   page.once('dialog', (d) => void d.accept('旅行'))
   await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
   const header = page.locator('.folder', { has: page.locator('.folder-header', { hasText: '旅行' }) }).first()

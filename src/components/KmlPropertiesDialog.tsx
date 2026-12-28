@@ -6,6 +6,8 @@ import { editEntryDoc, updateEntryProperties } from '../kml/entry-actions'
 import { useKmlStore, type KmlEntry } from '../store/kmlStore'
 import FloatingDialog from './FloatingDialog'
 import DataTabs from './DataTabs'
+import { formatLength, positionText } from '../kml/format'
+import { useSettings } from '../store/settingsStore'
 import { useDataTable } from './useDataTable'
 
 interface Props {
@@ -14,7 +16,6 @@ interface Props {
 }
 
 const ROOT: number[] = []
-const fmt = (n: number, d = 5) => (d > 0 ? n.toFixed(d).replace(/\.?0+$/, '') : String(Math.round(n)))
 
 /** 「プロパティ/情報を取得」。名前と説明を編集でき（OK で反映）、読み込んだ KML の情報を読み取り専用で出す */
 export default function KmlPropertiesDialog({ entry, onClose }: Props) {
@@ -27,6 +28,8 @@ export default function KmlPropertiesDialog({ entry, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   const data = useDataTable(entry.doc, ROOT)
+  const format = useSettings((s) => s.coordFormat)
+  const units = useSettings((s) => s.units)
   if (!props) return null
   const { counts, view } = props
   const apply = () => {
@@ -67,7 +70,7 @@ export default function KmlPropertiesDialog({ entry, onClose }: Props) {
         <dt>視点</dt>
         <dd>
           {view
-            ? `${view.kind === 'LookAt' ? 'LookAt' : 'Camera'} 経度 ${fmt(view.longitude)}・緯度 ${fmt(view.latitude)}${view.kind === 'LookAt' ? `・距離 ${fmt(view.range, 0)} m` : `・高度 ${fmt(view.altitude, 0)} m`}`
+            ? `${view.kind === 'LookAt' ? 'LookAt' : 'Camera'} ${positionText(view.longitude, view.latitude, format, 5)}${view.kind === 'LookAt' ? `・距離 ${formatLength(view.range, units, 0)}` : `・高度 ${formatLength(view.altitude, units, 0)}`}`
             : '（なし。範囲から自動で決まります）'}
         </dd>
       </dl>

@@ -44,7 +44,7 @@ async function settledTip(page: Page, timeout = 20_000) {
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'プロパティ' })
 const addMarker = async (page: Page) => {
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: '目印', exact: true }).click()
 }
 
@@ -158,7 +158,7 @@ test('既定は黄色のピン・スタイルの変更・パネルのフォル�
 
   // パネルのフォルダ（保留）の「追加 ▸ 目印」: OK で、新しい KML レイヤー（名前＝目印の名前）
   await page.locator('.folder', { has: page.locator('.folder-header', { hasText: '保留' }) }).first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: '目印', exact: true }).click()
   await dlg.getByLabel('名前').fill('パネルの目印')
   await dlg.getByRole('button', { name: 'OK' }).click()

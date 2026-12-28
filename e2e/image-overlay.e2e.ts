@@ -21,7 +21,7 @@ const storeEntry = (page: Page) =>
 const overlayOf = async (page: Page) => (await storeEntry(page)).children.find((c: any) => c.kind === 'GroundOverlay')
 const addMenu = async (page: Page) => {
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'イメージ オーバーレイ', exact: true }).click()
 }
 const open = async (page: Page) => {

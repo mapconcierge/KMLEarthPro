@@ -40,7 +40,7 @@ const open = async (page: Page) => {
   await dropText(page, 'A.kml', A)
   await page.waitForTimeout(3000)
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'イメージ オーバーレイ', exact: true }).click()
 }
 const pick = async (page: Page, files: ReturnType<typeof png>[]) => {

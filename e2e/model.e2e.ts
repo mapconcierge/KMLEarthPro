@@ -104,7 +104,7 @@ const lookDown = async (page: Page, engine: string) => {
 
 async function addModel(page: Page, file: string) {
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: '3Dモデル', exact: true }).click()
   await expect(dialog(page)).toContainText('新しい 3D モデル')
   await expect(dialog(page).getByRole('button', { name: 'OK' })).toBeDisabled()

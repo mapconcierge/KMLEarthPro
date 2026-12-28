@@ -31,6 +31,8 @@ import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILE_SIZE, EOX_TILES } from '..
 import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
+import { jumpDuration, useSettings } from '../store/settingsStore'
+import { isImperial } from '../kml/format'
 import './MapView.css'
 
 // MapLibre 6 が既定で組み立てるワーカー URL はバンドル後に解決できず
@@ -112,9 +114,13 @@ export default function MapView() {
     }
     const applyTerrain = () => {
       const on = useLayerStore.getState().terrain
-      if (map.getSource(TERRAIN_SOURCE)) map.setTerrain(on ? { source: TERRAIN_SOURCE, exaggeration: 1 } : null)
+      if (map.getSource(TERRAIN_SOURCE)) map.setTerrain(on ? { source: TERRAIN_SOURCE, exaggeration: useSettings.getState().exaggeration } : null)
       if (map.getLayer(HILLSHADE_LAYER)) map.setLayoutProperty(HILLSHADE_LAYER, 'visibility', on ? 'visible' : 'none')
     }
+    const unsubscribeSettings = useSettings.subscribe((s, prev) => {
+      if (s.units !== prev.units) scale.setUnit(isImperial(s.units) ? 'imperial' : 'metric')
+      if (s.exaggeration !== prev.exaggeration) applyTerrain()
+    })
     const unsubscribeLayers = useLayerStore.subscribe((s, prev) => {
       if (s.basemap !== prev.basemap || s.globalBuildings !== prev.globalBuildings) applyBasemap()
       if (s.eox !== prev.eox) applyEox()
@@ -174,7 +180,8 @@ export default function MapView() {
 
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right')
     map.addControl(new GlobeControl(), 'top-right')
-    map.addControl(new ScaleControl(), 'bottom-right')
+    const scale = new ScaleControl({ unit: isImperial(useSettings.getState().units) ? 'imperial' : 'metric' })
+    map.addControl(scale, 'bottom-right')
 
     // 3 エンジンのカメラ位置をそろえるための換算（kml/camera.ts の poseToCenterZoom / centerZoomToPose）。
     // 地面の楕円体高 = MapLibre の地形標高（ジオイド基準）+ ジオイド高 N。N は取得済みのものを使い、無ければ直前の値
@@ -309,7 +316,7 @@ export default function MapView() {
       const [h, n] = await Promise.all([waitForSize(), geoidOrZero(pose.lng, pose.lat)])
       const target = place.ground
       const v = poseToCenterZoom(pose, h, target === undefined ? groundAt(n) : () => target, 85)
-      map.flyTo({ center: v.center, zoom: v.zoom, pitch: v.pitch, bearing: v.bearing, duration: FLY_DURATION_MS })
+      map.flyTo({ center: v.center, zoom: v.zoom, pitch: v.pitch, bearing: v.bearing, duration: jumpDuration(FLY_DURATION_MS) })
       if (target === undefined) map.once('moveend', () => refineWhenIdle(pose, h, n, v))
     })
 
@@ -492,7 +499,7 @@ export default function MapView() {
     map.on('mousemove', (e) => {
       map.getCanvas().style.cursor = kmlFeaturesAt(e.point).length ? 'pointer' : ''
     })
-    useKmlStore.getState().registerFlyer('2d-maplibre', (id, path) => flyToKml(id, path, FLY_DURATION_MS / 2))
+    useKmlStore.getState().registerFlyer('2d-maplibre', (id, path) => flyToKml(id, path, jumpDuration(FLY_DURATION_MS / 2)))
 
     // 2D/3D 切替の display:none や、レイアウト確定前の初期化で
     // コンテナが 0x0 のまま固定されるのを防ぐ
@@ -508,6 +515,7 @@ export default function MapView() {
       unsubscribeTime()
       detachModels()
       unsubscribeLayers()
+      unsubscribeSettings()
       unsubscribeEngine()
       useKmlStore.getState().setView(null)
       useKmlStore.getState().registerFlyer('2d-maplibre', null)

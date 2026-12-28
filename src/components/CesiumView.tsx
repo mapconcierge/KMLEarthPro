@@ -24,6 +24,7 @@ import { createCesiumModels } from '../adapters/cesium-model'
 import { IMAGERY_ATTRIBUTION_HTML, IMAGERY_MAX_ZOOM, IMAGERY_TILE_SIZE, IMAGERY_TILES } from '../adapters/mapterhorn-imagery'
 import { EOX_ATTRIBUTION_HTML, EOX_MAX_ZOOM, EOX_TILES } from '../adapters/eox-cloudless'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
+import { exaggerate, jumpDuration, useSettings } from '../store/settingsStore'
 import { sseForTilt } from './cesiumTuning'
 import { MvtImageryProvider } from './MvtImageryProvider'
 import './CesiumView.css'
@@ -161,7 +162,7 @@ function cesiumHeights(Cesium: typeof import('cesium'), viewer: Viewer, terrainR
         viewer.terrainProvider,
         points.map((p) => Cesium.Cartographic.fromDegrees(p.lng, p.lat)),
       )
-      return carto.map((c) => c.height)
+      return carto.map((c) => exaggerate(c.height))
     },
   }
 }
@@ -476,6 +477,11 @@ export default function CesiumView({ visible }: Props) {
       useLayerStore.subscribe((s, prev) => {
         if (s.terrain !== prev.terrain) applyTerrain()
       })
+      // 地形の起伏の強調度
+      viewer.scene.verticalExaggeration = useSettings.getState().exaggeration
+      useSettings.subscribe((s, prev) => {
+        if (s.exaggeration !== prev.exaggeration && !viewer.isDestroyed()) viewer.scene.verticalExaggeration = s.exaggeration
+      })
       // 初期カメラは日本の上空（真下、北が上）
       viewer.camera.setView({
         destination: Cesium.Cartesian3.fromDegrees(INITIAL_POSE.lng, INITIAL_POSE.lat, INITIAL_POSE.height),
@@ -599,7 +605,7 @@ export default function CesiumView({ visible }: Props) {
             pitch: Cesium.Math.toRadians(pose.pitch),
             roll: 0,
           },
-          duration: FLY_DURATION_MS / 1000,
+          duration: jumpDuration(FLY_DURATION_MS) / 1000,
         })
       })
 
@@ -625,14 +631,14 @@ export default function CesiumView({ visible }: Props) {
             const [p] = await Cesium.sampleTerrainMostDetailed(viewer.terrainProvider, [
               Cesium.Cartographic.fromDegrees(lng, lat),
             ])
-            return p?.height
+            return p?.height === undefined ? undefined : exaggerate(p.height)
           }))
         if (view?.kind === 'LookAt') {
           viewer.camera.flyToBoundingSphere(
             new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(view.longitude, view.latitude, view.altitude), 0),
             {
               offset: new Cesium.HeadingPitchRange(rad(view.heading), rad(Math.min(Math.max(view.tilt, 0), 90) - 90), view.range),
-              duration: 3,
+              duration: jumpDuration(3),
             },
           )
         } else if (view?.kind === 'Camera') {
@@ -643,11 +649,11 @@ export default function CesiumView({ visible }: Props) {
               pitch: rad(Math.min(Math.max(view.tilt, 0), 180) - 90),
               roll: rad(view.roll),
             },
-            duration: 3,
+            duration: jumpDuration(3),
           })
         } else if (ds && !path) {
           // 共通モデルに視点も範囲も無い（NetworkLink だけの KML など）ときは Cesium のデータ範囲へ
-          void viewer.flyTo(ds)
+          void viewer.flyTo(ds, { duration: jumpDuration(3) })
         }
       }
       // エンティティ（KmlDataSource）の最初の座標（経度, 緯度）。文書モデルの Placemark へ戻すのに使う
@@ -791,8 +797,7 @@ export default function CesiumView({ visible }: Props) {
       attachModels(createCesiumModels(Cesium, viewer)) // <Model>（3D モデル）
       // 「地形」の切り替え: 高度つき（relativeToGround・absolute）の文書は、読み込み時の標高で高さを決めているので、読み込み直す。
       // 視点は動かさない（redrawn）。高度つきのジオメトリを持たない文書は、そのまま
-      useLayerStore.subscribe((st, prev) => {
-        if (st.terrain === prev.terrain) return
+      const redrawElevated = () => {
         for (const [id, ds] of [...sourcesRef.current]) {
           const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
           if (!doc || !elevatedGeometries(doc).length) continue
@@ -803,6 +808,13 @@ export default function CesiumView({ visible }: Props) {
           redrawn.add(id)
         }
         syncKml()
+      }
+      useLayerStore.subscribe((st, prev) => {
+        if (st.terrain !== prev.terrain) redrawElevated()
+      })
+      // 起伏の強調度を変えたときも、地表からの高さが変わる
+      useSettings.subscribe((st, prev) => {
+        if (st.exaggeration !== prev.exaggeration && !viewer.isDestroyed()) redrawElevated()
       })
       // 地図クリックで Placemark を選ぶ。KmlDataSource のエンティティは文書モデルと別物なので、
       // 名前と最初の座標で文書モデルの Placemark へ戻す

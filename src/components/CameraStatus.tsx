@@ -3,16 +3,16 @@ import { geoidHeight, geoidHeightCached } from '../adapters/geoid'
 import { currentLookAt } from '../store/cameraLookAt'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
+import { formatLatLng, formatLength } from '../kml/format'
+import { useSettings } from '../store/settingsStore'
 
 /** カメラを読む間隔 */
 const POLL_MS = 100
 /** ジオイド高が取れなかった地点を、取り直すまでの間隔 */
 const GEOID_RETRY_MS = 5000
 
-const meters = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-
 interface Readout {
-  /** 「緯度,経度」（検索欄や地図サービスにそのまま貼れる形） */
+  /** 緯度・経度（設定の書式。度は「緯度,経度」で、検索欄や地図サービスにそのまま貼れる） */
   latLon: string
   /** 標高（楕円体高 − ジオイド高）。ジオイド高が無ければ「—」 */
   msl: string
@@ -30,6 +30,8 @@ export default function CameraStatus() {
   const [readout, setReadout] = useState<Readout>(EMPTY)
   const [copied, setCopied] = useState<'ok' | 'error' | null>(null)
   const [lookAt, setLookAt] = useState('')
+  const format = useSettings((s) => s.coordFormat)
+  const units = useSettings((s) => s.units)
 
   useEffect(() => {
     let requestedAt = 0
@@ -46,10 +48,10 @@ export default function CameraStatus() {
           })
         }
         next = {
-          latLon: `${pose.lat.toFixed(6)},${pose.lng.toFixed(6)}`,
-          msl: n === undefined ? '—' : `${meters(pose.height - n)} m`,
-          geoid: n === undefined ? '—' : `${n.toFixed(1)} m`,
-          height: `${meters(pose.height)} m`,
+          latLon: formatLatLng(pose.lat, pose.lng, format),
+          msl: n === undefined ? '—' : formatLength(pose.height - n, units),
+          geoid: n === undefined ? '—' : formatLength(n, units),
+          height: formatLength(pose.height, units),
           looking: pose.pitch < 0,
         }
       }
@@ -63,7 +65,7 @@ export default function CameraStatus() {
     read()
     const timer = setInterval(read, POLL_MS)
     return () => clearInterval(timer)
-  }, [engine])
+  }, [engine, format, units])
 
   useEffect(() => {
     if (!copied) return
@@ -94,7 +96,7 @@ export default function CameraStatus() {
   return (
     <>
       <span className="status-item" data-testid="camera-latlon" title="カメラの緯度,経度（WGS84）。値をクリックすると全体を選択します">
-        Lat,Lon(°): <span className="status-value">{readout.latLon}</span>
+        {format === 'utm' ? 'UTM' : format === 'mgrs' ? 'MGRS' : 'Lat,Lon(°)'}: <span className="status-value">{readout.latLon}</span>
       </span>
       <span className="status-item" data-testid="camera-msl" title="カメラの標高（ジオイド基準）= 楕円体高 − ジオイド高 N">
         標高: {readout.msl}（EGM2008 N={readout.geoid}）

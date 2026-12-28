@@ -25,6 +25,7 @@ import { unprojectByNewton } from '../kml/unproject'
 import { isGeometryEditing } from '../store/geometryEdit'
 import { loadedEntryIds, useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
+import { exaggerate, jumpDuration, useSettings } from '../store/settingsStore'
 import './NavaraView.css'
 
 type InitState = 'idle' | 'loading' | 'ready' | 'error' | 'needs-reload'
@@ -126,8 +127,13 @@ export default function NavaraView({ visible }: Props) {
       view.setCamera({ lng: INITIAL_POSE.lng, lat: INITIAL_POSE.lat, height: INITIAL_POSE.height, pitch: INITIAL_POSE.pitch, heading: INITIAL_POSE.heading })
       // 地形（DEM ソース）の標高。「地形」がオフのときは、平らな地球（標高 0 m）に合わせて 0 を返す
       // （高度つきの KML・カメラの換算・groundHeight が、見えている地球と一致する）。取得できなければ undefined（呼び出し側が 0 m 扱い）
+      // 地形レイヤー（起伏を描く層）。大縮尺のときだけ付ける（下の postUpdate）
+      let terrainLayer: ReturnType<typeof view.addLayer> | null = null
+      // 地形レイヤーがある間の標高は、強調後の値。無い間は元の値なので、ここで掛ける
       const heightsAt = async (points: { lat: number; lng: number }[]): Promise<(number | undefined)[]> =>
-        useLayerStore.getState().terrain ? (await view.sampleTerrainMostDetailed(dem, points)).map((r) => r.height) : points.map(() => 0)
+        useLayerStore.getState().terrain
+          ? (await view.sampleTerrainMostDetailed(dem, points)).map((r) => (terrainLayer || r.height === undefined ? r.height : exaggerate(r.height)))
+          : points.map(() => 0)
       // 画面操作・カメラ用の標高（unproject・groundHeight・飛行）。sampleTerrainMostDetailed は、マウスで動かしたあとなどに**完了しない**ことがある
       // （Navara 0.3.1 で確認。待ち続けると、画面の点から地表を求める処理・ショートカットが止まる）。そこで、待つのは SAMPLE_TIMEOUT_MS までにして、
       // 超えたら、しばらく（SAMPLE_PAUSE_MS）は標高を取りに行かず、直近に取れた標高（なければ 0 m）を返す。
@@ -228,15 +234,22 @@ export default function NavaraView({ visible }: Props) {
       })
       // terrain レイヤーはズームに応じて付け外しする（TERRAIN_ADD_ZOOM のコメント参照）。
       // ソース（dem）は常に持つので、標高の取得（sampleTerrainMostDetailed）はレイヤー無しでも使える
-      let terrainLayerId: string | null = null
+      // 強調度の変更は、地形レイヤーを更新する（作り直すと、削除の後始末で 1 倍に戻る）。
+      // Navara は変化があるときだけ描画し、postUpdate も回らないので、設定の変更を直接受ける
+      useSettings.subscribe((st, prev) => {
+        if (st.exaggeration === prev.exaggeration) return
+        terrainLayer?.update({ terrain: { exaggeration: st.exaggeration } })
+        view.forceUpdate()
+      })
       view.on('postUpdate', () => {
         const zoom = view.camera.zoom
         if (zoom === undefined) return
         const wanted = useLayerStore.getState().terrain // パネルの「地形」。オフなら、ズームによらず付けない（平らな地球）
-        if (!terrainLayerId && wanted && zoom >= TERRAIN_ADD_ZOOM) terrainLayerId = view.addLayer({ type: 'terrain', source: dem }).id
-        else if (terrainLayerId && (!wanted || zoom < TERRAIN_REMOVE_ZOOM)) {
-          view.deleteLayerById(terrainLayerId)
-          terrainLayerId = null
+        if (!terrainLayer && wanted && zoom >= TERRAIN_ADD_ZOOM) {
+          terrainLayer = view.addLayer({ type: 'terrain', source: dem, terrain: { exaggeration: useSettings.getState().exaggeration } })
+        } else if (terrainLayer && (!wanted || zoom < TERRAIN_REMOVE_ZOOM)) {
+          view.deleteLayerById(terrainLayer.id)
+          terrainLayer = null
         }
       })
 
@@ -346,7 +359,7 @@ export default function NavaraView({ visible }: Props) {
         const pose = placeToPose(place)
         void view.flyTo(
           { lng: pose.lng, lat: pose.lat, height: pose.height, pitch: pose.pitch, heading: 0 },
-          { duration: FLY_DURATION_MS },
+          { duration: jumpDuration(FLY_DURATION_MS) },
         )
       })
 
@@ -362,7 +375,7 @@ export default function NavaraView({ visible }: Props) {
         const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
         const box = containerRef.current
         const target = doc && resolveFlyView(doc, path, box ? box.clientWidth / Math.max(box.clientHeight, 1) : undefined)
-        if (target) void flyToNavaraView(view, target, FLY_DURATION_MS / 2, sampleTerrain)
+        if (target) void flyToNavaraView(view, target, jumpDuration(FLY_DURATION_MS / 2), sampleTerrain)
       }
       // Region（Lod）による表示切替と、他のコンポーネント（NetworkLink）へ表示範囲を渡す。
       // 3D では表示範囲が近似（navaraRegionView）。Navara を表示しているときだけ公開する
@@ -478,8 +491,7 @@ export default function NavaraView({ visible }: Props) {
       })
       syncKml()
       // 「地形」の切り替え: 高度つき（relativeToGround・absolute）の文書は、描画時の標高で高さを決めているので、描き直す
-      useLayerStore.subscribe((st, prev) => {
-        if (st.terrain === prev.terrain) return
+      const redrawElevated = () => {
         for (const [id, k] of Object.entries(rendered)) {
           const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
           if (k === pending || !doc || !elevatedGeometries(doc).length) continue
@@ -489,6 +501,15 @@ export default function NavaraView({ visible }: Props) {
           redrawn.add(id)
         }
         syncKml()
+      }
+      useLayerStore.subscribe((st, prev) => {
+        if (st.terrain !== prev.terrain) redrawElevated()
+      })
+      // 起伏の強調度を変えたときも、地表からの高さが変わる。地形レイヤーの更新が終わってから読み直す
+      useSettings.subscribe((st, prev) => {
+        if (st.exaggeration === prev.exaggeration) return
+        sampleCache.clear()
+        setTimeout(redrawElevated, 500)
       })
       viewTimer = setTimeout(onMoved, 1000) // 初回の表示範囲
       // 地図クリックで Placemark を選ぶ。プロパティの kmlPath と、レイヤ → 文書の対応で特定する

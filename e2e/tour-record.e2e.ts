@@ -12,7 +12,7 @@ test('マイクで録音した音声は WAV になり、KMZ に同梱される�
   await page.waitForFunction(() => (window as any).__kmlEarthPro?.camera.getState().access['2d-maplibre']?.get(), undefined, { timeout: 90_000 })
   await dropText(page, 'd.kml', '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>d</name></Document></kml>')
   await page.locator('.kml-name').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   await page.getByRole('menuitem', { name: 'ツアー', exact: true }).click()
   const editor = page.locator('.tour-editor')
   await editor.getByLabel('名前').fill('テストの旅')

@@ -78,7 +78,7 @@ test('コピー・貼り付け（地物・レイヤー・パネルのフォル�
 
   // ③ パネルのフォルダへ貼り付け: 新しいレイヤー（名前＝a）として、そのフォルダの末尾に
   await folderHeader(page, '保留').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: /追加/ }).hover()
+  await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
   page.once('dialog', (d) => void d.accept('旅行'))
   await page.getByRole('menuitem', { name: 'フォルダを作成' }).click()
   await folderHeader(page, '旅行').click({ button: 'right' })

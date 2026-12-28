@@ -1,0 +1,70 @@
+// 設定ダイアログの値。ブラウザに保存する
+
+import { create } from 'zustand'
+
+export const COORD_FORMATS = ['dd', 'dms', 'dm', 'utm', 'mgrs'] as const
+export const UNIT_SYSTEMS = ['system', 'metric', 'imperial'] as const
+export const NAV_SCHEMES = ['gep', 'maplibre', 'navara', 'cesium'] as const
+export type CoordFormat = (typeof COORD_FORMATS)[number]
+export type UnitSystem = (typeof UNIT_SYSTEMS)[number]
+export type NavScheme = (typeof NAV_SCHEMES)[number]
+
+export interface Settings {
+  coordFormat: CoordFormat
+  units: UnitSystem
+  /** 地形の起伏の強調度（倍） */
+  exaggeration: number
+  /** ジャンプ（地物・検索結果への移動）の速さ（倍） */
+  jumpSpeed: number
+  navScheme: NavScheme
+}
+
+export const DEFAULT_SETTINGS: Settings = { coordFormat: 'dd', units: 'system', exaggeration: 1, jumpSpeed: 1, navScheme: 'gep' }
+export const EXAGGERATION_RANGE = [0.01, 10] as const
+export const JUMP_SPEED_RANGE = [0.001, 10] as const
+const KEY = 'kmlearthpro.settings'
+
+/** 保存されていた値のうち、使えるものだけを採る */
+export function sanitizeSettings(raw: unknown): Settings {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings, unknown>>
+  const one = <T extends string>(all: readonly T[], x: unknown, fallback: T) => (all.includes(x as T) ? (x as T) : fallback)
+  const num = (x: unknown, [min, max]: readonly [number, number], fallback: number) => (typeof x === 'number' && x >= min && x <= max ? x : fallback)
+  const d = DEFAULT_SETTINGS
+  return {
+    coordFormat: one(COORD_FORMATS, v.coordFormat, d.coordFormat),
+    units: one(UNIT_SYSTEMS, v.units, d.units),
+    exaggeration: num(v.exaggeration, EXAGGERATION_RANGE, d.exaggeration),
+    jumpSpeed: num(v.jumpSpeed, JUMP_SPEED_RANGE, d.jumpSpeed),
+    navScheme: one(NAV_SCHEMES, v.navScheme, d.navScheme),
+  }
+}
+
+function load(): Settings {
+  try {
+    return sanitizeSettings(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
+  } catch {
+    return DEFAULT_SETTINGS
+  }
+}
+
+export const useSettings = create<Settings & { apply: (next: Settings) => void }>((set) => ({
+  ...load(),
+  apply: (next) => {
+    const value = sanitizeSettings(next)
+    set(value)
+    try {
+      localStorage.setItem(KEY, JSON.stringify(value))
+    } catch {
+      // 保存できない環境（プライベートウィンドウなど）では、この画面の間だけ使う
+    }
+  },
+}))
+
+/** ジャンプの時間を、設定の速さに合わせる */
+export const jumpDuration = (base: number) => base / useSettings.getState().jumpSpeed
+
+/**
+ * DEM から読んだ地表の高さを、画面に描いている（起伏を強調した）地面の高さにする。
+ * base は、拡大の基準の高さ。楕円体高の地形（CesiumJS・Navara）は 0、海面基準で拡大する MapLibre はジオイド高
+ */
+export const exaggerate = (height: number, base = 0) => base + (height - base) * useSettings.getState().exaggeration

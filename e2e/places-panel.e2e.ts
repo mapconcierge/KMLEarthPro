@@ -48,7 +48,7 @@ for (const eng of ENGINES) {
     const dialog = page.getByRole('dialog', { name: 'プロパティ' })
     await expect(dialog).toContainText('Placemark 1')
     await expect(dialog).toContainText('ローカルファイル')
-    await expect(dialog).toContainText('距離 3000 m')
+    await expect(dialog).toContainText('距離 3,000 m')
     await dialog.getByLabel('名前').fill('改名したレイヤー')
     await dialog.getByLabel('説明').fill('説明文')
     await dialog.getByRole('button', { name: 'OK' }).click()

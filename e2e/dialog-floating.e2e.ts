@@ -89,7 +89,7 @@ for (const [menu, file] of [['目印', 'placemark'], ['パス', 'path'], ['ポ�
   test(`編集のダイアログ（${menu}）`, async ({ page }, info) => {
     await open(page)
     await page.locator('.kml-name').first().click({ button: 'right' })
-    await page.getByRole('menuitem', { name: /追加/ }).hover()
+    await page.locator('.context-menu').getByRole('menuitem', { name: /追加/ }).hover()
     await page.getByRole('menuitem', { name: menu, exact: true }).click()
     const d = dialog(page)
     await moveAndMinimize(page, d)

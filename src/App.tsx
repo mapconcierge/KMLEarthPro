@@ -19,6 +19,9 @@ import PathDraftLayer from './components/PathDraftLayer'
 import PlacemarkDraftDialog from './components/PlacemarkDraftDialog'
 import PlacemarkDraftLayer from './components/PlacemarkDraftLayer'
 import Sidebar from './components/Sidebar'
+import MenuBar from './components/MenuBar'
+import PropertiesHost from './components/PropertiesHost'
+import { installNavigation } from './store/navigation'
 import Statusbar from './components/Statusbar'
 import { useEngineStore } from './store/engineStore'
 import { startNetworkLinks } from './kml/linkManager'
@@ -34,9 +37,12 @@ export default function App() {
   useEffect(() => startCameraSync(), [])
   // ショートカット N（北を上）・U（直下視）・R（北を上＆直下視）。3 エンジン共通
   useEffect(() => installCameraShortcuts(), [])
+  // Ctrl / Shift を押しながらのドラッグ（設定の操作体系）
+  useEffect(() => installNavigation(), [])
 
   return (
     <div className="app-layout">
+      <MenuBar />
       <Sidebar />
       <main className="map-area">
         {/* MapLibre は常にマウント、非表示時は display:none */}
@@ -65,6 +71,7 @@ export default function App() {
       <PhotoDialog />
       <ModelDialog />
       <TourEditor />
+      <PropertiesHost />
     </div>
   )
 }

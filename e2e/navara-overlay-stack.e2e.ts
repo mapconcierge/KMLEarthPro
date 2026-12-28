@@ -54,6 +54,9 @@ async function openNavara(page: Page, name: string, kml: string, errors: string[
   await page.waitForTimeout(3000)
   await page.getByText('Navara 3D', { exact: false }).first().click()
   await page.waitForTimeout(6000)
+  // 色を読む点が建物に重ならないように、建物は消す
+  await page.getByLabel('PLATEAU 建築物', { exact: true }).uncheck()
+  await page.getByLabel('建物（全世界）', { exact: true }).uncheck()
   await dropText(page, name, kml)
   const p0 = await poseOf(page, '3d-navara')
   await setPose(page, '3d-navara', { ...p0, lng: CENTER[0], lat: CENTER[1], height: 6000, pitch: -90, heading: 0 })

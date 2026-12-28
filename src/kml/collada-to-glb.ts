@@ -4,6 +4,7 @@
 import { Group, LoadingManager, Mesh, type Material, type Texture } from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js'
+import { t } from '../i18n'
 
 /** textures: モデルの中の参照名 → blob URL */
 export async function colladaToGlb(text: string, textures: Map<string, string>): Promise<ArrayBuffer> {
@@ -18,7 +19,7 @@ export async function colladaToGlb(text: string, textures: Map<string, string>):
   manager.itemStart('collada')
   const result = new ColladaLoader(manager).parse(text, '')
   manager.itemEnd('collada')
-  if (!result?.scene) throw new Error('COLLADA を読み込めません（XML の形式を確認してください）')
+  if (!result?.scene) throw new Error(t('COLLADA を読み込めません（XML の形式を確認してください）'))
   await loaded
 
   // 読み込めなかったテクスチャは外す（残すと、書き出しが失敗する）

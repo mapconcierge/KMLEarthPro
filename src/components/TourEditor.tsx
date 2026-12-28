@@ -20,6 +20,7 @@ import FloatingDialog from './FloatingDialog'
 import { useDataTable } from './useDataTable'
 import { useRecorder } from './useRecorder'
 import './TourEditor.css'
+import { t } from '../i18n'
 
 const ALTITUDE_MODES: [AltitudeMode, string][] = [
   ['clampToGround', '地表に固定'],
@@ -32,10 +33,10 @@ const ALTITUDE_MODES: [AltitudeMode, string][] = [
 const LABELS: Record<EntryValue['type'], string> = { flyTo: '視点', wait: '待ち', pause: '一時停止', sound: '音声', update: '更新', other: 'その他' }
 
 function summary(v: EntryValue): string {
-  if (v.type === 'flyTo') return `${v.duration} 秒 ${v.view ? `${v.view.latitude.toFixed(4)}, ${v.view.longitude.toFixed(4)}` : '（視点なし）'}`
-  if (v.type === 'wait') return `${v.duration} 秒`
-  if (v.type === 'sound') return v.href || '（ファイル未指定）'
-  if (v.type === 'update') return `${v.duration} 秒${v.targetHref ? ` ${v.targetHref}` : ''}`
+  if (v.type === 'flyTo') return t('{0} 秒 {1}', v.duration, v.view ? `${v.view.latitude.toFixed(4)}, ${v.view.longitude.toFixed(4)}` : t('（視点なし）'))
+  if (v.type === 'wait') return t('{0} 秒', v.duration)
+  if (v.type === 'sound') return v.href || t('（ファイル未指定）')
+  if (v.type === 'update') return t('{0} 秒{1}', v.duration, v.targetHref ? ` ${v.targetHref}` : '')
   return v.type === 'other' ? v.name : ''
 }
 
@@ -101,23 +102,23 @@ function ViewFields({ view, onChange }: { view: AbstractView | undefined; onChan
   const capturing = async () => {
     const next = await capture(view?.kind ?? 'LookAt')
     if (next) onChange(next)
-    else window.alert('いまの視点を取り込めません（空を向いているときは、地表が見えるように傾けてください）')
+    else window.alert(t('いまの視点を取り込めません（空を向いているときは、地表が見えるように傾けてください）'))
   }
   const set = (p: Partial<Record<string, unknown>>) => view && onChange({ ...view, ...p } as AbstractView)
   return (
     <>
       <div className="tour-editor-actions">
         <button type="button" onClick={() => void capturing()}>
-          いまの視点を取り込む
+          {t('いまの視点を取り込む')}
         </button>
         <button type="button" disabled={!view} onClick={() => view && void goToView(view)}>
-          この視点へ移動
+          {t('この視点へ移動')}
         </button>
       </div>
       {view && (
         <>
           <label>
-            視点の種類
+            {t('視点の種類')}
             <select
               value={view.kind}
               onChange={(e) => {
@@ -126,28 +127,28 @@ function ViewFields({ view, onChange }: { view: AbstractView | undefined; onChan
                 onChange(e.target.value === 'Camera' ? { kind: 'Camera', ...common, roll: 0 } : { kind: 'LookAt', ...common, range: 1000 })
               }}
             >
-              <option value="LookAt">LookAt（注視点）</option>
-              <option value="Camera">Camera（カメラの位置）</option>
+              <option value="LookAt">{t('LookAt（注視点）')}</option>
+              <option value="Camera">{t('Camera（カメラの位置）')}</option>
             </select>
           </label>
           <div className="tour-editor-grid">
-            <NumberField label="緯度" value={view.latitude} min={-90} max={90} onChange={(v) => set({ latitude: v })} />
-            <NumberField label="経度" value={view.longitude} min={-180} max={180} onChange={(v) => set({ longitude: v })} />
-            <NumberField label="高度（m）" value={view.altitude} onChange={(v) => set({ altitude: v })} />
-            <NumberField label="方位（度）" value={view.heading} onChange={(v) => set({ heading: v })} />
-            <NumberField label="傾き（度）" value={view.tilt} min={0} max={180} onChange={(v) => set({ tilt: v })} />
+            <NumberField label={t('緯度')} value={view.latitude} min={-90} max={90} onChange={(v) => set({ latitude: v })} />
+            <NumberField label={t('経度')} value={view.longitude} min={-180} max={180} onChange={(v) => set({ longitude: v })} />
+            <NumberField label={t('高度（m）')} value={view.altitude} onChange={(v) => set({ altitude: v })} />
+            <NumberField label={t('方位（度）')} value={view.heading} onChange={(v) => set({ heading: v })} />
+            <NumberField label={t('傾き（度）')} value={view.tilt} min={0} max={180} onChange={(v) => set({ tilt: v })} />
             {view.kind === 'LookAt' ? (
-              <NumberField label="距離（m）" value={view.range} min={0} onChange={(v) => set({ range: v })} />
+              <NumberField label={t('距離（m）')} value={view.range} min={0} onChange={(v) => set({ range: v })} />
             ) : (
-              <NumberField label="ロール（度）" value={view.roll} min={-180} max={180} onChange={(v) => set({ roll: v })} />
+              <NumberField label={t('ロール（度）')} value={view.roll} min={-180} max={180} onChange={(v) => set({ roll: v })} />
             )}
           </div>
           <label>
-            高度の基準
+            {t('高度の基準')}
             <select value={view.altitudeMode} onChange={(e) => set({ altitudeMode: e.target.value })}>
               {ALTITUDE_MODES.map(([v, label]) => (
                 <option key={v} value={v}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </select>
@@ -223,7 +224,7 @@ function Editor({ draft }: { draft: TourDraft }) {
       if (now?.id !== draft.id) return
       const path = uniqueImagePath(file.name, { ...entry?.files, ...now.files })
       const mime = mimeForResource(path, bytes)
-      if (!mime?.startsWith('audio/')) return window.alert('音声ファイル（mp3・m4a・aac・ogg・opus・wav・flac）を選んでください')
+      if (!mime?.startsWith('audio/')) return window.alert(t('音声ファイル（mp3・m4a・aac・ogg・opus・wav・flac）を選んでください'))
       patch({
         files: { ...now.files, [path]: bytes },
         resources: { ...now.resources, [path]: URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime })) },
@@ -245,7 +246,7 @@ function Editor({ draft }: { draft: TourDraft }) {
   return (
     <FloatingDialog
       className="placemark-dialog tour-editor"
-      heading={target.kind === 'edit' ? 'ツアーの編集' : '新しいツアー'}
+      heading={target.kind === 'edit' ? t('ツアーの編集') : t('新しいツアー')}
       storageKey="kmlearthpro.dialog.edit"
       onKeyDown={(e) => {
         // 欄の Enter で、OK にならないように
@@ -253,98 +254,98 @@ function Editor({ draft }: { draft: TourDraft }) {
       }}
       onSubmit={(e) => {
         e.preventDefault()
-        if (!errors.size && !commitTourDraft(draft, data.changed)) window.alert('ツアーを保存できませんでした（レイヤーやフォルダが、削除または変更された可能性があります）')
+        if (!errors.size && !commitTourDraft(draft, data.changed)) window.alert(t('ツアーを保存できませんでした（レイヤーやフォルダが、削除または変更された可能性があります）'))
       }}
     >
       <DataTabs data={data} fileName={draft.name || 'tour'}>
         <label>
-          名前
+          {t('名前')}
           <input type="text" value={draft.name} onChange={(e) => patch({ name: e.target.value })} />
         </label>
         <label>
-          説明
+          {t('説明')}
           <textarea rows={2} value={draft.description} onChange={(e) => patch({ description: e.target.value })} />
         </label>
 
         <fieldset className="tour-editor-lock" disabled={busy}>
-        <div className="tour-editor-actions" role="toolbar" aria-label="項目の追加">
-          <button type="button" onClick={() => void addView()}>＋視点</button>
-          <button type="button" onClick={() => add({ type: 'wait', duration: 2 })}>＋待ち</button>
-          <button type="button" onClick={() => add({ type: 'pause' })}>＋一時停止</button>
-          <button type="button" onClick={() => add({ type: 'sound', href: '', delayedStart: 0 })}>＋音声</button>
-          <button type="button" onClick={() => add({ type: 'update', duration: 0, delayedStart: 0, targetHref: '', changes: '' })}>＋更新</button>
+        <div className="tour-editor-actions" role="toolbar" aria-label={t('項目の追加')}>
+          <button type="button" onClick={() => void addView()}>{t('＋視点')}</button>
+          <button type="button" onClick={() => add({ type: 'wait', duration: 2 })}>{t('＋待ち')}</button>
+          <button type="button" onClick={() => add({ type: 'pause' })}>{t('＋一時停止')}</button>
+          <button type="button" onClick={() => add({ type: 'sound', href: '', delayedStart: 0 })}>{t('＋音声')}</button>
+          <button type="button" onClick={() => add({ type: 'update', duration: 0, delayedStart: 0, targetHref: '', changes: '' })}>{t('＋更新')}</button>
         </div>
 
-        <ol className="tour-editor-list" aria-label="ツアーの項目">
+        <ol className="tour-editor-list" aria-label={t('ツアーの項目')}>
           {draft.entries.map((e, i) => (
             <li key={e.key} className={`${e.key === selected ? 'selected' : ''}${errors.has(e.key) ? ' invalid' : ''}`}>
               <button type="button" className="tour-editor-item" aria-pressed={e.key === selected} onClick={() => setSelected(e.key)}>
-                <b>{LABELS[e.value.type]}</b> {summary(e.value)}
+                <b>{t(LABELS[e.value.type])}</b> {summary(e.value)}
               </button>
-              <button type="button" aria-label={`${i + 1} 番目を上へ`} title="上へ" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-              <button type="button" aria-label={`${i + 1} 番目を下へ`} title="下へ" disabled={i === draft.entries.length - 1} onClick={() => move(i, 1)}>↓</button>
-              <button type="button" aria-label={`${i + 1} 番目を削除`} title="削除" onClick={() => remove(i)}>✕</button>
+              <button type="button" aria-label={t('{0} 番目を上へ', i + 1)} title={t('上へ')} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+              <button type="button" aria-label={t('{0} 番目を下へ', i + 1)} title={t('下へ')} disabled={i === draft.entries.length - 1} onClick={() => move(i, 1)}>↓</button>
+              <button type="button" aria-label={t('{0} 番目を削除', i + 1)} title={t('削除')} onClick={() => remove(i)}>✕</button>
             </li>
           ))}
         </ol>
         </fieldset>
-        {!draft.entries.length && <p className="placeholder-text">地図を見たい向きにして「＋視点」を押すと、視点が追加されます</p>}
+        {!draft.entries.length && <p className="placeholder-text">{t('地図を見たい向きにして「＋視点」を押すと、視点が追加されます')}</p>}
 
         {current && v && (
           <fieldset key={current.key}>
-            <legend>{LABELS[v.type]}</legend>
-            {(v.type === 'flyTo' || v.type === 'wait' || v.type === 'update') && <NumberField label="時間（秒）" value={v.duration} min={0} onChange={(duration) => setValue({ ...v, duration })} />}
+            <legend>{t(LABELS[v.type])}</legend>
+            {(v.type === 'flyTo' || v.type === 'wait' || v.type === 'update') && <NumberField label={t('時間（秒）')} value={v.duration} min={0} onChange={(duration) => setValue({ ...v, duration })} />}
             {v.type === 'flyTo' && (
               <>
                 <label>
-                  飛び方
+                  {t('飛び方')}
                   <select value={v.mode} onChange={(e) => setValue({ ...v, mode: e.target.value === 'smooth' ? 'smooth' : 'bounce' })}>
-                    <option value="bounce">bounce（引いて着地）</option>
-                    <option value="smooth">smooth（なめらかに通過）</option>
+                    <option value="bounce">{t('bounce（引いて着地）')}</option>
+                    <option value="smooth">{t('smooth（なめらかに通過）')}</option>
                   </select>
                 </label>
                 <ViewFields view={v.view} onChange={setView} />
               </>
             )}
-            {v.type === 'pause' && <p>ここで再生が一時停止します。▶ を押すと続きます</p>}
+            {v.type === 'pause' && <p>{t('ここで再生が一時停止します。▶ を押すと続きます')}</p>}
             {v.type === 'sound' && (
               <>
                 <label>
-                  音声の URL・パス
+                  {t('音声の URL・パス')}
                   <input type="text" value={v.href} onChange={(e) => setValue({ ...v, href: e.target.value })} />
                 </label>
                 <label>
-                  ファイルを選ぶ（KMZ に同梱）
+                  {t('ファイルを選ぶ（KMZ に同梱）')}
                   <input type="file" accept="audio/*" disabled={busy} onChange={(e) => e.target.files?.[0] && chooseSound(e.target.files[0])} />
                 </label>
                 {recorder.supported && (
                   <div className="tour-editor-actions">
                     {recorder.state === 'recording' ? (
-                      <button type="button" onClick={recorder.stop}>■ 録音を終える</button>
+                      <button type="button" onClick={recorder.stop}>{t('■ 録音を終える')}</button>
                     ) : (
-                      <button type="button" disabled={busy} onClick={record}>● マイクで録音</button>
+                      <button type="button" disabled={busy} onClick={record}>{t('● マイクで録音')}</button>
                     )}
                     {busy && (
                       <span className="tour-editor-recording" role="status">
-                        {recorder.state === 'recording' ? `録音中 ${recorder.seconds} 秒` : recorder.state === 'starting' ? 'マイクを準備中…' : '変換中…'}
+                        {recorder.state === 'recording' ? t('録音中 {0} 秒', recorder.seconds) : recorder.state === 'starting' ? t('マイクを準備中…') : t('変換中…')}
                       </span>
                     )}
                   </div>
                 )}
-                {listen && !busy && <audio controls preload="metadata" crossOrigin="anonymous" src={listen} aria-label="音声の確認" />}
-                <NumberField label="開始の遅れ（秒）" value={v.delayedStart} min={0} onChange={(delayedStart) => setValue({ ...v, delayedStart })} />
+                {listen && !busy && <audio controls preload="metadata" crossOrigin="anonymous" src={listen} aria-label={t('音声の確認')} />}
+                <NumberField label={t('開始の遅れ（秒）')} value={v.delayedStart} min={0} onChange={(delayedStart) => setValue({ ...v, delayedStart })} />
               </>
             )}
             {v.type === 'update' && (
               <>
-                <p className="tour-editor-note">地物の変化は保存されますが、このアプリでは再生されません</p>
-                <NumberField label="開始の遅れ（秒）" value={v.delayedStart} min={0} onChange={(delayedStart) => setValue({ ...v, delayedStart })} />
+                <p className="tour-editor-note">{t('地物の変化は保存されますが、このアプリでは再生されません')}</p>
+                <NumberField label={t('開始の遅れ（秒）')} value={v.delayedStart} min={0} onChange={(delayedStart) => setValue({ ...v, delayedStart })} />
                 <label>
-                  対象ファイル（targetHref。同じ文書なら空欄）
+                  {t('対象ファイル（targetHref。同じ文書なら空欄）')}
                   <input type="text" value={v.targetHref} onChange={(e) => setValue({ ...v, targetHref: e.target.value })} />
                 </label>
                 <label>
-                  変更内容（Change・Create・Delete の XML）
+                  {t('変更内容（Change・Create・Delete の XML）')}
                   <textarea rows={6} spellCheck={false} value={v.changes} placeholder={'<Change>\n  <Placemark targetId="p1"><visibility>0</visibility></Placemark>\n</Change>'} onChange={(e) => setValue({ ...v, changes: e.target.value })} />
                 </label>
                 {errors.has(current.key) && (
@@ -354,7 +355,7 @@ function Editor({ draft }: { draft: TourDraft }) {
                 )}
               </>
             )}
-            {v.type === 'other' && <p>&lt;{v.name}&gt; は編集できません（保存ではそのまま残ります）</p>}
+            {v.type === 'other' && <p>{t('&lt;{0}&gt; は編集できません（保存ではそのまま残ります）', v.name)}</p>}
           </fieldset>
         )}
 
@@ -362,10 +363,10 @@ function Editor({ draft }: { draft: TourDraft }) {
 
       <div className="pm-buttons">
         <button type="button" className="tour-editor-preview" disabled={busy || !draft.entries.length || errors.size > 0} onClick={preview}>
-          ▶ 試し再生
+          {t('▶ 試し再生')}
         </button>
         <button type="button" onClick={close}>
-          キャンセル
+          {t('キャンセル')}
         </button>
         <button type="submit" className="primary" disabled={busy || errors.size > 0}>
           OK

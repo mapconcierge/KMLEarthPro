@@ -1,6 +1,7 @@
 import { zlib } from 'fflate'
 import { crsInfo } from './crs'
 import type { WorldParams } from './worldfile'
+import { t } from '../i18n'
 
 /**
  * TIFF / GeoTIFF の読み込み。ブラウザは TIFF を表示できないので、デコードして PNG にして貼る（KMZ に同梱）。
@@ -40,18 +41,18 @@ const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`
 
 /** TIFF（GeoTIFF）のバイト列を、8 ビットの RGB(A) と座標情報に */
 export async function decodeTiff(buf: ArrayBuffer): Promise<DecodedTiff> {
-  if (buf.byteLength > MAX_TIFF_BYTES) throw new TiffError(`ファイルが大きすぎます（${mb(buf.byteLength)}。上限は ${mb(MAX_TIFF_BYTES)}）`)
+  if (buf.byteLength > MAX_TIFF_BYTES) throw new TiffError(t('ファイルが大きすぎます（{0}。上限は {1}）', mb(buf.byteLength), mb(MAX_TIFF_BYTES)))
   const { fromArrayBuffer } = await import('geotiff')
   let image
   try {
     image = await (await fromArrayBuffer(buf)).getImage()
   } catch (e) {
-    throw new TiffError(`TIFF を読めません（${(e as Error).message}）`)
+    throw new TiffError(t('TIFF を読めません（{0}）', (e as Error).message))
   }
   const width = image.getWidth()
   const height = image.getHeight()
-  if (!width || !height) throw new TiffError('TIFF の大きさを読めません')
-  if (width * height > MAX_TIFF_PIXELS) throw new TiffError(`画像が大きすぎます（${width} × ${height} px = ${(width * height / 1e6).toFixed(1)} 百万画素。上限は ${MAX_TIFF_PIXELS / 1e6} 百万画素）`)
+  if (!width || !height) throw new TiffError(t('TIFF の大きさを読めません'))
+  if (width * height > MAX_TIFF_PIXELS) throw new TiffError(t('画像が大きすぎます（{0} × {1} px = {2} 百万画素。上限は {3} 百万画素）', width, height, (width * height / 1e6).toFixed(1), MAX_TIFF_PIXELS / 1e6))
   const fd = image.getFileDirectory()
   const samples = image.getSamplesPerPixel()
   const bits = image.getBitsPerSample(0)
@@ -59,17 +60,17 @@ export async function decodeTiff(buf: ArrayBuffer): Promise<DecodedTiff> {
   const pi = fd.getValue('PhotometricInterpretation')
   const smallOk = (pi === 0 || pi === 1 || pi === 3) && bits < 8 // 1〜4 ビットのグレースケール・パレット
   if (format !== 1 || !(bits === 8 || bits === 16 || smallOk)) {
-    throw new TiffError('標高・数値の TIFF（浮動小数・符号つき・8 / 16 ビット以外）は、色にできないため読み込めません。色の画像（RGB・グレースケール・パレット）の TIFF を選んでください')
+    throw new TiffError(t('標高・数値の TIFF（浮動小数・符号つき・8 / 16 ビット以外）は、色にできないため読み込めません。色の画像（RGB・グレースケール・パレット）の TIFF を選んでください'))
   }
   const rgbLike = pi === 2
   const maxSamples = rgbLike || pi === 5 ? 4 : pi === 6 ? 3 : 2 // RGB(A)・CMYK・YCbCr・グレースケール / パレット（+ アルファ）
-  if (samples > maxSamples) throw new TiffError(`${samples} バンドの TIFF は、読み込めません。色の画像（RGB・グレースケール・パレット）の TIFF を選んでください`)
+  if (samples > maxSamples) throw new TiffError(t('{0} バンドの TIFF は、読み込めません。色の画像（RGB・グレースケール・パレット）の TIFF を選んでください', samples))
   const alpha = rgbLike && samples === 4
   let raw
   try {
     raw = await image.readRGB({ interleave: true, enableAlpha: alpha })
   } catch (e) {
-    throw new TiffError(`TIFF の画素を読めません（${(e as Error).message}）`)
+    throw new TiffError(t('TIFF の画素を読めません（{0}）', (e as Error).message))
   }
   const data = raw as unknown as ArrayLike<number>
   const channels: 3 | 4 = alpha ? 4 : 3
@@ -81,7 +82,7 @@ export async function decodeTiff(buf: ArrayBuffer): Promise<DecodedTiff> {
     const src = data as Uint16Array
     for (let i = 0; i < src.length; i++) pixels[i] = src[i] >> 8
   }
-  if (pixels.length < width * height * channels) throw new TiffError('TIFF の画素数が合いません')
+  if (pixels.length < width * height * channels) throw new TiffError(t('TIFF の画素数が合いません'))
   const { geo, geoNote } = await readGeo(image)
   return { width, height, channels, pixels, geo, geoNote }
 }
@@ -104,21 +105,21 @@ async function readGeo(image: Image): Promise<{ geo: TiffGeo | null; geoNote?: s
       params = { a: m[0], b: m[1], c: m[0] * off + m[1] * off + m[3], d: m[4], e: m[5], f: m[4] * off + m[5] * off + m[7] }
     } else {
       const ties = await image.getTiePoints()
-      if (ties.length !== 1) return { geo: null, geoNote: `座標の対応点が ${ties.length} 個ある TIFF は、位置を自動では決められません（コントロールポイントで合わせてください）` }
+      if (ties.length !== 1) return { geo: null, geoNote: t('座標の対応点が {0} 個ある TIFF は、位置を自動では決められません（コントロールポイントで合わせてください）', ties.length) }
       const scale = (await fd.loadValue('ModelPixelScale')) as ArrayLike<number> | undefined
-      if (!scale) return { geo: null, geoNote: 'GeoTIFF の画素の大きさ（ModelPixelScale）がありません' }
-      const t = ties[0]
+      if (!scale) return { geo: null, geoNote: t('GeoTIFF の画素の大きさ（ModelPixelScale）がありません') }
+      const tie = ties[0]
       // x = x0 + (col + off − i)·sx、y = y0 − (row + off − j)·sy
-      params = { a: scale[0], b: 0, c: t.x + (off - t.i) * scale[0], d: 0, e: -scale[1], f: t.y - (off - t.j) * scale[1] }
+      params = { a: scale[0], b: 0, c: tie.x + (off - tie.i) * scale[0], d: 0, e: -scale[1], f: tie.y - (off - tie.j) * scale[1] }
     }
     // 座標系: 投影座標系 > 地理座標系。32767（ユーザー定義）・0 は、内蔵に無い扱い
     const code = (keys.ProjectedCSTypeGeoKey as number | undefined) ?? (keys.GeographicTypeGeoKey as number | undefined)
     const known = code && code !== 32767 ? crsInfo(code) : null
     const epsg = known ? known.epsg : null
-    const note = epsg == null ? (code && code !== 32767 ? `座標系 EPSG:${code} は、内蔵の一覧にありません。近い座標系を選んでください` : '座標系が指定されていません。座標系を選んでください') : undefined
+    const note = epsg == null ? (code && code !== 32767 ? t('座標系 EPSG:{0} は、内蔵の一覧にありません。近い座標系を選んでください', code) : t('座標系が指定されていません。座標系を選んでください')) : undefined
     return { geo: { params, epsg, note } }
   } catch (e) {
-    return { geo: null, geoNote: `GeoTIFF の座標情報を読めません（${(e as Error).message}）` }
+    return { geo: null, geoNote: t('GeoTIFF の座標情報を読めません（{0}）', (e as Error).message) }
   }
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { EXAGGERATION_RANGE, JUMP_SPEED_RANGE, useSettings, type CoordFormat, type NavScheme, type Settings, type UnitSystem } from '../store/settingsStore'
+import { EXAGGERATION_RANGE, JUMP_SPEED_RANGE, useSettings, type CoordFormat, type Language, type NavScheme, type Settings, type UnitSystem } from '../store/settingsStore'
 import FloatingDialog from './FloatingDialog'
+import { t } from '../i18n'
 
 const COORDS: [CoordFormat, string][] = [
   ['dd', '度（10進法）'],
@@ -23,7 +24,14 @@ const SCHEMES: [NavScheme, string, string, string][] = [
   ['cesium', 'Cesium JS', '上: 地平線へ、下: 直下視へ、右: 反時計回り、左: 時計回り', 'カメラの位置はそのまま、視線を上下左右へ'],
 ]
 
-type Tab = 'view' | 'nav'
+type Tab = 'view' | 'nav' | 'general'
+
+/** 言語の名前は、それぞれの言語で出す */
+const LANGUAGE_OPTIONS: [Language, string][] = [
+  ['en', 'English'],
+  ['ja', '日本語'],
+  ['system', 'システムのデフォルト'],
+]
 
 const inRange = (text: string, [min, max]: readonly [number, number]) => text.trim() !== '' && Number(text) >= min && Number(text) <= max
 
@@ -31,7 +39,7 @@ const inRange = (text: string, [min, max]: readonly [number, number]) => text.tr
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const current = useSettings()
   const [tab, setTab] = useState<Tab>('view')
-  const [value, setValue] = useState<Settings>(() => ({ coordFormat: current.coordFormat, units: current.units, exaggeration: current.exaggeration, jumpSpeed: current.jumpSpeed, navScheme: current.navScheme }))
+  const [value, setValue] = useState<Settings>(() => ({ language: current.language, coordFormat: current.coordFormat, units: current.units, exaggeration: current.exaggeration, jumpSpeed: current.jumpSpeed, navScheme: current.navScheme }))
   const [exaggeration, setExaggeration] = useState(String(current.exaggeration))
   const [jumpSpeed, setJumpSpeed] = useState(String(current.jumpSpeed))
   const valid = inRange(exaggeration, EXAGGERATION_RANGE) && inRange(jumpSpeed, JUMP_SPEED_RANGE)
@@ -45,21 +53,21 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
     options.map(([id, label]) => (
       <label key={id}>
         <input type="radio" name={name} checked={value[name] === id} onChange={() => setValue({ ...value, [name]: id })} />
-        {label}
+        {name === 'language' && id !== 'system' ? label : t(label)}
       </label>
     ))
   const number = (label: string, text: string, set: (t: string) => void, range: readonly [number, number]) => (
     <label>
       {label}
       <input type="text" inputMode="decimal" className={inRange(text, range) ? '' : 'invalid'} value={text} onChange={(e) => set(e.target.value)} />
-      <span>倍（{range[0]}〜{range[1]}）</span>
+      <span>{t('倍（{0}〜{1}）', range[0], range[1])}</span>
     </label>
   )
 
   return createPortal(
     <FloatingDialog
       className="dialog settings-dialog"
-      heading="設定"
+      heading={t('設定')}
       storageKey="kmlearthpro.dialog.settings"
       onSubmit={(e) => {
         e.preventDefault()
@@ -69,44 +77,49 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
       }}
     >
       <div className="pm-tabs" role="tablist">
-        {([['view', '表示'], ['nav', 'ナビゲーション']] as const).map(([id, label]) => (
+        {([['view', t('表示')], ['nav', t('ナビゲーション')], ['general', t('全般')]] as const).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
             {label}
           </button>
         ))}
       </div>
-      {tab === 'view' ? (
+      {tab === 'general' ? (
+        <fieldset>
+          <legend>{t('言語')}</legend>
+          {radios('language', LANGUAGE_OPTIONS)}
+        </fieldset>
+      ) : tab === 'view' ? (
         <>
           <fieldset>
-            <legend>緯度経度を表示</legend>
+            <legend>{t('緯度経度を表示')}</legend>
             {radios('coordFormat', COORDS)}
           </fieldset>
           <fieldset>
-            <legend>測定単位</legend>
+            <legend>{t('測定単位')}</legend>
             {radios('units', UNITS)}
           </fieldset>
           <fieldset>
-            <legend>地形</legend>
-            {number('起伏の強調度', exaggeration, setExaggeration, EXAGGERATION_RANGE)}
+            <legend>{t('地形')}</legend>
+            {number(t('起伏の強調度'), exaggeration, setExaggeration, EXAGGERATION_RANGE)}
           </fieldset>
         </>
       ) : (
         <>
           <fieldset>
-            <legend>ジャンプ</legend>
-            {number('ジャンプ速度', jumpSpeed, setJumpSpeed, JUMP_SPEED_RANGE)}
+            <legend>{t('ジャンプ')}</legend>
+            {number(t('ジャンプ速度'), jumpSpeed, setJumpSpeed, JUMP_SPEED_RANGE)}
           </fieldset>
           <fieldset>
-            <legend>ショートカット・操作体系</legend>
+            <legend>{t('ショートカット・操作体系')}</legend>
             {radios('navScheme', SCHEMES.map(([id, label]) => [id, label]))}
-            <table aria-label="Ctrl・Shift を押しながらドラッグしたときの動き">
+            <table aria-label={t('Ctrl・Shift を押しながらドラッグしたときの動き')}>
               <tbody>
                 {SCHEMES.filter(([id]) => id === value.navScheme).map(([id, , ctrl, shift]) => (
                   <tr key={id}>
-                    <th>Ctrl＋ドラッグ</th>
-                    <td>{ctrl}</td>
-                    <th>Shift＋ドラッグ</th>
-                    <td>{shift}</td>
+                    <th>{t('Ctrl＋ドラッグ')}</th>
+                    <td>{t(ctrl)}</td>
+                    <th>{t('Shift＋ドラッグ')}</th>
+                    <td>{t(shift)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -115,7 +128,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         </>
       )}
       <div className="dialog-buttons">
-        <button type="button" onClick={onClose}>キャンセル</button>
+        <button type="button" onClick={onClose}>{t('キャンセル')}</button>
         <button type="submit" className="primary" disabled={!valid}>OK</button>
       </div>
     </FloatingDialog>,

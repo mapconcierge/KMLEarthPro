@@ -9,6 +9,7 @@ import DataTabs from './DataTabs'
 import { formatLength, positionText } from '../kml/format'
 import { useSettings } from '../store/settingsStore'
 import { useDataTable } from './useDataTable'
+import { t } from '../i18n'
 
 interface Props {
   entry: KmlEntry
@@ -42,7 +43,7 @@ export default function KmlPropertiesDialog({ entry, onClose }: Props) {
   return createPortal(
     <FloatingDialog
       className="dialog"
-      heading="プロパティ"
+      heading={t('プロパティ')}
       storageKey="kmlearthpro.dialog.info"
       onSubmit={(e) => {
         e.preventDefault()
@@ -51,32 +52,32 @@ export default function KmlPropertiesDialog({ entry, onClose }: Props) {
     >
       <DataTabs data={data} readOnly={!!entry.parent} fileName={name}>
       <label>
-        名前
+        {t('名前')}
         <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
       </label>
       <label>
-        説明
+        {t('説明')}
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} />
       </label>
       <dl className="dialog-info">
-        <dt>種類</dt>
-        <dd>{props.archive ? `KMZ（同梱ファイル ${props.bundledFiles} 件）` : 'KML'}</dd>
-        <dt>読み込み元</dt>
-        <dd>{props.source.kind === 'url' ? props.source.url : `ローカルファイル${props.source.fileName ? `（${props.source.fileName}）` : ''}`}</dd>
-        <dt>内容</dt>
+        <dt>{t('種類')}</dt>
+        <dd>{props.archive ? t('KMZ（同梱ファイル {0} 件）', props.bundledFiles) : 'KML'}</dd>
+        <dt>{t('読み込み元')}</dt>
+        <dd>{props.source.kind === 'url' ? props.source.url : t('ローカルファイル{0}', props.source.fileName ? t('（{0}）', props.source.fileName) : '')}</dd>
+        <dt>{t('内容')}</dt>
         <dd>
-          Placemark {counts.placemarks}・フォルダ {counts.folders}・地図画像 {counts.groundOverlays}・画面オーバーレイ {counts.screenOverlays}・ネットワークリンク {counts.networkLinks}・ツアー {counts.tours}
+          {t('Placemark {0}・フォルダ {1}・地図画像 {2}・画面オーバーレイ {3}・ネットワークリンク {4}・ツアー {5}', counts.placemarks, counts.folders, counts.groundOverlays, counts.screenOverlays, counts.networkLinks, counts.tours)}
         </dd>
-        <dt>視点</dt>
+        <dt>{t('視点')}</dt>
         <dd>
           {view
-            ? `${view.kind === 'LookAt' ? 'LookAt' : 'Camera'} ${positionText(view.longitude, view.latitude, format, 5)}${view.kind === 'LookAt' ? `・距離 ${formatLength(view.range, units, 0)}` : `・高度 ${formatLength(view.altitude, units, 0)}`}`
-            : '（なし。範囲から自動で決まります）'}
+            ? `${view.kind === 'LookAt' ? 'LookAt' : 'Camera'} ${positionText(view.longitude, view.latitude, format, 5)}${view.kind === 'LookAt' ? t('・距離 {0}', formatLength(view.range, units, 0)) : t('・高度 {0}', formatLength(view.altitude, units, 0))}`
+            : t('（なし。範囲から自動で決まります）')}
         </dd>
       </dl>
       </DataTabs>
       <div className="dialog-buttons">
-        <button type="button" onClick={onClose}>キャンセル</button>
+        <button type="button" onClick={onClose}>{t('キャンセル')}</button>
         <button type="submit" className="primary">OK</button>
       </div>
     </FloatingDialog>,

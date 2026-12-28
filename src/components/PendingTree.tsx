@@ -7,6 +7,7 @@ import { useClipboard } from '../store/clipboardStore'
 import { usePlaceSelection } from '../store/placeSelectionStore'
 import { useTreeDrag } from '../store/treeDragStore'
 import KmlContextMenu from './KmlContextMenu'
+import { t } from '../i18n'
 
 /** レイヤーのドラッグで使う MIME（地図へのファイルのドロップと干渉しない独自の型） */
 const DRAG_MIME = 'application/x-kmlearthpro-entry'
@@ -147,7 +148,7 @@ export default function PendingTree({ renderEntry }: Props) {
             ))}
             {layers.length > 0 && <ul className="kml-list">{layers.map((e) => renderEntry(e, liProps(e)))}</ul>}
             {id === PENDING_ID && layers.length === 0 && subfolders.length === 0 && (
-              <p className="placeholder-text">KML/KMZ ファイルを地図へドロップして開く</p>
+              <p className="placeholder-text">{t('KML/KMZ ファイルを地図へドロップして開く')}</p>
             )}
           </div>
         )}
@@ -166,16 +167,16 @@ export default function PendingTree({ renderEntry }: Props) {
           items={(() => {
             const target = { kind: 'folder' as const, id: menu.id }
             return [
-              { label: '追加', submenu: addSubmenu(target) },
-              { label: 'コピー', disabled: !canCopy(target), onSelect: () => copy(target) },
-              { label: '貼り付け', disabled: !clip, onSelect: () => paste(target) },
-              ...(menu.id === PENDING_ID ? [] : [{ label: '削除', danger: true, onSelect: () => remove(target) }]),
-              { label: '場所をKML保存...', onSelect: () => save(target, 'kml') },
-              { label: '場所をKMZ保存...', onSelect: () => save(target, 'kmz') },
+              { label: t('追加'), submenu: addSubmenu(target) },
+              { label: t('コピー'), disabled: !canCopy(target), onSelect: () => copy(target) },
+              { label: t('貼り付け'), disabled: !clip, onSelect: () => paste(target) },
+              ...(menu.id === PENDING_ID ? [] : [{ label: t('削除'), danger: true, onSelect: () => remove(target) }]),
+              { label: t('場所をKML保存...'), onSelect: () => save(target, 'kml') },
+              { label: t('場所をKMZ保存...'), onSelect: () => save(target, 'kmz') },
               ...(menu.id === PENDING_ID
-                ? [{ label: '保留フォルダ内をクリア', danger: true, onSelect: () => (canClearContents(target) ? clearContents(target) : window.alert('保留フォルダ内に、レイヤーはありません')) }]
+                ? [{ label: t('保留フォルダ内をクリア'), danger: true, onSelect: () => (canClearContents(target) ? clearContents(target) : window.alert(t('保留フォルダ内に、レイヤーはありません'))) }]
                 : []),
-              { label: 'プロパティ/情報を取得', onSelect: () => openProperties(target) },
+              { label: t('プロパティ/情報を取得'), onSelect: () => openProperties(target) },
             ]
           })()}
         />

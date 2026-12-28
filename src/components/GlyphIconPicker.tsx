@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { glyphHref, parseGlyphHref, type GlyphSet, type GlyphViewBox } from '../kml/glyph-icon'
+import { t } from '../i18n'
 
 interface Props {
   set: GlyphSet
@@ -65,25 +66,25 @@ export default function GlyphIconPicker({ set, href, disabled, onPick }: Props) 
     return [...count].sort(([a], [b]) => a.localeCompare(b))
   }, [data])
 
-  if (error) return <p className="pm-note">アイコンの一覧を読み込めませんでした</p>
-  if (!data) return <p className="pm-note">読み込み中…</p>
+  if (error) return <p className="pm-note">{t('アイコンの一覧を読み込めませんでした')}</p>
+  if (!data) return <p className="pm-note">{t('読み込み中…')}</p>
 
   const q = filter.trim().toLowerCase()
   const shown = data.icons.filter(([n, , gs]) => (category === ALL || gs.includes(category)) && (!q || n.toLowerCase().includes(q)))
   return (
     <div className="pm-google">
       <div className="pm-google-head">
-        <select aria-label="アイコンのカテゴリ" value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value={ALL}>すべて（{data.icons.length}）</option>
+        <select aria-label={t('アイコンのカテゴリ')} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value={ALL}>{t('すべて（{0}）', data.icons.length)}</option>
           {groups.map(([g, n]) => (
             <option key={g} value={g}>
-              {g}（{n}）
+              {t('{0}（{1}）', g, n)}
             </option>
           ))}
         </select>
-        <input aria-label="アイコンを名前で絞り込む" placeholder="名前で絞り込み" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input aria-label={t('アイコンを名前で絞り込む')} placeholder={t('名前で絞り込み')} value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
-      <div className="pm-icons pm-google-grid" role="listbox" aria-label={`${set === 'maki' ? 'maki' : 'temaki'} のアイコン`}>
+      <div className="pm-icons pm-google-grid" role="listbox" aria-label={t('{0} のアイコン', set === 'maki' ? 'maki' : 'temaki')}>
         {shown.map(([name, paths, , vb]) => (
           <button
             key={name}

@@ -24,6 +24,7 @@ import { IMAGERY_NAME, IMAGERY_URL } from '../adapters/mapterhorn-imagery'
 import PendingTree from './PendingTree'
 import SearchBox from './SearchBox'
 import './Sidebar.css'
+import { t } from '../i18n'
 
 const TOUR_GROUPS = groupByCountry(FAVORITE_PLACES)
 
@@ -139,7 +140,7 @@ export default function Sidebar() {
         {e.status === 'loaded' && e.doc ? (
           <button
             className="kml-tree-caret"
-            aria-label={treeOpen[e.lineage ?? e.id] ? 'フォルダ一覧を閉じる' : 'フォルダ一覧を開く'}
+            aria-label={treeOpen[e.lineage ?? e.id] ? t('フォルダ一覧を閉じる') : t('フォルダ一覧を開く')}
             aria-expanded={!!treeOpen[e.lineage ?? e.id]}
             onClick={() => setTreeOpen((o) => ({ ...o, [e.lineage ?? e.id]: !o[e.lineage ?? e.id] }))}
           >
@@ -151,7 +152,7 @@ export default function Sidebar() {
         <input
           type="checkbox"
           className="kml-visible"
-          aria-label={`${e.name} を表示`}
+          aria-label={t('{0} を表示', e.name)}
           checked={!e.hidden}
           disabled={e.status !== 'loaded'}
           onChange={(ev) => useKmlStore.getState().setHidden(e.id, !ev.target.checked)}
@@ -163,8 +164,8 @@ export default function Sidebar() {
         >
           {e.name}
         </button>
-        {e.status === 'loading' && <span className="kml-state">読込中</span>}
-        {e.status === 'error' && <span className="kml-state">エラー</span>}
+        {e.status === 'loading' && <span className="kml-state">{t('読込中')}</span>}
+        {e.status === 'error' && <span className="kml-state">{t('エラー')}</span>}
       </div>
       {treeOpen[e.lineage ?? e.id] && e.doc && (
         <KmlTree entryId={e.id} doc={e.doc} onFly={flyToKml ? (path) => flyToKml(e.id, path) : null} />
@@ -187,7 +188,7 @@ export default function Sidebar() {
       </div>
       <nav className="sidebar-nav">
         <section className="nav-section">
-          <h2>エンジン</h2>
+          <h2>{t('エンジン')}</h2>
           <div className="engine-list">
             {ENGINES.map((e) => (
               <button
@@ -203,11 +204,11 @@ export default function Sidebar() {
           </div>
         </section>
         <section className="nav-section">
-          <h2>検索</h2>
+          <h2>{t('検索')}</h2>
           <SearchBox />
         </section>
         <section className="nav-section">
-          <h2>場所</h2>
+          <h2>{t('場所')}</h2>
           <div className="folder">
             <button
               className="folder-header"
@@ -215,7 +216,7 @@ export default function Sidebar() {
               aria-expanded={favoritesOpen}
             >
               <span className="folder-caret">{favoritesOpen ? '▾' : '▸'}</span>
-              お気に入り
+              {t('お気に入り')}
             </button>
           </div>
           {favoritesOpen && (
@@ -227,7 +228,7 @@ export default function Sidebar() {
                   aria-expanded={toursOpen}
                 >
                   <span className="folder-caret">{toursOpen ? '▾' : '▸'}</span>
-                  観光ツアー
+                  {t('観光ツアー')}
                 </button>
                 <button
                   className={`tour-btn ${touring ? 'active' : ''}`}
@@ -235,11 +236,11 @@ export default function Sidebar() {
                   disabled={!canFly && !touring}
                   title={
                     canFly
-                      ? `${TOUR_INTERVAL_MS / 1000} 秒ごとに次の場所へ移動します`
-                      : 'このエンジンはまだ初期化されていません'
+                      ? t('{0} 秒ごとに次の場所へ移動します', TOUR_INTERVAL_MS / 1000)
+                      : t('このエンジンはまだ初期化されていません')
                   }
                 >
-                  {touring ? '■ 停止' : '▶ 巡回'}
+                  {touring ? t('■ 停止') : t('▶ 巡回')}
                 </button>
               </div>
               {toursOpen && (
@@ -254,7 +255,7 @@ export default function Sidebar() {
                           onClick={() => setCountryOpen((o) => ({ ...o, [country]: !open }))}
                         >
                           <span className="folder-caret">{open ? '▾' : '▸'}</span>
-                          {country}
+                          {t(country)}
                           <span className="folder-count">{places.length}</span>
                         </button>
                         {open && (
@@ -266,7 +267,7 @@ export default function Sidebar() {
                                   onClick={() => void visitPlace(place)}
                                   disabled={!canFly}
                                 >
-                                  {place.name}
+                                  {t(place.name)}
                                 </button>
                               </li>
                             ))}
@@ -287,45 +288,44 @@ export default function Sidebar() {
             y={menu.y}
             onClose={() => setMenu(null)}
             items={[
-              { label: '追加', submenu: addSubmenu(menuTarget) },
-              { label: 'コピー', onSelect: () => copy(menuTarget) },
-              { label: '貼り付け', disabled: !clip, onSelect: () => paste(menuTarget) },
-              { label: 'レイヤを削除', danger: true, onSelect: () => remove(menuTarget) },
-              { label: '場所をKML保存...', onSelect: () => save(menuTarget, 'kml') },
-              { label: '場所をKMZ保存...', onSelect: () => save(menuTarget, 'kmz') },
-              { label: 'プロパティ/情報を取得', onSelect: () => openProperties(menuTarget) },
+              { label: t('追加'), submenu: addSubmenu(menuTarget) },
+              { label: t('コピー'), onSelect: () => copy(menuTarget) },
+              { label: t('貼り付け'), disabled: !clip, onSelect: () => paste(menuTarget) },
+              { label: t('レイヤを削除'), danger: true, onSelect: () => remove(menuTarget) },
+              { label: t('場所をKML保存...'), onSelect: () => save(menuTarget, 'kml') },
+              { label: t('場所をKMZ保存...'), onSelect: () => save(menuTarget, 'kmz') },
+              { label: t('プロパティ/情報を取得'), onSelect: () => openProperties(menuTarget) },
             ]}
           />
         )}
         <section className="nav-section">
           {/* リストの上ほど、重なりの上（下から 地形・EOxCloudless 2025・Mapterhorn Imagery・OpenFreeMap・建物（全世界）・PLATEAU 建築物） */}
-          <h2>レイヤ</h2>
+          <h2>{t('レイヤ')}</h2>
           <ul className="layer-list">
-            <LayerRow name="PLATEAU 建築物" checked={plateauVisible} onChange={setPlateauVisible}>
-              CesiumJS のみ
+            <LayerRow name={t('PLATEAU 建築物')} checked={plateauVisible} onChange={setPlateauVisible}>
+              {t('CesiumJS のみ')}
             </LayerRow>
-            <LayerRow name="建物（全世界）" checked={globalBuildingsVisible} onChange={setGlobalBuildingsVisible}>
-              3 エンジン共通（Re:Earth Buildings。MapLibre は OpenFreeMap の建物で、OpenFreeMap をオフにしても、このチェックだけで出る）。PLATEAU 範囲の除外は CesiumJS のみ
+            <LayerRow name={t('建物（全世界）')} checked={globalBuildingsVisible} onChange={setGlobalBuildingsVisible}>
+              {t('3 エンジン共通（Re:Earth Buildings。MapLibre は OpenFreeMap の建物で、OpenFreeMap をオフにしても、このチェックだけで出る）。PLATEAU 範囲の除外は CesiumJS のみ')}
             </LayerRow>
             <LayerRow name="OpenFreeMap" checked={basemapVisible} onChange={setBasemapVisible}>
-              Navara は Papers（Re:Earth）のタイル。地形・KML・建物は隠さない
+              {t('Navara は Papers（Re:Earth）のタイル。地形・KML・建物は隠さない')}
             </LayerRow>
             <LayerRow name={IMAGERY_NAME} checked={imageryVisible} onChange={setImageryVisible}>
-              衛星・航空画像（3 エンジン共通）。<a href={IMAGERY_URL} target="_blank" rel="noreferrer">© Mapterhorn</a>
-              （Copernicus Sentinel-2・GLO-30、swisstopo SWISSIMAGE、NASA Blue Marble）。EOxCloudless 2025 の上、OpenFreeMap の下に重なる
+              {t('衛星・航空画像（3 エンジン共通）。')}<a href={IMAGERY_URL} target="_blank" rel="noreferrer">© Mapterhorn</a>
+              {t('（Copernicus Sentinel-2・GLO-30、swisstopo SWISSIMAGE、NASA Blue Marble）。EOxCloudless 2025 の上、OpenFreeMap の下に重なる')}
             </LayerRow>
             <LayerRow name="EOxCloudless 2025" checked={eoxVisible} onChange={setEoxVisible}>
-              Sentinel-2 の雲なしモザイク画像（3 エンジン共通）。<a href="https://cloudless.eox.at" target="_blank" rel="noreferrer">EOxCloudless</a> by EOX IT Services GmbH
-              （Contains modified Copernicus Sentinel data 2025）。<b>非商用利用のみ（CC BY-NC-SA 4.0）</b>。OpenFreeMap と同時にオンのときは、OpenFreeMap が上に重なる
+              {t('Sentinel-2 の雲なしモザイク画像（3 エンジン共通）。')}<a href="https://cloudless.eox.at" target="_blank" rel="noreferrer">EOxCloudless</a>{t(' by EOX IT Services GmbH （Contains modified Copernicus Sentinel data 2025）。')}<b>{t('非商用利用のみ（CC BY-NC-SA 4.0）')}</b>{t('。OpenFreeMap と同時にオンのときは、OpenFreeMap が上に重なる')}
             </LayerRow>
-            <LayerRow name="地形" checked={terrainVisible} onChange={setTerrainVisible}>
-              Mapterhorn の標高を 3 次元で表示（3 エンジン共通）。オフにすると平らな地球になり、標高の取得（高度つきの KML・カメラ）も 0 m 扱い
+            <LayerRow name={t('地形')} checked={terrainVisible} onChange={setTerrainVisible}>
+              {t('Mapterhorn の標高を 3 次元で表示（3 エンジン共通）。オフにすると平らな地球になり、標高の取得（高度つきの KML・カメラ）も 0 m 扱い')}
             </LayerRow>
           </ul>
         </section>
       </nav>
       <div className="sidebar-footer">
-        <p className="phase-badge">Phase 4–5 — Google Earth Pro の機能と最適化を実装中</p>
+        <p className="phase-badge">{t('Phase 4–5 — Google Earth Pro の機能と最適化を実装中')}</p>
       </div>
     </aside>
   )

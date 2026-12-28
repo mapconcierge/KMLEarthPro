@@ -11,6 +11,7 @@ import FloatingDialog from './FloatingDialog'
 import { useKmlStore } from '../store/kmlStore'
 import ExtendedDataPanel from './ExtendedDataPanel'
 import { useDataTable } from './useDataTable'
+import { t } from '../i18n'
 
 type Tab = 'general' | 'view' | 'data'
 const DEFAULT_NAME = '無題 - フォト オーバーレイ'
@@ -81,12 +82,12 @@ export default function PhotoDialog() {
     try {
       const image = await make()
       if (!image) {
-        setError('画像を読み込めません。対応する形式は png・jpeg・webp・gif です。URL の画像は、取得が許可されていない場合も読み込めません（ファイルを選ぶと、確実です）。')
+        setError(t('画像を読み込めません。対応する形式は png・jpeg・webp・gif です。URL の画像は、取得が許可されていない場合も読み込めません（ファイルを選ぶと、確実です）。'))
         return
       }
       choosePhotoImage(image)
       const cur = usePhotoDraft.getState().draft
-      if (cur && image.kind === 'file' && (cur.name === DEFAULT_NAME || cur.name === '')) usePhotoDraft.getState().patch({ name: image.name.replace(/\.[^.]+$/, '') })
+      if (cur && image.kind === 'file' && (cur.name === t(DEFAULT_NAME) || cur.name === '')) usePhotoDraft.getState().patch({ name: image.name.replace(/\.[^.]+$/, '') })
     } finally {
       setLoading(null) // 完了（成功も失敗も）で、くるくるを止める
     }
@@ -105,27 +106,27 @@ export default function PhotoDialog() {
   return createPortal(
     <FloatingDialog
       className="placemark-dialog overlay-dialog photo-dialog"
-      heading={editing ? 'フォト オーバーレイの編集' : '新しいフォト オーバーレイ'}
+      heading={editing ? t('フォト オーバーレイの編集') : t('新しいフォト オーバーレイ')}
       storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
-        if (canOk && !commitPhotoDraft(draft, data.changed)) window.alert(editing ? 'フォト オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所にはフォト オーバーレイを追加できません（ネットワークリンクの先は編集できません）')
+        if (canOk && !commitPhotoDraft(draft, data.changed)) window.alert(editing ? t('フォト オーバーレイを更新できませんでした（レイヤーが削除された可能性があります）') : t('この場所にはフォト オーバーレイを追加できません（ネットワークリンクの先は編集できません）'))
       }}
     >
-      <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
-        <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title="元に戻す（Ctrl/Cmd+Z）" aria-label="元に戻す">
-          ↶ 元に戻す
+      <div className="path-toolbar" role="toolbar" aria-label={t('位置の編集')}>
+        <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} title={t('元に戻す（Ctrl/Cmd+Z）')} aria-label={t('元に戻す')}>
+          {t('↶ 元に戻す')}
         </button>
-        <button type="button" onClick={() => st.redo()} disabled={draft.future.length === 0} title="やり直す（Ctrl/Cmd+Shift+Z）" aria-label="やり直す">
-          ↷ やり直す
+        <button type="button" onClick={() => st.redo()} disabled={draft.future.length === 0} title={t('やり直す（Ctrl/Cmd+Shift+Z）')} aria-label={t('やり直す')}>
+          {t('↷ やり直す')}
         </button>
       </div>
       <div className="pm-tabs" role="tablist">
         {(
           [
-            ['general', '全般'],
-            ['view', '視点と視野'],
-            ...(data.table ? [['data', '拡張データ'] as const] : []),
+            ['general', t('全般')],
+            ['view', t('視点と視野')],
+            ...(data.table ? [['data', t('拡張データ')] as const] : []),
           ] as const
         ).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
@@ -138,17 +139,17 @@ export default function PhotoDialog() {
       {tab === 'general' && (
         <div className="pm-body">
           <label>
-            名前
-            <input ref={nameRef} aria-label="名前" value={draft.name} onChange={(e) => st.patch({ name: e.target.value })} />
+            {t('名前')}
+            <input ref={nameRef} aria-label={t('名前')} value={draft.name} onChange={(e) => st.patch({ name: e.target.value })} />
           </label>
           <fieldset>
-            <legend>写真</legend>
+            <legend>{t('写真')}</legend>
             <label className="ov-file">
-              写真のファイル（png・jpeg・webp・gif。KMZ に同梱して保存）
+              {t('写真のファイル（png・jpeg・webp・gif。KMZ に同梱して保存）')}
               <span className="ov-file-row">
                 <input
                   type="file"
-                  aria-label="写真のファイル"
+                  aria-label={t('写真のファイル')}
                   data-testid="photo-file"
                   accept={PHOTO_ACCEPT}
                   onChange={(e) => {
@@ -157,25 +158,25 @@ export default function PhotoDialog() {
                     if (file) void load('file', () => overlayImageFromFile(file))
                   }}
                 />
-                {loading === 'file' && <span className="ov-spinner" role="status" aria-label="読み込み中" data-testid="photo-loading" />}
+                {loading === 'file' && <span className="ov-spinner" role="status" aria-label={t('読み込み中')} data-testid="photo-loading" />}
               </span>
             </label>
             <div className="ov-url">
               <label>
-                または 写真の URL
-                <input aria-label="写真の URL" placeholder="https://…/photo.jpg" value={urlText} onChange={(e) => setUrlText(e.target.value)} />
+                {t('または 写真の URL')}
+                <input aria-label={t('写真の URL')} placeholder="https://…/photo.jpg" value={urlText} onChange={(e) => setUrlText(e.target.value)} />
               </label>
               <button type="button" disabled={!/^https?:\/\//i.test(urlText.trim()) || loading !== null} onClick={() => void load('url', () => overlayImageFromUrl(urlText.trim()))}>
-                読み込む
+                {t('読み込む')}
               </button>
-              {loading === 'url' && <span className="ov-spinner" role="status" aria-label="読み込み中" data-testid="photo-loading" />}
+              {loading === 'url' && <span className="ov-spinner" role="status" aria-label={t('読み込み中')} data-testid="photo-loading" />}
             </div>
             {img && (
               <p className="path-hint" data-testid="photo-image-info">
-                {img.kind === 'file' ? img.name : img.kind === 'url' ? img.url : img.href}（{img.width} × {img.height} px）
+                {t('{0}（{1} × {2} px）', img.kind === 'file' ? img.name : img.kind === 'url' ? img.url : img.href, img.width, img.height)}
               </p>
             )}
-            {img && !rect && Math.max(img.width, img.height) > PANO_LARGE_PX && <p className="path-need">大きな全周写真（{PANO_LARGE_PX} px 超）は、表示のとき、GPU の上限に合わせて縮小して貼ります</p>}
+            {img && !rect && Math.max(img.width, img.height) > PANO_LARGE_PX && <p className="path-need">{t('大きな全周写真（{0} px 超）は、表示のとき、GPU の上限に合わせて縮小して貼ります', PANO_LARGE_PX)}</p>}
             {error && (
               <p className="path-need" role="alert">
                 {error}
@@ -183,8 +184,8 @@ export default function PhotoDialog() {
             )}
           </fieldset>
           <label>
-            説明
-            <textarea aria-label="説明" value={draft.description} onChange={(e) => st.patch({ description: e.target.value })} rows={4} />
+            {t('説明')}
+            <textarea aria-label={t('説明')} value={draft.description} onChange={(e) => st.patch({ description: e.target.value })} rows={4} />
           </label>
         </div>
       )}
@@ -192,66 +193,65 @@ export default function PhotoDialog() {
       {tab === 'view' && (
         <div className="pm-body">
           <label>
-            形状
-            <select aria-label="形状" value={g.shape} onChange={(e) => changePhotoShape(e.target.value as PhotoShape)}>
+            {t('形状')}
+            <select aria-label={t('形状')} value={g.shape} onChange={(e) => changePhotoShape(e.target.value as PhotoShape)}>
               {(Object.keys(SHAPE_LABEL) as PhotoShape[]).map((s) => (
                 <option key={s} value={s}>
-                  {SHAPE_LABEL[s]}
+                  {t(SHAPE_LABEL[s])}
                 </option>
               ))}
             </select>
           </label>
           <p className="path-hint">
-            地図の上の ◎ が写真の位置（地図をクリックしても置けます）{rect && '、📷 が撮影位置（視点）、扇形が写真の視野です。扇形の先の丸（向き）・左右の端（視野）もドラッグできます'}。
-            {!rect && '全周写真は、写真の位置に立って見回す形（視点 = 写真の位置）です。丸（向き）で、最初に見る向きを決めます。'}
+            {t('地図の上の ◎ が写真の位置（地図をクリックしても置けます）{0}。{1}', rect && t('、📷 が撮影位置（視点）、扇形が写真の視野です。扇形の先の丸（向き）・左右の端（視野）もドラッグできます'), !rect && t('全周写真は、写真の位置に立って見回す形（視点 = 写真の位置）です。丸（向き）で、最初に見る向きを決めます。'))}
           </p>
           <div className="ov-actions">
-            <button type="button" onClick={() => void takeCurrentView()} title="いま見ている地図の位置・高さ・向き・傾きを、視点にする">
-              いまの地図の視点を取り込む
+            <button type="button" onClick={() => void takeCurrentView()} title={t('いま見ている地図の位置・高さ・向き・傾きを、視点にする')}>
+              {t('いまの地図の視点を取り込む')}
             </button>
             {rect && (
               <button type="button" onClick={() => aimPhotoAtPoint()}>
-                写真の位置に向ける
+                {t('写真の位置に向ける')}
               </button>
             )}
           </div>
           <fieldset>
-            <legend>写真の位置（写っている場所）</legend>
+            <legend>{t('写真の位置（写っている場所）')}</legend>
             <div className="ov-grid">
-              <NumField label="写真の経度" value={g.point.lng} range={[-180, 180]} onCommit={(n) => setPoint({ lng: n })} />
-              <NumField label="写真の緯度" value={g.point.lat} range={[-90, 90]} onCommit={(n) => setPoint({ lat: n })} />
+              <NumField label={t('写真の経度')} value={g.point.lng} range={[-180, 180]} onCommit={(n) => setPoint({ lng: n })} />
+              <NumField label={t('写真の緯度')} value={g.point.lat} range={[-90, 90]} onCommit={(n) => setPoint({ lat: n })} />
             </div>
           </fieldset>
           <fieldset>
-            <legend>視点（写真を見る位置・向き）</legend>
+            <legend>{t('視点（写真を見る位置・向き）')}</legend>
             <div className="ov-grid">
-              {rect && <NumField label="撮影位置の経度" value={g.camera.lng} range={[-180, 180]} onCommit={(n) => setCam({ lng: n })} />}
-              {rect && <NumField label="撮影位置の緯度" value={g.camera.lat} range={[-90, 90]} onCommit={(n) => setCam({ lat: n })} />}
-              <NumField label="地表からの高さ（m）" value={g.camera.altitude} range={[0, 100000]} onCommit={(n) => setCam({ altitude: n })} />
-              <NumField label="向き（度。北 = 0・時計回り）" value={g.camera.heading} range={[-360, 360]} onCommit={(n) => setCam({ heading: n })} />
-              <NumField label="傾き（度。真下 = 0・水平 = 90）" value={g.camera.tilt} range={[0, 180]} onCommit={(n) => setCam({ tilt: n })} />
-              <NumField label="ロール（度）" value={g.camera.roll} range={[-180, 180]} onCommit={(n) => setCam({ roll: n })} />
+              {rect && <NumField label={t('撮影位置の経度')} value={g.camera.lng} range={[-180, 180]} onCommit={(n) => setCam({ lng: n })} />}
+              {rect && <NumField label={t('撮影位置の緯度')} value={g.camera.lat} range={[-90, 90]} onCommit={(n) => setCam({ lat: n })} />}
+              <NumField label={t('地表からの高さ（m）')} value={g.camera.altitude} range={[0, 100000]} onCommit={(n) => setCam({ altitude: n })} />
+              <NumField label={t('向き（度。北 = 0・時計回り）')} value={g.camera.heading} range={[-360, 360]} onCommit={(n) => setCam({ heading: n })} />
+              <NumField label={t('傾き（度。真下 = 0・水平 = 90）')} value={g.camera.tilt} range={[0, 180]} onCommit={(n) => setCam({ tilt: n })} />
+              <NumField label={t('ロール（度）')} value={g.camera.roll} range={[-180, 180]} onCommit={(n) => setCam({ roll: n })} />
             </div>
           </fieldset>
           <fieldset>
-            <legend>視野（写真が視点から占める角度）</legend>
+            <legend>{t('視野（写真が視点から占める角度）')}</legend>
             {rect && (
               <label className="pm-check">
-                <input type="checkbox" aria-label="写真の縦横比を保つ" checked={draft.lockAspect} onChange={(e) => st.patch({ lockAspect: e.target.checked })} /> 写真の縦横比を保つ（左右の視野を変えると、上下を合わせる）
+                <input type="checkbox" aria-label={t('写真の縦横比を保つ')} checked={draft.lockAspect} onChange={(e) => st.patch({ lockAspect: e.target.checked })} />{t(' 写真の縦横比を保つ（左右の視野を変えると、上下を合わせる）')}
               </label>
             )}
             <div className="ov-grid">
-              <NumField label="左の視野（度）" value={g.volume.leftFov} range={[-180, 0]} onCommit={(n) => setVol({ leftFov: n })} />
-              <NumField label="右の視野（度）" value={g.volume.rightFov} range={[0, 180]} onCommit={(n) => setVol({ rightFov: n })} />
-              <NumField label="下の視野（度）" value={g.volume.bottomFov} range={[-90, 89]} onCommit={(n) => setVol({ bottomFov: n })} />
-              <NumField label="上の視野（度）" value={g.volume.topFov} range={[-89, 90]} onCommit={(n) => setVol({ topFov: n })} />
-              <NumField label="near（m。視点から写真の面まで）" value={g.volume.near} range={[0, 1e7]} onCommit={(n) => setVol({ near: n })} />
-              <NumField label="写真の回転（度）" value={g.rotation} range={[-180, 180]} onCommit={(n) => set((x) => ({ ...x, rotation: n }))} />
+              <NumField label={t('左の視野（度）')} value={g.volume.leftFov} range={[-180, 0]} onCommit={(n) => setVol({ leftFov: n })} />
+              <NumField label={t('右の視野（度）')} value={g.volume.rightFov} range={[0, 180]} onCommit={(n) => setVol({ rightFov: n })} />
+              <NumField label={t('下の視野（度）')} value={g.volume.bottomFov} range={[-90, 89]} onCommit={(n) => setVol({ bottomFov: n })} />
+              <NumField label={t('上の視野（度）')} value={g.volume.topFov} range={[-89, 90]} onCommit={(n) => setVol({ topFov: n })} />
+              <NumField label={t('near（m。視点から写真の面まで）')} value={g.volume.near} range={[0, 1e7]} onCommit={(n) => setVol({ near: n })} />
+              <NumField label={t('写真の回転（度）')} value={g.rotation} range={[-180, 180]} onCommit={(n) => set((x) => ({ ...x, rotation: n }))} />
             </div>
             {rect && aspect && (
               <div className="ov-actions">
                 <button type="button" onClick={() => set((x) => ({ ...x, volume: fitVolumeToAspect(x.volume, aspect) }))}>
-                  縦横比から、上下の視野を決める
+                  {t('縦横比から、上下の視野を決める')}
                 </button>
               </div>
             )}
@@ -260,12 +260,12 @@ export default function PhotoDialog() {
       )}
 
       <div className="pm-buttons">
-        {!canOk && <span className="path-need">OK には、写真の選択が必要です</span>}
-        <button type="button" disabled={!img} aria-pressed={draft.preview} onClick={() => st.patch({ preview: !draft.preview })} title="写真を、ビューアーで確認する（OK のあと、マーカーをクリックしたときと同じ表示）">
-          {draft.preview ? 'プレビューを閉じる' : 'プレビュー'}
+        {!canOk && <span className="path-need">{t('OK には、写真の選択が必要です')}</span>}
+        <button type="button" disabled={!img} aria-pressed={draft.preview} onClick={() => st.patch({ preview: !draft.preview })} title={t('写真を、ビューアーで確認する（OK のあと、マーカーをクリックしたときと同じ表示）')}>
+          {draft.preview ? t('プレビューを閉じる') : t('プレビュー')}
         </button>
         <button type="button" onClick={() => st.cancel()}>
-          キャンセル
+          {t('キャンセル')}
         </button>
         <button type="submit" className="primary" disabled={!canOk}>
           OK

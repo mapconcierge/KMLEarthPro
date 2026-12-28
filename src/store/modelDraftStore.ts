@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { ModelHeights } from '../kml/model-pose'
 import type { FeaturePath } from '../kml/target'
 import type { ModelGeom } from '../kml/types'
+import { t } from '../i18n'
 
 /**
  * 3D モデル（<Model> の Placemark）の下書き（「追加 ▸ 3Dモデル」）。確定（OK）までは文書に入れない。
@@ -56,7 +57,7 @@ export const useModelDraft = create<ModelDraftState>((set) => {
     error: '',
     heights: null,
     start: (target, geom, initial = {}) =>
-      set({ error: '', heights: null, draft: { target, name: initial.name ?? '無題 - 3Dモデル', description: initial.description ?? '', geom, files: {}, lockScale: geom.scale.x === geom.scale.y && geom.scale.y === geom.scale.z, past: [], future: [] } }),
+      set({ error: '', heights: null, draft: { target, name: initial.name ?? t('無題 - 3Dモデル'), description: initial.description ?? '', geom, files: {}, lockScale: geom.scale.x === geom.scale.y && geom.scale.y === geom.scale.z, past: [], future: [] } }),
     patch: (p) => update((d) => ({ ...d, ...p })),
     setGeom: (p) => update((d) => ({ ...d, past: push(d.past, d.geom), future: [], geom: { ...d.geom, ...p } })),
     beginDrag: () => update((d) => ({ ...d, past: push(d.past, d.geom) })),

@@ -3,6 +3,7 @@ import { referencedFiles } from './doc-edit'
 import { writeKmz } from './kmz'
 import { serializeKml } from './serialize'
 import type { KmlDocument } from './types'
+import { t } from '../i18n'
 
 export type SaveFormat = 'kml' | 'kmz'
 
@@ -43,7 +44,7 @@ function download(blob: Blob, fileName: string): void {
 export function saveKml(entry: KmlEntry, format: SaveFormat): void {
   // .kml はファイルを同梱できないので、3D モデルの参照先が失われる
   const bundled = Object.keys(entry.files ?? {}).some((p) => /\.(glb|gltf|dae)$/i.test(p))
-  if (format === 'kml' && bundled && !window.confirm('この文書には 3D モデルのファイルがあります。KML（.kml）には同梱できず、別の環境ではモデルが表示されません。\nモデルも保存するには「KMZ保存」を使ってください。このまま .kml で保存しますか？')) return
+  if (format === 'kml' && bundled && !window.confirm(t('この文書には 3D モデルのファイルがあります。KML（.kml）には同梱できず、別の環境ではモデルが表示されません。\nモデルも保存するには「KMZ保存」を使ってください。このまま .kml で保存しますか？'))) return
   const blob = buildKmlBlob(entry, format)
   if (blob) download(blob, `${saveBaseName(entry)}.${format}`)
 }

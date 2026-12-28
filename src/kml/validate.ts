@@ -4,6 +4,7 @@
 // DOMParser ベースなのでブラウザ・vitest(happy-dom) の両方で動く。
 
 import { GX_NS, isClamp, parseAltitudeMode } from './altitude-mode'
+import { t } from '../i18n'
 
 export type IssueSeverity = 'error' | 'warning'
 
@@ -43,7 +44,7 @@ function where(el: Element): string {
   let f: Element | null = el
   while (f && !['Placemark', 'Folder', 'Document', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay'].includes(f.localName)) f = f.parentElement
   const label = f && text(f, 'name')
-  return `${label ? `${f!.localName}「${label}」/ ` : ''}${el.localName}`
+  return `${label ? t('{0}「{1}」/ ', f!.localName, label) : ''}${el.localName}`
 }
 
 const inUpdate = (el: Element) => {
@@ -80,7 +81,7 @@ export function validateKmlSemantics(xml: string): KmlIssue[] {
         const v = el.textContent?.trim() ?? ''
         // 外部ファイル参照（file.kml#id）は検査しない。# で始まる文書内参照だけ
         if (v.startsWith('#') && !styleIds.has(v.slice(1))) {
-          add('error', RULES.styleUrlTarget, `styleUrl "${v}" の参照先の Style/StyleMap が文書内に無い`, el)
+          add('error', RULES.styleUrlTarget, t('styleUrl "{0}" の参照先の Style/StyleMap が文書内に無い', v), el)
         }
         break
       }
@@ -93,79 +94,79 @@ export function validateKmlSemantics(xml: string): KmlIssue[] {
         const mode = parseAltitudeMode(gxMode || text(el, 'altitudeMode'))
         const flag = (n: string) => ['1', 'true'].includes((text(el, n) ?? '').toLowerCase())
         if (flag('extrude') && isClamp(mode)) {
-          add('error', RULES.extrudeAltitude, `extrude=1 には altitudeMode が relativeToGround・absolute・relativeToSeaFloor のいずれか必要（現在 ${mode}）`, el)
+          add('error', RULES.extrudeAltitude, t('extrude=1 には altitudeMode が relativeToGround・absolute・relativeToSeaFloor のいずれか必要（現在 {0}）', mode), el)
         }
         if (flag('tessellate') && !isClamp(mode)) {
-          add('error', RULES.tessellateClamp, `tessellate=1 には altitudeMode=clampToGround か clampToSeaFloor が必要（現在 ${mode}）`, el)
+          add('error', RULES.tessellateClamp, t('tessellate=1 には altitudeMode=clampToGround か clampToSeaFloor が必要（現在 {0}）', mode), el)
         }
         break
       }
       case 'Pair': {
         const hasStyle = names(el).some((n) => n === 'styleUrl' || n === 'Style' || n === 'StyleMap')
         if (!inUpdate(el) && (!child(el, 'key') || !hasStyle)) {
-          add('error', RULES.pairContent, 'Pair には key と、styleUrl か Style/StyleMap が必要', el)
+          add('error', RULES.pairContent, t('Pair には key と、styleUrl か Style/StyleMap が必要'), el)
         }
         break
       }
       case 'LookAt': {
         if (inUpdate(el)) break
         const missing = ['longitude', 'latitude', 'range'].filter((n) => !child(el, n))
-        if (missing.length) add('error', RULES.lookAtRequired, `LookAt に ${missing.join(', ')} が無い`, el)
+        if (missing.length) add('error', RULES.lookAtRequired, t('LookAt に {0} が無い', missing.join(', ')), el)
         break
       }
       case 'LatLonAltBox': {
         const n = Number(text(el, 'north'))
         const so = Number(text(el, 'south'))
         if (Number.isFinite(n) && Number.isFinite(so) && n < so) {
-          add('warning', RULES.boxLatitude, `LatLonAltBox の north(${n}) が south(${so}) より小さい（出典未確認）`, el)
+          add('warning', RULES.boxLatitude, t('LatLonAltBox の north({0}) が south({1}) より小さい（出典未確認）', n, so), el)
         }
         break
       }
       case 'GroundOverlay': {
         if (inUpdate(el)) break
         if (!child(el, 'LatLonBox') && !child(el, 'LatLonQuad')) {
-          add('warning', RULES.overlayExtent, 'GroundOverlay に LatLonBox も gx:LatLonQuad も無い（貼る範囲が分からない。出典未確認）', el)
+          add('warning', RULES.overlayExtent, t('GroundOverlay に LatLonBox も gx:LatLonQuad も無い（貼る範囲が分からない。出典未確認）'), el)
         }
         const icon = child(el, 'Icon')
         if (!icon || !text(icon, 'href')) {
-          add('warning', RULES.overlayExtent, 'GroundOverlay に Icon の href が無い（貼る画像が無い。出典未確認）', el)
+          add('warning', RULES.overlayExtent, t('GroundOverlay に Icon の href が無い（貼る画像が無い。出典未確認）'), el)
         }
         break
       }
       case 'ScreenOverlay': {
         if (inUpdate(el)) break
         if (!child(el, 'screenXY')) {
-          add('warning', RULES.screenXY, 'ScreenOverlay に screenXY が無い（Update の外では含むべき。仕様 11.7.2）。画像の位置が決まらない', el)
+          add('warning', RULES.screenXY, t('ScreenOverlay に screenXY が無い（Update の外では含むべき。仕様 11.7.2）。画像の位置が決まらない'), el)
         }
         const icon = child(el, 'Icon')
         if (!icon || !text(icon, 'href')) {
-          add('warning', RULES.screenOverlayIcon, 'ScreenOverlay に Icon の href が無い（貼る画像が無い。出典未確認）', el)
+          add('warning', RULES.screenOverlayIcon, t('ScreenOverlay に Icon の href が無い（貼る画像が無い。出典未確認）'), el)
         }
         break
       }
       case 'PhotoOverlay': {
         if (inUpdate(el)) break
         const icon = child(el, 'Icon')
-        if (!icon || !text(icon, 'href')) add('warning', RULES.photoOverlay, 'PhotoOverlay に Icon の href が無い（表示する写真が無い。出典未確認）', el)
-        if (!child(el, 'Point')) add('warning', RULES.photoOverlay, 'PhotoOverlay に Point が無い（写真の位置が分からず、地図に出せない。出典未確認）', el)
+        if (!icon || !text(icon, 'href')) add('warning', RULES.photoOverlay, t('PhotoOverlay に Icon の href が無い（表示する写真が無い。出典未確認）'), el)
+        if (!child(el, 'Point')) add('warning', RULES.photoOverlay, t('PhotoOverlay に Point が無い（写真の位置が分からず、地図に出せない。出典未確認）'), el)
         break
       }
       case 'LatLonBox': {
         if (el.parentElement?.localName !== 'GroundOverlay') break
         const v = Object.fromEntries(['north', 'south', 'east', 'west', 'rotation'].map((n) => [n, text(el, n) === undefined ? undefined : Number(text(el, n))]))
         const bad: string[] = []
-        if (v.north !== undefined && v.south !== undefined && v.north < v.south) bad.push(`north(${v.north}) が south(${v.south}) より小さい`)
-        for (const n of ['north', 'south'] as const) if (v[n] !== undefined && Math.abs(v[n]!) > 90) bad.push(`${n}(${v[n]}) が緯度 ±90 の範囲外`)
-        for (const n of ['east', 'west'] as const) if (v[n] !== undefined && Math.abs(v[n]!) > 180) bad.push(`${n}(${v[n]}) が経度 ±180 の範囲外`)
-        if (v.rotation !== undefined && Math.abs(v.rotation) > 180) bad.push(`rotation(${v.rotation}) が ±180 の範囲外`)
-        for (const m of bad) add('warning', RULES.overlayBox, `GroundOverlay の LatLonBox: ${m}（出典未確認）`, el)
+        if (v.north !== undefined && v.south !== undefined && v.north < v.south) bad.push(t('north({0}) が south({1}) より小さい', v.north, v.south))
+        for (const n of ['north', 'south'] as const) if (v[n] !== undefined && Math.abs(v[n]!) > 90) bad.push(t('{0}({1}) が緯度 ±90 の範囲外', n, v[n]))
+        for (const n of ['east', 'west'] as const) if (v[n] !== undefined && Math.abs(v[n]!) > 180) bad.push(t('{0}({1}) が経度 ±180 の範囲外', n, v[n]))
+        if (v.rotation !== undefined && Math.abs(v.rotation) > 180) bad.push(t('rotation({0}) が ±180 の範囲外', v.rotation))
+        for (const m of bad) add('warning', RULES.overlayBox, t('GroundOverlay の LatLonBox: {0}（出典未確認）', m), el)
         break
       }
       case 'Lod': {
         const min = Number(text(el, 'minLodPixels') ?? 0)
         const max = Number(text(el, 'maxLodPixels') ?? -1)
         if (Number.isFinite(min) && Number.isFinite(max) && max !== -1 && max < min) {
-          add('warning', RULES.lodRange, `Lod の maxLodPixels(${max}) が minLodPixels(${min}) より小さい（出典未確認）`, el)
+          add('warning', RULES.lodRange, t('Lod の maxLodPixels({0}) が minLodPixels({1}) より小さい（出典未確認）', max, min), el)
         }
         break
       }
@@ -173,10 +174,10 @@ export function validateKmlSemantics(xml: string): KmlIssue[] {
         const parent = el.parentElement?.localName
         if (parent === 'LatLonQuad') break
         const { tuples, bad } = parseTuples(el.textContent ?? '')
-        for (const t of bad) add('error', RULES.coordinateSyntax, `座標 "${t}" は lon,lat[,alt] の形式でない`, el)
+        for (const tuple of bad) add('error', RULES.coordinateSyntax, t('座標 "{0}" は lon,lat[,alt] の形式でない', tuple), el)
         for (const [lon, lat] of tuples) {
           if (Math.abs(lon) > 180 || Math.abs(lat) > 90) {
-            add('error', RULES.coordinateSyntax, `座標 ${lon},${lat} が経度 ±180 / 緯度 ±90 の範囲外`, el)
+            add('error', RULES.coordinateSyntax, t('座標 {0},{1} が経度 ±180 / 緯度 ±90 の範囲外', lon, lat), el)
           }
         }
         if (parent === 'LinearRing' && bad.length === 0) {
@@ -184,11 +185,11 @@ export function validateKmlSemantics(xml: string): KmlIssue[] {
           const last = tuples[tuples.length - 1]
           const closed = first && last && first[0] === last[0] && first[1] === last[1]
           if (tuples.length < 4 || !closed) {
-            add('warning', RULES.ringClosed, 'LinearRing は 4 点以上で、最初と最後の点が同じ（閉じている）必要がある（出典未確認）', el)
+            add('warning', RULES.ringClosed, t('LinearRing は 4 点以上で、最初と最後の点が同じ（閉じている）必要がある（出典未確認）'), el)
           }
         }
         if (parent === 'LineString' && bad.length === 0 && tuples.length < 2) {
-          add('warning', RULES.lineMinPoints, 'LineString は 2 点以上必要（出典未確認）', el)
+          add('warning', RULES.lineMinPoints, t('LineString は 2 点以上必要（出典未確認）'), el)
         }
         break
       }

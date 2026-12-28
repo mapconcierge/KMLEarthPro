@@ -6,6 +6,7 @@ import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { usePhotoDraft } from '../store/photoDraftStore'
 import { PhotoView } from './PhotoViewer'
+import { t } from '../i18n'
 
 type Pt = [number, number] | null
 type LL = { lng: number; lat: number }
@@ -244,16 +245,16 @@ export default function PhotoDraftLayer() {
         {origin && head && <line x1={origin[0]} y1={origin[1]} x2={head[0]} y2={head[1]} stroke="#7eb8f7" strokeWidth={2} />}
         {rect && camera && point && <line x1={camera[0]} y1={camera[1]} x2={point[0]} y2={point[1]} stroke="#fff" strokeOpacity={0.7} strokeWidth={1} strokeDasharray="4 4" />}
       </svg>
-      {rect && left && <div className="ov-handle ph-fov" data-testid="photo-fov-left" style={{ left: left[0], top: left[1] }} title="ドラッグして、左の視野を変える" {...handleProps('left')} />}
-      {rect && right && <div className="ov-handle ph-fov" data-testid="photo-fov-right" style={{ left: right[0], top: right[1] }} title="ドラッグして、右の視野を変える" {...handleProps('right')} />}
-      {head && <div className="ov-handle ph-heading" data-testid="photo-heading" style={{ left: head[0], top: head[1] }} title="ドラッグして、向き（heading）を変える" {...handleProps('heading')} />}
+      {rect && left && <div className="ov-handle ph-fov" data-testid="photo-fov-left" style={{ left: left[0], top: left[1] }} title={t('ドラッグして、左の視野を変える')} {...handleProps('left')} />}
+      {rect && right && <div className="ov-handle ph-fov" data-testid="photo-fov-right" style={{ left: right[0], top: right[1] }} title={t('ドラッグして、右の視野を変える')} {...handleProps('right')} />}
+      {head && <div className="ov-handle ph-heading" data-testid="photo-heading" style={{ left: head[0], top: head[1] }} title={t('ドラッグして、向き（heading）を変える')} {...handleProps('heading')} />}
       {rect && camera && (
-        <div className="ov-handle ph-camera" data-testid="photo-camera" style={{ left: camera[0], top: camera[1] }} title="撮影位置（視点）。ドラッグして移動" {...handleProps('camera')}>
+        <div className="ov-handle ph-camera" data-testid="photo-camera" style={{ left: camera[0], top: camera[1] }} title={t('撮影位置（視点）。ドラッグして移動')} {...handleProps('camera')}>
           📷
         </div>
       )}
       {point && (
-        <div className="ov-handle ph-point" data-testid="photo-point" style={{ left: point[0], top: point[1] }} title="写真の位置。ドラッグして移動（地図をクリックしても置けます）" {...handleProps('point')}>
+        <div className="ov-handle ph-point" data-testid="photo-point" style={{ left: point[0], top: point[1] }} title={t('写真の位置。ドラッグして移動（地図をクリックしても置けます）')} {...handleProps('point')}>
           ◎
         </div>
       )}

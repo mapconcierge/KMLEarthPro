@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { PhotoGeo } from '../kml/photo-overlay'
 import type { FeaturePath } from '../kml/target'
 import { releaseImage, type OverlayImage } from './overlayDraftStore'
+import { t } from '../i18n'
 
 /**
  * フォト オーバーレイ（PhotoOverlay）の下書き（「追加 ▸ フォト オーバーレイ」）。確定（OK）までは文書に入れない（キャンセルで破棄）。
@@ -55,7 +56,7 @@ export const usePhotoDraft = create<PhotoDraftState>((set, get) => {
     draft: null,
     start: (target, anchor, geo, initial = {}) => {
       releaseImage(get().draft?.image)
-      set({ draft: { target, name: initial.name ?? '無題 - フォト オーバーレイ', description: initial.description ?? '', image: initial.image ?? null, geo, origin: initial.origin ?? null, lockAspect: true, preview: false, anchor, past: [], future: [] } })
+      set({ draft: { target, name: initial.name ?? t('無題 - フォト オーバーレイ'), description: initial.description ?? '', image: initial.image ?? null, geo, origin: initial.origin ?? null, lockAspect: true, preview: false, anchor, past: [], future: [] } })
     },
     patch: (p) => update((d) => ({ ...d, ...p })),
     setGeo: (g) => update((d) => ({ ...d, past: push(d.past, d.geo), future: [], geo: g })),

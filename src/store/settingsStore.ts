@@ -5,11 +5,14 @@ import { create } from 'zustand'
 export const COORD_FORMATS = ['dd', 'dms', 'dm', 'utm', 'mgrs'] as const
 export const UNIT_SYSTEMS = ['system', 'metric', 'imperial'] as const
 export const NAV_SCHEMES = ['gep', 'maplibre', 'navara', 'cesium'] as const
+export const LANGUAGES = ['system', 'ja', 'en'] as const
+export type Language = (typeof LANGUAGES)[number]
 export type CoordFormat = (typeof COORD_FORMATS)[number]
 export type UnitSystem = (typeof UNIT_SYSTEMS)[number]
 export type NavScheme = (typeof NAV_SCHEMES)[number]
 
 export interface Settings {
+  language: Language
   coordFormat: CoordFormat
   units: UnitSystem
   /** 地形の起伏の強調度（倍） */
@@ -19,7 +22,7 @@ export interface Settings {
   navScheme: NavScheme
 }
 
-export const DEFAULT_SETTINGS: Settings = { coordFormat: 'dd', units: 'system', exaggeration: 1, jumpSpeed: 1, navScheme: 'gep' }
+export const DEFAULT_SETTINGS: Settings = { language: 'system', coordFormat: 'dd', units: 'system', exaggeration: 1, jumpSpeed: 1, navScheme: 'gep' }
 export const EXAGGERATION_RANGE = [0.01, 10] as const
 export const JUMP_SPEED_RANGE = [0.001, 10] as const
 const KEY = 'kmlearthpro.settings'
@@ -31,6 +34,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   const num = (x: unknown, [min, max]: readonly [number, number], fallback: number) => (typeof x === 'number' && x >= min && x <= max ? x : fallback)
   const d = DEFAULT_SETTINGS
   return {
+    language: one(LANGUAGES, v.language, d.language),
     coordFormat: one(COORD_FORMATS, v.coordFormat, d.coordFormat),
     units: one(UNIT_SYSTEMS, v.units, d.units),
     exaggeration: num(v.exaggeration, EXAGGERATION_RANGE, d.exaggeration),

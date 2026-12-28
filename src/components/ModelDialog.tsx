@@ -11,6 +11,7 @@ import FloatingDialog from './FloatingDialog'
 import { useKmlStore } from '../store/kmlStore'
 import { useDataTable } from './useDataTable'
 import DataTabs from './DataTabs'
+import { t } from '../i18n'
 
 /**
  * 3D モデル（KML の <Model>）の追加・編集のダイアログ。モードレス（地図を操作できる）。数値の変更は、すぐ地図に反映する。
@@ -69,36 +70,36 @@ export default function ModelDialog() {
   return createPortal(
     <FloatingDialog
       className="placemark-dialog overlay-dialog photo-dialog"
-      heading={editing ? '3D モデルの編集' : '新しい 3D モデル'}
+      heading={editing ? t('3D モデルの編集') : t('新しい 3D モデル')}
       storageKey="kmlearthpro.dialog.edit"
       onSubmit={(e) => {
         e.preventDefault()
-        if (canOk && !commitModelDraft(draft, data.changed)) window.alert(editing ? '3D モデルを更新できませんでした（レイヤーが削除された可能性があります）' : 'この場所には 3D モデルを追加できません（ネットワークリンクの先は編集できません）')
+        if (canOk && !commitModelDraft(draft, data.changed)) window.alert(editing ? t('3D モデルを更新できませんでした（レイヤーが削除された可能性があります）') : t('この場所には 3D モデルを追加できません（ネットワークリンクの先は編集できません）'))
       }}
     >
       <DataTabs data={data} fileName={draft.name}>
-      <div className="path-toolbar" role="toolbar" aria-label="位置の編集">
-        <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} aria-label="元に戻す" title="元に戻す（Ctrl/Cmd+Z）">
-          ↶ 元に戻す
+      <div className="path-toolbar" role="toolbar" aria-label={t('位置の編集')}>
+        <button type="button" onClick={() => st.undo()} disabled={draft.past.length === 0} aria-label={t('元に戻す')} title={t('元に戻す（Ctrl/Cmd+Z）')}>
+          {t('↶ 元に戻す')}
         </button>
-        <button type="button" onClick={() => st.redo()} disabled={draft.future.length === 0} aria-label="やり直す" title="やり直す（Ctrl/Cmd+Shift+Z）">
-          ↷ やり直す
+        <button type="button" onClick={() => st.redo()} disabled={draft.future.length === 0} aria-label={t('やり直す')} title={t('やり直す（Ctrl/Cmd+Shift+Z）')}>
+          {t('↷ やり直す')}
         </button>
       </div>
       <div className="pm-body">
         <label>
-          名前
-          <input ref={nameRef} aria-label="名前" value={draft.name} onChange={(e) => st.patch({ name: e.target.value })} />
+          {t('名前')}
+          <input ref={nameRef} aria-label={t('名前')} value={draft.name} onChange={(e) => st.patch({ name: e.target.value })} />
         </label>
         <fieldset>
-          <legend>モデル</legend>
+          <legend>{t('モデル')}</legend>
           <label className="ov-file">
-            ファイル（.glb を推奨。.gltf・.dae は、バッファとテクスチャも一緒に選ぶ）
+            {t('ファイル（.glb を推奨。.gltf・.dae は、バッファとテクスチャも一緒に選ぶ）')}
             <span className="ov-file-row">
               <input
                 type="file"
                 multiple
-                aria-label="モデルのファイル"
+                aria-label={t('モデルのファイル')}
                 data-testid="model-files"
                 accept={MODEL_ACCEPT}
                 onChange={(e) => {
@@ -113,7 +114,7 @@ export default function ModelDialog() {
                     .finally(() => setLoading(false))
                 }}
               />
-              {loading && <span className="ov-spinner" role="status" aria-label="読み込み中" />}
+              {loading && <span className="ov-spinner" role="status" aria-label={t('読み込み中')} />}
             </span>
           </label>
           {href && (
@@ -121,7 +122,7 @@ export default function ModelDialog() {
               {href}
             </p>
           )}
-          {href && /\.(glb|gltf)$/i.test(href) && <p className="path-hint">glTF / GLB のモデルは、Google Earth Pro では表示されません。</p>}
+          {href && /\.(glb|gltf)$/i.test(href) && <p className="path-hint">{t('glTF / GLB のモデルは、Google Earth Pro では表示されません。')}</p>}
           {(fileError || renderError) && (
             <p className="path-need" role="alert">
               {fileError || renderError}
@@ -129,53 +130,53 @@ export default function ModelDialog() {
           )}
         </fieldset>
         <fieldset>
-          <legend>位置（地図の ◎ のドラッグ、地図のクリックでも指定できます）</legend>
+          <legend>{t('位置（地図の ◎ のドラッグ、地図のクリックでも指定できます）')}</legend>
           <div className="ov-grid">
-            <NumField label="経度" value={lng} range={[-180, 180]} onCommit={(n) => setCoord(0, n)} />
-            <NumField label="緯度" value={lat} range={[-90, 90]} onCommit={(n) => setCoord(1, n)} />
+            <NumField label={t('経度')} value={lng} range={[-180, 180]} onCommit={(n) => setCoord(0, n)} />
+            <NumField label={t('緯度')} value={lat} range={[-90, 90]} onCommit={(n) => setCoord(1, n)} />
           </div>
           <label>
-            高度モード
-            <select aria-label="高度モード" value={g.altitudeMode} onChange={(e) => set({ altitudeMode: e.target.value as AltitudeMode })}>
+            {t('高度モード')}
+            <select aria-label={t('高度モード')} value={g.altitudeMode} onChange={(e) => set({ altitudeMode: e.target.value as AltitudeMode })}>
               {ALTITUDE_MODES.map((m) => (
                 <option key={m.value} value={m.value}>
-                  {m.label}
+                  {t(m.label)}
                 </option>
               ))}
             </select>
           </label>
-          {!isClamp(g.altitudeMode) && <NumField label="高度（m）" value={alt} range={[-12000, 1e7]} onCommit={(n) => setCoord(2, n)} />}
+          {!isClamp(g.altitudeMode) && <NumField label={t('高度（m）')} value={alt} range={[-12000, 1e7]} onCommit={(n) => setCoord(2, n)} />}
         </fieldset>
         <fieldset>
-          <legend>向き（度）</legend>
+          <legend>{t('向き（度）')}</legend>
           <div className="ov-grid">
-            <NumField label="heading（北から時計回り）" value={g.heading} range={[-360, 360]} onCommit={(n) => set({ heading: n })} />
-            <NumField label="tilt（東西の軸まわり）" value={g.tilt} range={[-180, 180]} onCommit={(n) => set({ tilt: n })} />
-            <NumField label="roll（南北の軸まわり）" value={g.roll} range={[-180, 180]} onCommit={(n) => set({ roll: n })} />
+            <NumField label={t('heading（北から時計回り）')} value={g.heading} range={[-360, 360]} onCommit={(n) => set({ heading: n })} />
+            <NumField label={t('tilt（東西の軸まわり）')} value={g.tilt} range={[-180, 180]} onCommit={(n) => set({ tilt: n })} />
+            <NumField label={t('roll（南北の軸まわり）')} value={g.roll} range={[-180, 180]} onCommit={(n) => set({ roll: n })} />
           </div>
-          {g.tilt < 0 && <p className="path-hint">負の tilt は、KML の XSD の範囲（0〜180）の外です。</p>}
+          {g.tilt < 0 && <p className="path-hint">{t('負の tilt は、KML の XSD の範囲（0〜180）の外です。')}</p>}
         </fieldset>
         <fieldset>
-          <legend>縮尺（1 = モデルの 1 単位が 1 m）</legend>
+          <legend>{t('縮尺（1 = モデルの 1 単位が 1 m）')}</legend>
           <label className="pm-check">
-            <input type="checkbox" aria-label="縦横比を固定" checked={draft.lockScale} onChange={(e) => st.patch({ lockScale: e.target.checked })} /> 縦横比を固定
+            <input type="checkbox" aria-label={t('縦横比を固定')} checked={draft.lockScale} onChange={(e) => st.patch({ lockScale: e.target.checked })} />{t(' 縦横比を固定')}
           </label>
           <div className="ov-grid">
-            <NumField label="x（東西）" value={g.scale.x} range={[1e-6, 1e6]} onCommit={(n) => setScale('x', n)} />
-            <NumField label="y（南北）" value={g.scale.y} range={[1e-6, 1e6]} onCommit={(n) => setScale('y', n)} />
-            <NumField label="z（上下）" value={g.scale.z} range={[1e-6, 1e6]} onCommit={(n) => setScale('z', n)} />
+            <NumField label={t('x（東西）')} value={g.scale.x} range={[1e-6, 1e6]} onCommit={(n) => setScale('x', n)} />
+            <NumField label={t('y（南北）')} value={g.scale.y} range={[1e-6, 1e6]} onCommit={(n) => setScale('y', n)} />
+            <NumField label={t('z（上下）')} value={g.scale.z} range={[1e-6, 1e6]} onCommit={(n) => setScale('z', n)} />
           </div>
         </fieldset>
         <label>
-          説明
-          <textarea aria-label="説明" value={draft.description} onChange={(e) => st.patch({ description: e.target.value })} rows={3} />
+          {t('説明')}
+          <textarea aria-label={t('説明')} value={draft.description} onChange={(e) => st.patch({ description: e.target.value })} rows={3} />
         </label>
       </div>
       </DataTabs>
       <div className="pm-buttons">
-        {!canOk && <span className="path-need">OK には、モデルの選択が必要です</span>}
+        {!canOk && <span className="path-need">{t('OK には、モデルの選択が必要です')}</span>}
         <button type="button" onClick={() => st.cancel()}>
-          キャンセル
+          {t('キャンセル')}
         </button>
         <button type="submit" disabled={!canOk}>
           OK

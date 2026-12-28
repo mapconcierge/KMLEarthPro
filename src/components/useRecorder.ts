@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { encodeWav } from '../kml/wav'
+import { t } from '../i18n'
 
 /** 変換後の標本化周波数（声の録音に足りる大きさ。モノラルで約 2.6 MB/分） */
 const RATE = 22050
@@ -60,7 +61,7 @@ export function useRecorder() {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch {
-      if (id === session.current) fail('マイクを使えません（ブラウザの設定で、このサイトのマイクを許可してください）')
+      if (id === session.current) fail(t('マイクを使えません（ブラウザの設定で、このサイトのマイクを許可してください）'))
       return
     }
     if (id !== session.current) return stream.getTracks().forEach((t) => t.stop())
@@ -77,7 +78,7 @@ export function useRecorder() {
           done(new File([bytes as BlobPart], fileName(new Date()), { type: 'audio/wav' }))
           setState('idle')
         },
-        () => id === session.current && fail('録音できませんでした'),
+        () => id === session.current && fail(t('録音できませんでした')),
       )
     }
     recorder.current = r

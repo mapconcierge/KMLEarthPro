@@ -3,6 +3,7 @@ import { midpoint } from '../kml/path'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { usePathDraft } from '../store/pathDraftStore'
+import { t } from '../i18n'
 
 type Pt = [number, number] | null
 
@@ -155,7 +156,7 @@ export default function PathDraftLayer() {
             key={`m${i}`}
             className="path-mid"
             data-testid="path-mid"
-            title="ドラッグして点を挿入"
+            title={t('ドラッグして点を挿入')}
             style={{ left: (p[0] + q[0]) / 2, top: (p[1] + q[1]) / 2 }}
             onPointerDown={(e) => {
               const at = i + 1 // 次の点の手前（ポリゴンの最後の辺なら、末尾）
@@ -174,7 +175,7 @@ export default function PathDraftLayer() {
           key={`v${i}`}
           className={`path-vertex${draft.selected === i ? ' selected' : ''}${i === 0 ? ' first' : ''}${draft.shape === 'line' && i === draft.points.length - 1 && i > 0 ? ' last' : ''}`}
           data-testid="path-vertex"
-          title={`点 ${i + 1}（ドラッグで移動・右クリックで削除）`}
+          title={t('点 {0}（ドラッグで移動・右クリックで削除）', i + 1)}
           style={{ left: p[0], top: p[1] }}
           onPointerDown={(e) => {
             usePathDraft.getState().select(i)

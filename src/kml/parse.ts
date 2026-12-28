@@ -25,6 +25,7 @@ import type {
   StyleMap,
   TourItem,
 } from './types'
+import { t } from '../i18n'
 
 // ---- XML ヘルパ（名前空間は無視し localName で照合する。KML 2.0/2.1/2.2/2.3 と gx: 混在に対応） ----
 
@@ -67,7 +68,7 @@ export function parseCoordinates(raw: string | undefined, warnings: string[]): C
       Math.abs(lon) > 180 ||
       Math.abs(lat) > 90
     ) {
-      warnings.push(`不正な座標を無視: "${tuple}"`)
+      warnings.push(t('不正な座標を無視: "{0}"', tuple))
       continue
     }
     out.push([lon, lat, Number.isFinite(alt) ? alt : 0])
@@ -163,7 +164,7 @@ function readGeometry(el: Element, warnings: string[], ns: Namespaces): Geometry
       const lon = loc ? num(loc, 'longitude') : 0
       const lat = loc ? num(loc, 'latitude') : 0
       if (Math.abs(lon) > 180 || Math.abs(lat) > 90) {
-        warnings.push(`不正な座標の Model を無視: "${lon},${lat}"`)
+        warnings.push(t('不正な座標の Model を無視: "{0},{1}"', lon, lat))
         return undefined
       }
       const map = child(el, 'ResourceMap')
@@ -326,14 +327,14 @@ function parseGroundOverlay(el: Element, base: Omit<GroundOverlay, 'kind'>, warn
     if (v.every((x) => x !== undefined)) {
       const [north, south, east, west] = v as number[]
       box = { north, south, east, west, rotation: optNum(boxEl, 'rotation') }
-    } else warnings.push('LatLonBox に north / south / east / west の欠けがあるため無視')
+    } else warnings.push(t('LatLonBox に north / south / east / west の欠けがあるため無視'))
   }
   let quad: GroundOverlay['quad']
   const quadEl = child(el, 'LatLonQuad')
   if (quadEl) {
     const cs = parseCoordinates(text(quadEl, 'coordinates'), warnings)
     if (cs.length === 4) quad = cs as GroundOverlay['quad']
-    else warnings.push(`gx:LatLonQuad の座標が 4 点でない（${cs.length} 点）ため無視`)
+    else warnings.push(t('gx:LatLonQuad の座標が 4 点でない（{0} 点）ため無視', cs.length))
   }
   const icon = child(el, 'Icon')
   const altText = text(el, 'altitudeMode')
@@ -509,7 +510,7 @@ export function parsePlaylist(playlist: Element | undefined, warnings: string[])
       if (href) items.push({ type: 'sound', href, delayedStart: Math.max(num(c, 'delayedStart', 0), 0) })
     } else skipped.add(c.nodeName)
   }
-  for (const n of skipped) warnings.push(`ツアーの <${n}> は再生しません（保存では残します）`)
+  for (const n of skipped) warnings.push(t('ツアーの <{0}> は再生しません（保存では残します）', n))
   return items
 }
 
@@ -585,7 +586,7 @@ function collect(el: Element, into: Folder, doc: KmlDocument, top = false): void
     const i = extra.findIndex((e) => qname(e, ns) === x.n && position.has(e))
     if (i < 0) continue
     x.at = position.get(extra[i])!
-    doc.warnings.push(`未対応の要素（表示しません。保存では残します）: <${x.n}>`)
+    doc.warnings.push(t('未対応の要素（表示しません。保存では残します）: <{0}>', x.n))
     extra.splice(i, 1)
   }
   if (top) doc.keep = keep
@@ -596,10 +597,10 @@ function collect(el: Element, into: Folder, doc: KmlDocument, top = false): void
 export function parseKml(xml: string): KmlDocument {
   const dom = new DOMParser().parseFromString(xml, 'application/xml')
   const err = dom.getElementsByTagName('parsererror')[0]
-  if (err) throw new Error(`KML の XML 解析に失敗: ${err.textContent?.slice(0, 200)}`)
+  if (err) throw new Error(t('KML の XML 解析に失敗: {0}', err.textContent?.slice(0, 200)))
 
   const rootEl = dom.documentElement
-  if (!rootEl || rootEl.localName !== 'kml') throw new Error('ルート要素が <kml> ではありません')
+  if (!rootEl || rootEl.localName !== 'kml') throw new Error(t('ルート要素が <kml> ではありません'))
 
   const doc: KmlDocument = {
     root: {

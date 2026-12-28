@@ -11,6 +11,7 @@ import { childrenOf, type Feature, type KmlDocument } from '../kml/types'
 import { useKmlTourStore } from '../store/kmlTourStore'
 import KmlContextMenu from './KmlContextMenu'
 import './KmlTree.css'
+import { t } from '../i18n'
 
 /** 1 フォルダで一度に描画する子の上限（数千件の Placemark でサイドバーが重くなるのを防ぐ） */
 const MAX_CHILDREN_RENDERED = 200
@@ -107,13 +108,13 @@ export default function KmlTree({ entryId, doc, onFly }: Props) {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            ...(menuFeature.kind === 'Folder' || menuFeature.kind === 'Document' ? [{ label: '追加', disabled: readOnly, submenu: addSubmenu(menuTarget) }] : []),
-            { label: 'コピー', onSelect: () => copy(menuTarget) },
-            { label: '貼り付け', disabled: readOnly || !clip, onSelect: () => paste(menuTarget) },
-            { label: '削除', danger: true, disabled: readOnly, onSelect: () => remove(menuTarget) },
-            { label: '場所をKML保存...', onSelect: () => save(menuTarget, 'kml') },
-            { label: '場所をKMZ保存...', onSelect: () => save(menuTarget, 'kmz') },
-            { label: 'プロパティ/情報を取得', onSelect: () => openProperties(menuTarget) },
+            ...(menuFeature.kind === 'Folder' || menuFeature.kind === 'Document' ? [{ label: t('追加'), disabled: readOnly, submenu: addSubmenu(menuTarget) }] : []),
+            { label: t('コピー'), onSelect: () => copy(menuTarget) },
+            { label: t('貼り付け'), disabled: readOnly || !clip, onSelect: () => paste(menuTarget) },
+            { label: t('削除'), danger: true, disabled: readOnly, onSelect: () => remove(menuTarget) },
+            { label: t('場所をKML保存...'), onSelect: () => save(menuTarget, 'kml') },
+            { label: t('場所をKMZ保存...'), onSelect: () => save(menuTarget, 'kmz') },
+            { label: t('プロパティ/情報を取得'), onSelect: () => openProperties(menuTarget) },
           ]}
         />
       )}
@@ -137,7 +138,7 @@ function Children({ entryId, doc, parent, path, selected, setSelected, onFly, on
       {shown.map((f, i) => (
         <Node key={i} entryId={entryId} doc={doc} feature={f} path={[...path, i]} selected={selected} setSelected={setSelected} onFly={onFly} onContext={onContext} />
       ))}
-      {rest > 0 && <li className="kml-tree-more">ほか {rest} 件（省略）</li>}
+      {rest > 0 && <li className="kml-tree-more">{t('ほか {0} 件（省略）', rest)}</li>}
     </>
   )
 }
@@ -159,7 +160,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
     if (selected.startsWith(key + '/')) setOpen(true)
     else if (selected === key) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [selected, key])
-  const label = feature.name?.trim() || (feature.kind === 'Placemark' ? '(名称なし)' : feature.kind === 'NetworkLink' ? '(ネットワークリンク)' : feature.kind === 'GroundOverlay' ? '(地図画像)' : feature.kind === 'ScreenOverlay' ? '(画面オーバーレイ)' : feature.kind === 'PhotoOverlay' ? '(写真)' : feature.kind === 'Tour' ? '(ツアー)' : '(フォルダ)')
+  const label = feature.name?.trim() || (feature.kind === 'Placemark' ? t('(名称なし)') : feature.kind === 'NetworkLink' ? t('(ネットワークリンク)') : feature.kind === 'GroundOverlay' ? t('(地図画像)') : feature.kind === 'ScreenOverlay' ? t('(画面オーバーレイ)') : feature.kind === 'PhotoOverlay' ? t('(写真)') : feature.kind === 'Tour' ? t('(ツアー)') : t('(フォルダ)'))
   // 視点もジオメトリも無いフィーチャは飛べない
   const canFly = useMemo(() => resolveFlyView(doc, path) !== undefined, [doc, path])
   const fly = () => {
@@ -185,7 +186,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
         <button
           className={cls}
           aria-disabled={!playable}
-          title={`${label}（クリックで再生）`}
+          title={t('{0}（クリックで再生）', label)}
           onClick={() => {
             if (!playable) return
             setSelected(key)
@@ -216,7 +217,7 @@ function Node({ entryId, doc, feature, path, selected, setSelected, onFly, onCon
       <div className={`kml-tree-folder${dnd.cls}`} onContextMenu={ctx} {...dnd.props}>
         <button
           className="kml-tree-caret"
-          aria-label={open ? '閉じる' : '開く'}
+          aria-label={open ? t('閉じる') : t('開く')}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
@@ -262,13 +263,13 @@ function LinkNode({ entryId, path, label, cls, canFly, fly, liRef, onContextMenu
     if (derived && sel?.id === derived.id) setOpen(true)
   }, [sel, derived])
   const status =
-    !state ? '' : state.status === 'loading' ? '読み込み中…' : state.status === 'error' ? 'エラー' : state.status === 'inactive' ? 'リージョン外' : ''
+    !state ? '' : state.status === 'loading' ? t('読み込み中…') : state.status === 'error' ? t('エラー') : state.status === 'inactive' ? t('リージョン外') : ''
   return (
     <li className="kml-tree-item" ref={liRef}>
       <div className={`kml-tree-folder${dnd?.cls ?? ''}`} onContextMenu={onContextMenu} {...dnd?.props}>
         <button
           className="kml-tree-caret"
-          aria-label={open ? '閉じる' : '開く'}
+          aria-label={open ? t('閉じる') : t('開く')}
           aria-expanded={open}
           disabled={!derived?.doc}
           onClick={() => setOpen(!open)}

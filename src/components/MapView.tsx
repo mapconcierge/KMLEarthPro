@@ -34,6 +34,7 @@ import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore
 import { jumpDuration, useSettings } from '../store/settingsStore'
 import { isImperial } from '../kml/format'
 import './MapView.css'
+import { t } from '../i18n'
 
 // MapLibre 6 が既定で組み立てるワーカー URL はバンドル後に解決できず
 // (dist/assets に実体が出力されない)、ワーカーが起動しないまま
@@ -541,7 +542,7 @@ export default function MapView() {
       }}
     >
       <div ref={containerRef} className="map-view-canvas" />
-      {dragging && <div className="map-drophint">KML / KMZ / フォルダをドロップして読み込み</div>}
+      {dragging && <div className="map-drophint">{t('KML / KMZ / フォルダをドロップして読み込み')}</div>}
     </div>
   )
 }

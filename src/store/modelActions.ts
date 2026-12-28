@@ -5,6 +5,7 @@ import { dirOf, joinPath, MAX_MODEL_BYTES } from '../kml/model-asset'
 import type { ModelAlias, ModelGeom, Placemark } from '../kml/types'
 import { useKmlStore } from './kmlStore'
 import { useModelDraft, type ModelDraft, type ModelTarget } from './modelDraftStore'
+import { t } from '../i18n'
 
 export const DEFAULT_MODEL_NAME = '無題 - 3Dモデル'
 export const MODEL_ACCEPT = '.glb,.gltf,.dae,.bin,.png,.jpg,.jpeg,.webp,.gif,.ktx2,.tga'
@@ -46,8 +47,8 @@ export interface ModelFiles {
  */
 export function arrangeModelFiles(picked: { name: string; bytes: Uint8Array }[], existing: Record<string, Uint8Array> = {}): ModelFiles {
   const main = ['glb', 'gltf', 'dae'].map((ext) => picked.find((f) => f.name.toLowerCase().endsWith(`.${ext}`))).find((f) => !!f)
-  if (!main) throw new Error('モデルのファイル（.glb・.gltf・.dae）が選ばれていません')
-  if (picked.reduce((n, f) => n + f.bytes.length, 0) > MAX_MODEL_BYTES) throw new Error(`ファイルが大きすぎます（合計の上限 ${MAX_MODEL_BYTES / 1024 / 1024} MB）`)
+  if (!main) throw new Error(t('モデルのファイル（.glb・.gltf・.dae）が選ばれていません'))
+  if (picked.reduce((n, f) => n + f.bytes.length, 0) > MAX_MODEL_BYTES) throw new Error(t('ファイルが大きすぎます（合計の上限 {0} MB）', MAX_MODEL_BYTES / 1024 / 1024))
 
   const stem = baseName(main.name).replace(/\.[^.]+$/, '')
   let root = `models/${stem}/`
@@ -93,9 +94,9 @@ export async function chooseModelFiles(list: File[]): Promise<string> {
   useModelDraft.getState().patch({
     files: got.files,
     geom: { ...cur.geom, link: { href: got.href }, aliases: got.aliases },
-    ...(cur.name === DEFAULT_MODEL_NAME || cur.name === '' ? { name: got.stem } : {}),
+    ...(cur.name === t(DEFAULT_MODEL_NAME) || cur.name === '' ? { name: got.stem } : {}),
   })
-  return got.missing.length ? `参照しているファイルが選ばれていません: ${got.missing.join(', ')}（モデルと一緒に選んでください）` : ''
+  return got.missing.length ? t('参照しているファイルが選ばれていません: {0}（モデルと一緒に選んでください）', got.missing.join(', ')) : ''
 }
 
 export function startModelDraftAt(target: ModelTarget, at: { lng: number; lat: number }): void {

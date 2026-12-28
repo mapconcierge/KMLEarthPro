@@ -28,6 +28,7 @@ import { exaggerate, jumpDuration, useSettings } from '../store/settingsStore'
 import { sseForTilt } from './cesiumTuning'
 import { MvtImageryProvider } from './MvtImageryProvider'
 import './CesiumView.css'
+import { t } from '../i18n'
 
 type InitState = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -267,7 +268,7 @@ function watchBuildings(viewer: Viewer) {
           viewer.scene.primitives.add(tileset)
           loaded.set(entry.url, { tileset, entry })
           if (!creditShown) {
-            viewer.creditDisplay.addStaticCredit(new Cesium.Credit(PLATEAU_CREDIT, true))
+            addLocalizedCredit(viewer, Cesium, PLATEAU_CREDIT)
             creditShown = true
           }
         } catch (err) {
@@ -343,7 +344,7 @@ function watchBuildings(viewer: Viewer) {
           return
         }
         viewer.scene.primitives.add(tileset)
-        viewer.creditDisplay.addStaticCredit(new Cesium.Credit(GLOBAL_BUILDINGS_CREDIT, true))
+        addLocalizedCredit(viewer, Cesium, GLOBAL_BUILDINGS_CREDIT)
         globalTileset = tileset
         globalClipping = clipping
         clipSignature = ''
@@ -402,6 +403,24 @@ function pickWithoutBuildings<T>(Cesium: typeof import('cesium'), viewer: Viewer
     for (const t of tilesets) t.show = true
     viewer.scene.render()
   }
+}
+
+const localizedCredits = new WeakMap<Viewer, Set<string>>()
+
+/** 画面の言語に合わせて書き換わるクレジット（静的クレジットは、一度足すと文言が変わらないため、足し直す） */
+function addLocalizedCredit(viewer: Viewer, Cesium: typeof import('cesium'), ja: string) {
+  const added = localizedCredits.get(viewer) ?? new Set<string>()
+  if (added.has(ja)) return
+  localizedCredits.set(viewer, added.add(ja))
+  let credit = new Cesium.Credit(t(ja), true)
+  viewer.creditDisplay.addStaticCredit(credit)
+  const unsubscribe = useSettings.subscribe((s, prev) => {
+    if (s.language === prev.language) return
+    if (viewer.isDestroyed()) return unsubscribe()
+    viewer.creditDisplay.removeStaticCredit(credit)
+    credit = new Cesium.Credit(t(ja), true)
+    viewer.creditDisplay.addStaticCredit(credit)
+  })
 }
 
 export default function CesiumView({ visible }: Props) {
@@ -911,16 +930,16 @@ export default function CesiumView({ visible }: Props) {
       {initState === 'loading' && (
         <div className="cesium-overlay">
           <span className="cesium-spinner" />
-          <span>Cesium を初期化中…</span>
+          <span>{t('Cesium を初期化中…')}</span>
         </div>
       )}
       {initState === 'error' && (
         <div className="cesium-overlay cesium-error">
-          <strong>Cesium 初期化エラー</strong>
+          <strong>{t('Cesium 初期化エラー')}</strong>
           <code>{errorMsg}</code>
         </div>
       )}
-      {dragging && <div className="cesium-drophint">KML / KMZ / フォルダをドロップして読み込み</div>}
+      {dragging && <div className="cesium-drophint">{t('KML / KMZ / フォルダをドロップして読み込み')}</div>}
     </div>
   )
 }

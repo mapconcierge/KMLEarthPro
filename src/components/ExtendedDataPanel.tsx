@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react'
 import { cellKey, toCsv } from '../kml/data-edit'
 import './ExtendedDataPanel.css'
 import type { DataTableState } from './useDataTable'
+import { t } from '../i18n'
 
 /** 画面に出す行の上限（CSV には全部を書く） */
 const MAX_ROWS = 500
@@ -36,10 +37,10 @@ export default function ExtendedDataPanel({ data, readOnly, fileName }: { data: 
   const input = (row: (typeof rows)[number], column: (typeof columns)[number]) => (
     <input
       type="text"
-      aria-label={multiple ? `${row.name || '(名称なし)'} の ${column.label}` : column.label}
+      aria-label={multiple ? t('{0} の {1}', row.name || t('(名称なし)'), column.label) : column.label}
       value={edits.get(cellKey(row.path, column.id))?.value ?? row.cells.get(column.id)?.value ?? ''}
       readOnly={readOnly || row.cells.get(column.id)?.structured}
-      title={row.cells.get(column.id)?.structured ? '中に要素を持つ値は、編集できません' : undefined}
+      title={row.cells.get(column.id)?.structured ? t('中に要素を持つ値は、編集できません') : undefined}
       onChange={(e) => setCell(row.path, column, e.target.value)}
       onKeyDown={onEnter}
     />
@@ -52,15 +53,15 @@ export default function ExtendedDataPanel({ data, readOnly, fileName }: { data: 
             <tr>
               {multiple ? (
                 <>
-                  <th scope="col">名前</th>
+                  <th scope="col">{t('名前')}</th>
                   {columns.map((c) => (
                     <th scope="col" key={c.id} title={c.header}>{c.label}</th>
                   ))}
                 </>
               ) : (
                 <>
-                  <th scope="col">項目</th>
-                  <th scope="col">値</th>
+                  <th scope="col">{t('項目')}</th>
+                  <th scope="col">{t('値')}</th>
                 </>
               )}
             </tr>
@@ -69,7 +70,7 @@ export default function ExtendedDataPanel({ data, readOnly, fileName }: { data: 
             {multiple
               ? rows.slice(0, MAX_ROWS).map((r) => (
                   <tr key={r.path.join('/')}>
-                    <th scope="row">{r.name || '(名称なし)'}</th>
+                    <th scope="row">{r.name || t('(名称なし)')}</th>
                     {columns.map((c) => (
                       <td key={c.id}>{input(r, c)}</td>
                     ))}
@@ -84,9 +85,9 @@ export default function ExtendedDataPanel({ data, readOnly, fileName }: { data: 
           </tbody>
         </table>
       </div>
-      {multiple && rows.length > MAX_ROWS && <p className="data-note">{rows.length} 行のうち、先頭の {MAX_ROWS} 行を表示しています（CSV には全部を書き出します）</p>}
+      {multiple && rows.length > MAX_ROWS && <p className="data-note">{t('{0} 行のうち、先頭の {1} 行を表示しています（CSV には全部を書き出します）', rows.length, MAX_ROWS)}</p>}
       <button type="button" className="data-download" onClick={() => download(fileName, toCsv(table, edits))}>
-        CSVでダウンロード
+        {t('CSVでダウンロード')}
       </button>
     </div>
   )

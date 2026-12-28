@@ -7,6 +7,7 @@ import { useKmlStore } from '../store/kmlStore'
 import type { Placemark } from '../kml/types'
 import PlacemarkDialog, { type PlacemarkValue } from './PlacemarkDialog'
 import { useDataTable } from './useDataTable'
+import { t } from '../i18n'
 
 interface Props {
   entryId: string
@@ -50,5 +51,5 @@ export default function PlacemarkPropertiesDialog({ entryId, path, feature, read
     }, data.changed)
     onClose()
   }
-  return <PlacemarkDialog title="プレイスマークの編集" value={value} onChange={onChange} onOk={ok} onCancel={onClose} readOnly={readOnly} hasPosition={!!point} data={data} />
+  return <PlacemarkDialog title={t('プレイスマークの編集')} value={value} onChange={onChange} onOk={ok} onCancel={onClose} readOnly={readOnly} hasPosition={!!point} data={data} />
 }

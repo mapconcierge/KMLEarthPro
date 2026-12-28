@@ -1,6 +1,7 @@
 import type { Bounds } from '../kml/target'
 import type { Place } from '../store/placeStore'
 import { placeFromBounds } from './view'
+import { t } from '../i18n'
 
 /** 地名検索（Nominatim）の 1 件。place は、その範囲が画面中央に収まるカメラ位置（view.ts） */
 export interface GeocodeHit {
@@ -47,14 +48,14 @@ export async function geocode(query: string, signal?: AbortSignal, language = 'j
   signal?.addEventListener('abort', onAbort)
   try {
     const res = await fetch(url, { signal: timeout.signal })
-    if (!res.ok) return { ok: false, message: `地名検索に失敗しました（HTTP ${res.status}）` }
+    if (!res.ok) return { ok: false, message: t('地名検索に失敗しました（HTTP {0}）', res.status) }
     const items = (await res.json()) as NominatimItem[]
     const hits = items.map(toHit).filter((h): h is GeocodeHit => h !== null)
     return { ok: true, hits }
   } catch (err) {
     if (signal?.aborted) throw err
-    if (err instanceof DOMException && err.name === 'AbortError') return { ok: false, message: `地名検索がタイムアウトしました（${TIMEOUT_MS / 1000} 秒）` }
-    return { ok: false, message: '地名検索に接続できませんでした（ネットワークの問題の可能性があります）' }
+    if (err instanceof DOMException && err.name === 'AbortError') return { ok: false, message: t('地名検索がタイムアウトしました（{0} 秒）', TIMEOUT_MS / 1000) }
+    return { ok: false, message: t('地名検索に接続できませんでした（ネットワークの問題の可能性があります）') }
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)

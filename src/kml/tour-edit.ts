@@ -5,6 +5,7 @@ import { parseFragment } from './feature-data'
 import { parsePlaylist, parseView } from './parse'
 import type { AbstractView, Tour } from './types'
 import { GX, writeXml, type Namespaces, type RawXml } from './xml-extra'
+import { t } from '../i18n'
 
 const KML_NS = 'http://www.opengis.net/kml/2.2'
 
@@ -128,10 +129,10 @@ function writeView(item: Element, view: AbstractView | undefined) {
  */
 export function checkChanges(changes: string, ns: Namespaces | undefined): string | null {
   const el = parseFragment({ n: 'Update', xml: `<Update>${changes}</Update>` }, ns)
-  if (!el) return 'XML の構文が正しくありません'
+  if (!el) return t('XML の構文が正しくありません')
   const bad = Array.from(el.children).find((c) => !['Create', 'Delete', 'Change'].includes(c.localName))
-  if (bad) return `<${bad.nodeName}> は書けません（Change・Create・Delete だけ）`
-  if (Array.from(el.childNodes).some((c) => c.nodeType === 3 && c.textContent?.trim())) return '要素の外に文字があります'
+  if (bad) return t('<{0}> は書けません（Change・Create・Delete だけ）', bad.nodeName)
+  if (Array.from(el.childNodes).some((c) => c.nodeType === 3 && c.textContent?.trim())) return t('要素の外に文字があります')
   return null
 }
 

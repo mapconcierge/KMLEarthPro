@@ -5,6 +5,7 @@ import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { formatLatLng, formatLength } from '../kml/format'
 import { useSettings } from '../store/settingsStore'
+import { t } from '../i18n'
 
 /** カメラを読む間隔 */
 const POLL_MS = 100
@@ -32,6 +33,7 @@ export default function CameraStatus() {
   const [lookAt, setLookAt] = useState('')
   const format = useSettings((s) => s.coordFormat)
   const units = useSettings((s) => s.units)
+  const language = useSettings((s) => s.language)
 
   useEffect(() => {
     let requestedAt = 0
@@ -65,7 +67,7 @@ export default function CameraStatus() {
     read()
     const timer = setInterval(read, POLL_MS)
     return () => clearInterval(timer)
-  }, [engine, format, units])
+  }, [engine, format, units, language])
 
   useEffect(() => {
     if (!copied) return
@@ -75,7 +77,7 @@ export default function CameraStatus() {
 
   const copy = () => {
     const text = currentLookAt().then((s) => {
-      if (!s) throw new Error('注視点が求まりません')
+      if (!s) throw new Error(t('注視点が求まりません'))
       setLookAt(s)
       return s
     })
@@ -95,21 +97,21 @@ export default function CameraStatus() {
 
   return (
     <>
-      <span className="status-item" data-testid="camera-latlon" title="カメラの緯度,経度（WGS84）。値をクリックすると全体を選択します">
+      <span className="status-item" data-testid="camera-latlon" title={t('カメラの緯度,経度（WGS84）。値をクリックすると全体を選択します')}>
         {format === 'utm' ? 'UTM' : format === 'mgrs' ? 'MGRS' : 'Lat,Lon(°)'}: <span className="status-value">{readout.latLon}</span>
       </span>
-      <span className="status-item" data-testid="camera-msl" title="カメラの標高（ジオイド基準）= 楕円体高 − ジオイド高 N">
-        標高: {readout.msl}（EGM2008 N={readout.geoid}）
+      <span className="status-item" data-testid="camera-msl" title={t('カメラの標高（ジオイド基準）= 楕円体高 − ジオイド高 N')}>
+        {t('標高: {0}（EGM2008 N={1}）', readout.msl, readout.geoid)}
       </span>
-      <span className="status-item" data-testid="camera-height" title="カメラの楕円体高（WGS84）">楕円体高: {readout.height}</span>
+      <span className="status-item" data-testid="camera-height" title={t('カメラの楕円体高（WGS84）')}>{t('楕円体高: {0}', readout.height)}</span>
       <button
         type="button"
         className="status-copy"
         onClick={copy}
         disabled={!readout.looking}
-        title={lookAt || '画面の中心を注視点にした KML の LookAt をコピー'}
+        title={lookAt || t('画面の中心を注視点にした KML の LookAt をコピー')}
       >
-        {copied === 'ok' ? 'コピーしました' : copied === 'error' ? 'コピーできません' : 'LookAt コピー'}
+        {copied === 'ok' ? t('コピーしました') : copied === 'error' ? t('コピーできません') : t('LookAt コピー')}
       </button>
     </>
   )

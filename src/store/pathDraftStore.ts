@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { DEFAULT_PATH_ALTITUDE, DEFAULT_PATH_NAME, DEFAULT_PATH_STYLE, DEFAULT_POLYGON_NAME, pushHistory, type PathGeomAltitude, type PathPoint, type PathShape, type PathSnapshot, type PathStyleSpec } from '../kml/path'
 import type { FeaturePath } from '../kml/target'
+import { t } from '../i18n'
 
 /**
  * パスの下書き（「追加 ▸ パス」で作る線、または既存の LineString の編集）。Google Earth Pro の「新しいパス」と同じく、
@@ -74,7 +75,7 @@ export const usePathDraft = create<PathDraftState>((set) => {
         draft: {
           shape: initial.shape ?? 'line',
           target,
-          name: initial.name ?? (initial.shape === 'polygon' ? DEFAULT_POLYGON_NAME : DEFAULT_PATH_NAME),
+          name: initial.name ?? t(initial.shape === 'polygon' ? DEFAULT_POLYGON_NAME : DEFAULT_PATH_NAME),
           description: initial.description ?? '',
           points: initial.points ?? [],
           selected: null,

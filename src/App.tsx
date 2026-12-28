@@ -22,6 +22,8 @@ import Sidebar from './components/Sidebar'
 import MenuBar from './components/MenuBar'
 import PropertiesHost from './components/PropertiesHost'
 import { installNavigation } from './store/navigation'
+import { useSettings } from './store/settingsStore'
+import { currentLang } from './i18n'
 import Statusbar from './components/Statusbar'
 import { useEngineStore } from './store/engineStore'
 import { startNetworkLinks } from './kml/linkManager'
@@ -30,6 +32,11 @@ import { installCameraShortcuts } from './store/cameraShortcuts'
 import './App.css'
 
 export default function App() {
+  // 言語を変えたら、画面全体を描き直す（読み込んだレイヤーは、そのまま）
+  const language = useSettings((s) => s.language)
+  useEffect(() => {
+    document.documentElement.lang = currentLang()
+  }, [language])
   const engine = useEngineStore((s) => s.engine)
   // NetworkLink の取得・更新（文書が kmlStore に入ると始まる）
   useEffect(() => startNetworkLinks(), [])

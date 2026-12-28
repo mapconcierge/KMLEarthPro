@@ -6,6 +6,7 @@ import { inheritedTime } from '../store/shownFeatures'
 import { useTimeStore, zoneName, type ZoneMode } from '../store/timeStore'
 import './TimeSlider.css'
 import { useFloating } from './useFloating'
+import { t } from '../i18n'
 
 /** つまみの目盛り数 */
 const STEPS = 1000
@@ -31,7 +32,7 @@ function TimeInput({ label, value, side, zone, onCommit }: { label: string; valu
       className="time-slider-input"
       aria-label={label}
       aria-invalid={invalid}
-      title="YYYY-MM-DD HH:mm:ss。年や年月日だけでも入力できます"
+      title={t('YYYY-MM-DD HH:mm:ss。年や年月日だけでも入力できます')}
       spellCheck={false}
       value={draft ?? formatTime(value, zone)}
       onChange={(e) => setDraft(e.target.value)}
@@ -61,26 +62,26 @@ function TimeOptions({ below, onClose }: { below: boolean; onClose: () => void }
     </label>
   )
   return (
-    <div className={`time-options${below ? ' below' : ''}`} role="dialog" aria-label="日付と時間のオプション" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className={`time-options${below ? ' below' : ''}`} role="dialog" aria-label={t('日付と時間のオプション')} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <fieldset>
-        <legend>時間の表示</legend>
-        {radio('utc', 'UTC（協定世界時）')}
-        {radio('local', 'コンピュータ上のタイムゾーン')}
-        {radio('custom', '特定のタイムゾーン')}
-        <select aria-label="タイムゾーン" value={customZone} disabled={zoneMode !== 'custom'} onChange={(e) => setOptions({ customZone: e.target.value })}>
+        <legend>{t('時間の表示')}</legend>
+        {radio('utc', t('UTC（協定世界時）'))}
+        {radio('local', t('コンピュータ上のタイムゾーン'))}
+        {radio('custom', t('特定のタイムゾーン'))}
+        <select aria-label={t('タイムゾーン')} value={customZone} disabled={zoneMode !== 'custom'} onChange={(e) => setOptions({ customZone: e.target.value })}>
           {ZONES.map((z) => (
             <option key={z} value={z}>{z}</option>
           ))}
         </select>
       </fieldset>
       <label className="time-options-speed">
-        アニメーション速度: 低速
-        <input type="range" min={0} max={100} value={speed} aria-label="アニメーション速度" onChange={(e) => setOptions({ speed: +e.target.value })} />
-        高速
+        {t('アニメーション速度: 低速')}
+        <input type="range" min={0} max={100} value={speed} aria-label={t('アニメーション速度')} onChange={(e) => setOptions({ speed: +e.target.value })} />
+        {t('高速')}
       </label>
       <label>
         <input type="checkbox" checked={loop} onChange={(e) => setOptions({ loop: e.target.checked })} />
-        繰り返し再生
+        {t('繰り返し再生')}
       </label>
       <button type="button" className="time-options-ok" onClick={onClose}>OK</button>
     </div>
@@ -172,12 +173,12 @@ export default function TimeSlider() {
   }
 
   const grip = (
-    <button type="button" className="time-slider-grip" aria-label="時間スライダーを移動" title="ドラッグで移動（矢印キーでも）。ダブルクリックで元の位置へ" {...floating.handleProps}>
+    <button type="button" className="time-slider-grip" aria-label={t('時間スライダーを移動')} title={t('ドラッグで移動（矢印キーでも）。ダブルクリックで元の位置へ')} {...floating.handleProps}>
       ⠿
     </button>
   )
   const playButton = (
-    <button type="button" className="time-slider-play" onClick={() => setPlaying(!playing)} aria-label={playing ? '一時停止' : '再生'}>
+    <button type="button" className="time-slider-play" onClick={() => setPlaying(!playing)} aria-label={playing ? t('一時停止') : t('再生')}>
       {playing ? '❚❚' : '▶'}
     </button>
   )
@@ -187,7 +188,7 @@ export default function TimeSlider() {
     onPointerDown: floating.onPointerDown,
     className: `time-slider${cesium ? ' on-cesium' : ''}${floating.minimized ? ' minimized' : ''}`,
     role: 'group',
-    'aria-label': '時間',
+    'aria-label': t('時間'),
   }
 
   if (floating.minimized) {
@@ -195,8 +196,8 @@ export default function TimeSlider() {
       <div {...panel}>
         {grip}
         {playButton}
-        <output title={`${formatTime(start, zone)} 〜 ${formatTime(end, zone)}`}>{formatTime(start, zone).slice(0, -9)}</output>
-        <button type="button" aria-label="時間スライダーを開く" title="開く" onClick={() => floating.setMinimized(false)}>▢</button>
+        <output title={t('{0} 〜 {1}', formatTime(start, zone), formatTime(end, zone))}>{formatTime(start, zone).slice(0, -9)}</output>
+        <button type="button" aria-label={t('時間スライダーを開く')} title={t('開く')} onClick={() => floating.setMinimized(false)}>▢</button>
       </div>
     )
   }
@@ -206,27 +207,27 @@ export default function TimeSlider() {
       {options && <TimeOptions below={floating.openBelow} onClose={() => setOptions(false)} />}
       {grip}
       <div className="time-slider-buttons">
-        <button type="button" aria-label="前の期間" disabled={!range || playing} onClick={() => shift(-1)}>‹</button>
+        <button type="button" aria-label={t('前の期間')} disabled={!range || playing} onClick={() => shift(-1)}>‹</button>
         {playButton}
-        <button type="button" aria-label="次の期間" disabled={!range || playing} onClick={() => shift(1)}>›</button>
+        <button type="button" aria-label={t('次の期間')} disabled={!range || playing} onClick={() => shift(1)}>›</button>
       </div>
       <div className="time-slider-body">
         <div className="time-slider-label">
           {/* 範囲外の値は、範囲の端にする。開始と終了が逆になる入力は、幅を保って窓ごと動かす */}
-          <TimeInput label="開始の日時" value={start} side="start" zone={zone} onCommit={(t) => moveStart(clamp(t))} />
-          <span>〜</span>
-          <TimeInput label="終了の日時" value={end} side="end" zone={zone} onCommit={(t) => moveEnd(clamp(t))} />
+          <TimeInput label={t('開始の日時')} value={start} side="start" zone={zone} onCommit={(t) => moveStart(clamp(t))} />
+          <span>{t('〜')}</span>
+          <TimeInput label={t('終了の日時')} value={end} side="end" zone={zone} onCommit={(t) => moveEnd(clamp(t))} />
           <span title={zone}>{zone === 'UTC' ? 'UTC' : offsetText(zoneOffset(start, zone))}</span>
         </div>
-        <input type="range" min={0} max={STEPS} value={toStep(start)} aria-label="開始" onChange={(e) => moveStart(fromStep(+e.target.value))} />
-        <input type="range" min={0} max={STEPS} value={toStep(end)} aria-label="終了" onChange={(e) => moveEnd(fromStep(+e.target.value))} />
+        <input type="range" min={0} max={STEPS} value={toStep(start)} aria-label={t('開始')} onChange={(e) => moveStart(fromStep(+e.target.value))} />
+        <input type="range" min={0} max={STEPS} value={toStep(end)} aria-label={t('終了')} onChange={(e) => moveEnd(fromStep(+e.target.value))} />
       </div>
       <div className="time-slider-buttons">
         <button type="button" className="time-slider-all" disabled={!range} onClick={() => { setPlaying(false); setRange(null) }}>
-          全期間
+          {t('全期間')}
         </button>
-        <button type="button" aria-label="日付と時間のオプション" aria-expanded={options} onClick={() => setOptions(!options)}>⚙</button>
-        <button type="button" aria-label="時間スライダーを最小化" title="最小化" onClick={() => { setOptions(false); floating.setMinimized(true) }}>—</button>
+        <button type="button" aria-label={t('日付と時間のオプション')} aria-expanded={options} onClick={() => setOptions(!options)}>⚙</button>
+        <button type="button" aria-label={t('時間スライダーを最小化')} title={t('最小化')} onClick={() => { setOptions(false); floating.setMinimized(true) }}>—</button>
       </div>
     </div>
   )

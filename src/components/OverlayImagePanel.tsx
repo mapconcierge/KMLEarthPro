@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOverlayDraft } from '../store/overlayDraftStore'
+import { t } from '../i18n'
 
 /** パネルの大きさ（CSS の .overlay-image-panel と合わせる） */
 const VIEW_W = 380
@@ -73,13 +74,13 @@ export default function OverlayImagePanel() {
   if (!draft?.image) return null
   const complete = draft.gcps.filter((g) => g.lng !== undefined).length
   return (
-    <div className="overlay-image-panel" data-testid="overlay-image-panel" role="group" aria-label="画像（コントロールポイント）">
+    <div className="overlay-image-panel" data-testid="overlay-image-panel" role="group" aria-label={t('画像（コントロールポイント）')}>
       <div className="oip-head">
-        <span>画像上の点を打ち、地図上の対応する点をクリック（{complete} 組）</span>
+        <span>{t('画像上の点を打ち、地図上の対応する点をクリック（{0} 組）', complete)}</span>
         <span className="oip-zoom">
-          <button type="button" aria-label="画像を拡大" onClick={() => zoomBy(1.5)}>＋</button>
-          <button type="button" aria-label="画像を縮小" onClick={() => zoomBy(1 / 1.5)}>－</button>
-          <button type="button" aria-label="画像全体を表示" onClick={() => fit()}>全体</button>
+          <button type="button" aria-label={t('画像を拡大')} onClick={() => zoomBy(1.5)}>＋</button>
+          <button type="button" aria-label={t('画像を縮小')} onClick={() => zoomBy(1 / 1.5)}>－</button>
+          <button type="button" aria-label={t('画像全体を表示')} onClick={() => fit()}>{t('全体')}</button>
         </span>
       </div>
       <div
@@ -121,7 +122,7 @@ export default function OverlayImagePanel() {
             className={`oip-pin${g.lng === undefined ? ' pending' : ''}`}
             data-testid="overlay-image-pin"
             style={{ left: view.tx + g.u * view.scale, top: view.ty + g.v * view.scale }}
-            title={g.lng === undefined ? '地図上の対応する点をクリックしてください' : `コントロールポイント ${i + 1}（ドラッグで微調整・右クリックで削除）`}
+            title={g.lng === undefined ? t('地図上の対応する点をクリックしてください') : t('コントロールポイント {0}（ドラッグで微調整・右クリックで削除）', i + 1)}
             onPointerDown={(e) => {
               e.stopPropagation()
               e.currentTarget.setPointerCapture(e.pointerId)

@@ -7,6 +7,7 @@ import AboutDialog from './AboutDialog'
 import KmlContextMenu, { type MenuItem } from './KmlContextMenu'
 import SettingsDialog from './SettingsDialog'
 import './MenuBar.css'
+import { t } from '../i18n'
 
 const MENUS = ['KML Earth Pro', 'ファイル', '編集', '追加'] as const
 type Menu = (typeof MENUS)[number]
@@ -40,42 +41,42 @@ export default function MenuBar() {
     setOpen({ menu, x: r.left, y: r.bottom, keyboard })
   }
   const items = (menu: Menu): MenuItem[] => {
-    const t = selectedTarget()
+    const target = selectedTarget()
     if (menu === 'KML Earth Pro') {
       return [
-        { label: 'KML Earth Pro のバージョン情報', onSelect: () => setDialog('about') },
-        { label: '設定...', onSelect: () => setDialog('settings') },
+        { label: t('KML Earth Pro のバージョン情報'), onSelect: () => setDialog('about') },
+        { label: t('設定...'), onSelect: () => setDialog('settings') },
       ]
     }
     if (menu === 'ファイル') {
       return [
-        { label: '開く', onSelect: () => file.current?.click() },
+        { label: t('開く'), onSelect: () => file.current?.click() },
         {
-          label: '保存',
-          disabled: !canSave(t),
+          label: t('保存'),
+          disabled: !canSave(target),
           submenu: [
-            { label: '名前を付けて場所をKML保存', onSelect: () => save(t!, 'kml') },
-            { label: '名前を付けて場所をKMZ保存', onSelect: () => save(t!, 'kmz') },
+            { label: t('名前を付けて場所をKML保存'), onSelect: () => save(target!, 'kml') },
+            { label: t('名前を付けて場所をKMZ保存'), onSelect: () => save(target!, 'kmz') },
           ],
         },
       ]
     }
     if (menu === '編集') {
       return [
-        { label: 'コピー', disabled: !canCopy(t), onSelect: () => copy(t!) },
-        { label: '貼り付け', disabled: !canPaste(t), onSelect: () => paste(t) },
-        { label: '削除', danger: true, disabled: !canRemove(t), onSelect: () => remove(t!) },
-        { label: '場所全体のクリア', danger: true, disabled: !canClearAll(), onSelect: clearAll },
-        { label: 'コンテンツを削除', danger: true, disabled: !canClearContents(t), onSelect: () => clearContents(t!) },
-        { label: 'プロパティ', disabled: !t, onSelect: () => openProperties(t!) },
+        { label: t('コピー'), disabled: !canCopy(target), onSelect: () => copy(target!) },
+        { label: t('貼り付け'), disabled: !canPaste(target), onSelect: () => paste(target) },
+        { label: t('削除'), danger: true, disabled: !canRemove(target), onSelect: () => remove(target!) },
+        { label: t('場所全体のクリア'), danger: true, disabled: !canClearAll(), onSelect: clearAll },
+        { label: t('コンテンツを削除'), danger: true, disabled: !canClearContents(target), onSelect: () => clearContents(target!) },
+        { label: t('プロパティ'), disabled: !target, onSelect: () => openProperties(target!) },
       ]
     }
-    return ADD_ITEMS.map(([kind, label]) => ({ label, disabled: !canAdd(t), onSelect: () => add(kind, selectedTarget()) }))
+    return ADD_ITEMS.map(([kind, label]) => ({ label: t(label), disabled: !canAdd(target), onSelect: () => add(kind, selectedTarget()) }))
   }
   const side = (from: Menu, dir: -1 | 1) => show(MENUS[(MENUS.indexOf(from) + dir + MENUS.length) % MENUS.length], true)
 
   return (
-    <header className="menubar" role="menubar" aria-label="メニュー" ref={bar}>
+    <header className="menubar" role="menubar" aria-label={t('メニュー')} ref={bar}>
       {MENUS.map((menu) => (
         <button
           key={menu}
@@ -98,7 +99,7 @@ export default function MenuBar() {
             }
           }}
         >
-          {menu}
+          {t(menu)}
         </button>
       ))}
       <input

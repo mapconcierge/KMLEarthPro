@@ -6,6 +6,7 @@ import { parseKml } from './parse'
 import { rebaseArchiveHrefs } from './archive-hrefs'
 import { regionActive, type RegionView } from './region'
 import { validateKmlSemantics } from './validate'
+import { t } from '../i18n'
 
 // NetworkLink の取得・更新を行う。取得した文書は「派生エントリ」として kmlStore へ積み、
 // MapLibre / Navara は既存の購読（syncKml）でそのまま描画する。Cesium は、NetworkLink を取り除いた KML を
@@ -75,9 +76,9 @@ async function fetchResource(
   const res = await fetch(url, refreshing ? { signal, cache: 'no-store' } : { signal })
   if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`.trim())
   const len = Number(res.headers.get('content-length'))
-  if (Number.isFinite(len) && len > MAX_BYTES) throw new Error(`サイズが大きすぎます（${Math.round(len / 1048576)} MB）`)
+  if (Number.isFinite(len) && len > MAX_BYTES) throw new Error(t('サイズが大きすぎます（{0} MB）', Math.round(len / 1048576)))
   const buf = await res.arrayBuffer()
-  if (buf.byteLength > MAX_BYTES) throw new Error(`サイズが大きすぎます（${Math.round(buf.byteLength / 1048576)} MB）`)
+  if (buf.byteLength > MAX_BYTES) throw new Error(t('サイズが大きすぎます（{0} MB）', Math.round(buf.byteLength / 1048576)))
   const last = new URL(url).pathname.split('/').pop() || 'link.kml'
   return {
     file: new File([buf], last),
@@ -139,7 +140,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
   if (!regionOpen(c)) {
     if (c.derivedId) removeEntryTree(c.derivedId)
     c.derivedId = undefined
-    store.setLink(key, { status: 'inactive', message: 'リージョンの外のため取得していません' })
+    store.setLink(key, { status: 'inactive', message: t('リージョンの外のため取得していません') })
     return
   }
   c.loading = true
@@ -148,14 +149,14 @@ async function load(c: Controller, first: boolean): Promise<void> {
   c.abort = new AbortController()
   const timeout = setTimeout(() => c.abort?.abort(), FETCH_TIMEOUT_MS)
   try {
-    if (depth > MAX_DEPTH) throw new Error(`NetworkLink のたどり深さが上限（${MAX_DEPTH}）を超えました（循環参照の可能性）`)
+    if (depth > MAX_DEPTH) throw new Error(t('NetworkLink のたどり深さが上限（{0}）を超えました（循環参照の可能性）', MAX_DEPTH))
     const target = resolveHref(link.href, parent.base ?? {}, parent.files, globalThis.location?.protocol)
     if (target.kind === 'unresolved') throw new Error(target.reason)
     // 循環参照: 自分の祖先と同じ取得元をたどろうとしたら止める
     const source = target.kind === 'url' ? target.url.replace(/[?#].*$/, '') : `file:${target.name}`
     const all = store.entries
     for (let a: KmlEntry | undefined = parent; a; a = a.parent ? all.find((e) => e.id === a!.parent!.id) : undefined) {
-      if (a.source === source) throw new Error(`循環参照です（${link.href} は、すでにたどっている文書を参照しています）`)
+      if (a.source === source) throw new Error(t('循環参照です（{0} は、すでにたどっている文書を参照しています）', link.href))
     }
 
     let file: File
@@ -163,7 +164,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
     let base: LinkBase
     if (target.kind === 'file') {
       const bytes = parent.files?.[target.name]
-      if (!bytes) throw new Error(`KMZ 内に ${target.name} がありません`)
+      if (!bytes) throw new Error(t('KMZ 内に {0} がありません', target.name))
       file = new File([bytes as BlobPart], target.name.split('/').pop() ?? 'link.kml')
       // 入れ子の KML の相対参照は、そのファイルのあるディレクトリから
       const dir = target.name.includes('/') ? normalizeArchivePath(target.name.replace(/\/[^/]*$/, '')) : ''
@@ -234,13 +235,13 @@ async function load(c: Controller, first: boolean): Promise<void> {
   } catch (err: unknown) {
     if (c.stopped) return
     if (c.cancelled) {
-      useKmlStore.getState().setLink(key, { status: 'inactive', message: 'リージョンの外へ出たため中止しました' })
+      useKmlStore.getState().setLink(key, { status: 'inactive', message: t('リージョンの外へ出たため中止しました') })
       return
     }
     const aborted = err instanceof DOMException && err.name === 'AbortError'
-    const msg = aborted ? `タイムアウト（${FETCH_TIMEOUT_MS / 1000} 秒）` : err instanceof Error ? err.message : String(err)
+    const msg = aborted ? t('タイムアウト（{0} 秒）', FETCH_TIMEOUT_MS / 1000) : err instanceof Error ? err.message : String(err)
     // fetch の失敗理由は CORS・ネットワーク断・混在コンテンツなどでブラウザが区別して教えない
-    const hint = err instanceof TypeError ? '（取得できませんでした。相手のサーバーが CORS を許可していない、またはネットワークの問題の可能性があります）' : ''
+    const hint = err instanceof TypeError ? t('（取得できませんでした。相手のサーバーが CORS を許可していない、またはネットワークの問題の可能性があります）') : ''
     console.warn(`[NetworkLink] ${link.href}: ${msg}${hint}`)
     useKmlStore.getState().setLink(key, { ...useKmlStore.getState().links[key], status: 'error', message: `${msg}${hint}` })
     // 更新モードなら失敗しても次の周期でやり直す

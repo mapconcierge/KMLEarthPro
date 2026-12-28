@@ -2,6 +2,7 @@
 
 import proj4 from 'proj4'
 import type { CoordFormat, UnitSystem } from '../store/settingsStore'
+import { t } from '../i18n'
 
 /** 度分秒（digits は秒の小数桁）・度分。丸めで 60 にならないよう、最小の単位で丸めてから分ける */
 function sexagesimal(value: number, hemispheres: string, seconds: boolean): string {
@@ -47,5 +48,5 @@ export function formatLength(metres: number, system: UnitSystem, digits = 1, lan
 
 /** ダイアログの読み取り表示の経緯度。度のときは「経度 x・緯度 y」、ほかは設定の書式 */
 export function positionText(lng: number, lat: number, format: CoordFormat, digits: number): string {
-  return format === 'dd' ? `経度 ${+lng.toFixed(digits)}・緯度 ${+lat.toFixed(digits)}` : formatLatLng(lat, lng, format)
+  return format === 'dd' ? t('経度 {0}・緯度 {1}', +lng.toFixed(digits), +lat.toFixed(digits)) : formatLatLng(lat, lng, format)
 }

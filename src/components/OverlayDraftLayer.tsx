@@ -6,6 +6,7 @@ import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
 import { completeGcps, useOverlayDraft } from '../store/overlayDraftStore'
 import OverlayImagePanel from './OverlayImagePanel'
+import { t } from '../i18n'
 
 type Pt = [number, number] | null
 
@@ -306,15 +307,15 @@ export default function OverlayDraftLayer() {
       {handles && (
         <>
           {c.map((p, i) => (
-            <div key={`c${i}`} className="ov-handle ov-corner" data-testid="overlay-corner" data-index={i} style={{ left: p[0], top: p[1] }} title={free ? '4 隅の 1 つをドラッグして変形' : '隅をドラッグして拡大縮小'} onPointerDown={(e) => startDrag(e, 'corner', i)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />
+            <div key={`c${i}`} className="ov-handle ov-corner" data-testid="overlay-corner" data-index={i} style={{ left: p[0], top: p[1] }} title={free ? t('4 隅の 1 つをドラッグして変形') : t('隅をドラッグして拡大縮小')} onPointerDown={(e) => startDrag(e, 'corner', i)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />
           ))}
           {!free &&
             [0, 1, 2, 3].map((i) => {
               const m = edgeMid(i)
-              return <div key={`e${i}`} className="ov-handle ov-edge" data-testid="overlay-edge" data-index={i} style={{ left: m[0], top: m[1] }} title="辺をドラッグして伸縮" onPointerDown={(e) => startDrag(e, 'edge', i)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />
+              return <div key={`e${i}`} className="ov-handle ov-edge" data-testid="overlay-edge" data-index={i} style={{ left: m[0], top: m[1] }} title={t('辺をドラッグして伸縮')} onPointerDown={(e) => startDrag(e, 'edge', i)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />
             })}
-          {center && <div className="ov-handle ov-center" data-testid="overlay-center" style={{ left: center[0], top: center[1] }} title="ドラッグして移動" onPointerDown={(e) => startDrag(e, 'center')} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />}
-          {!free && rotPos && <div className="ov-handle ov-rotate" data-testid="overlay-rotate" style={{ left: rotPos[0], top: rotPos[1] }} title="ドラッグして回転" onPointerDown={(e) => startDrag(e, 'rotate')} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />}
+          {center && <div className="ov-handle ov-center" data-testid="overlay-center" style={{ left: center[0], top: center[1] }} title={t('ドラッグして移動')} onPointerDown={(e) => startDrag(e, 'center')} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />}
+          {!free && rotPos && <div className="ov-handle ov-rotate" data-testid="overlay-rotate" style={{ left: rotPos[0], top: rotPos[1] }} title={t('ドラッグして回転')} onPointerDown={(e) => startDrag(e, 'rotate')} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />}
         </>
       )}
       {draft.mode === 'control-points' &&
@@ -327,7 +328,7 @@ export default function OverlayDraftLayer() {
               className="ov-gcp"
               data-testid="overlay-gcp-pin"
               style={{ left: p[0], top: p[1] }}
-              title={`コントロールポイント ${i + 1}（ドラッグで微調整・右クリックで削除）`}
+              title={t('コントロールポイント {0}（ドラッグで微調整・右クリックで削除）', i + 1)}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId)
                 e.preventDefault()

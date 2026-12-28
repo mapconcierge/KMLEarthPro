@@ -1,0 +1,83 @@
+import { readFileSync } from 'node:fs'
+import { type Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+import { dropText, isBluish, isRedish } from './helpers'
+
+/** KML の <Update>: NetworkLinkControl の Update と、ツアーの gx:AnimatedUpdate */
+const fixture = (name: string) => readFileSync(`fixtures/kml/update/${name}`, 'utf8')
+const BASE = 'https://update.test/'
+const ENGINES = [
+  { id: '2d-maplibre', label: 'MapLibre GL JS' },
+  { id: '3d-navara', label: 'Navara 3D' },
+  { id: '3d-cesium', label: 'CesiumJS' },
+] as const
+
+/** 読み込んだ文書の、地物の名前（派生エントリの文書も） */
+const names = (page: Page) =>
+  page.evaluate(() => {
+    const out: string[] = []
+    const walk = (f: any) => (f.children ? f.children.forEach(walk) : out.push(f.name))
+    for (const e of (window as any).__kmlEarthPro.debug['kml-store']().entries) if (e.doc) walk(e.doc.root)
+    return out
+  })
+
+/** 地図の中央の画素の色 */
+async function centerColor(page: Page): Promise<number[]> {
+  const box = (await page.locator('.map-area').boundingBox())!
+  const shot = (await page.screenshot({ clip: { x: box.x + box.width / 2 - 60, y: box.y + box.height / 2 - 40, width: 1, height: 1 } })).toString('base64')
+  return page.evaluate(async (shot) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + shot
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = c.height = 1
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3))
+  }, shot)
+}
+
+test('NetworkLink の Update: 読み込んだ文書を書き換え、対象は取り直さない', async ({ page }) => {
+  const requests: Record<string, number> = {}
+  await page.route(`${BASE}**`, (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1)
+    requests[name] = (requests[name] ?? 0) + 1
+    return route.fulfill({ status: 200, contentType: 'application/vnd.google-earth.kml+xml', headers: { 'access-control-allow-origin': '*' }, body: fixture(name) })
+  })
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro)
+  await dropText(page, 'root.kml', fixture('networklink-root.kml').replace(/<href>(\w)/g, `<href>${BASE}$1`))
+  // 更新元の targetHref は相対（target.kml）。更新元の URL を基準に解決する
+  await expect.poll(() => names(page), { timeout: 60_000 }).toEqual(expect.arrayContaining(['area (updated)', 'new point']))
+  expect(await names(page)).not.toContain('old point')
+  // 2 秒ごとの更新を重ねても、追加は増えず、対象は取り直さない
+  await expect.poll(() => requests['update.kml'], { timeout: 30_000 }).toBeGreaterThan(3)
+  expect((await names(page)).filter((n) => n === 'new point')).toHaveLength(1)
+  expect(requests['target.kml']).toBe(1)
+})
+
+for (const engine of ENGINES) {
+  test(`${engine.label}: ツアーの AnimatedUpdate で表示が変わり、停止で元に戻る`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.goto('./')
+    await page.getByRole('button', { name: new RegExp(engine.label) }).click()
+    await page.waitForFunction((e) => (window as any).__kmlEarthPro?.camera.getState().access[e]?.get(), engine.id, { timeout: 90_000 })
+    await dropText(page, 'tour.kml', fixture('tour-animated-update.kml'))
+    await page.getByRole('button', { name: 'フォルダ一覧を開く' }).click()
+    await page.waitForTimeout(3000)
+    await page.getByRole('button', { name: /色が変わるツアー/ }).click()
+    const player = page.getByRole('group', { name: 'ツアー' })
+    await expect.poll(async () => isBluish(await centerColor(page)), { timeout: 30_000 }).toBe(true)
+    await expect.poll(() => names(page), { timeout: 60_000 }).toContain('area (red)')
+    await expect.poll(async () => isRedish(await centerColor(page)), { timeout: 30_000 }).toBe(true)
+    await page.screenshot({ path: `test-results/update-${engine.id}.png` })
+    // 変化していても、ツアーは再生を続ける
+    await expect(player).toBeVisible()
+    await player.getByRole('button', { name: '停止', exact: true }).click()
+    await expect.poll(() => names(page)).toContain('area')
+    await expect.poll(async () => isBluish(await centerColor(page)), { timeout: 30_000 }).toBe(true)
+    // もう一度再生しても、同じように変わる
+    await page.getByRole('button', { name: /色が変わるツアー/ }).click()
+    await expect.poll(() => names(page), { timeout: 60_000 }).toContain('area (red)')
+  })
+}

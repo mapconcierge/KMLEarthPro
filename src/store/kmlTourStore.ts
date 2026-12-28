@@ -8,11 +8,17 @@ import { resolveAbsoluteView } from '../kml/camera'
 import { featureAtPath, type FeaturePath } from '../kml/target'
 import { resolveIconHref } from '../kml/style'
 import { buildTimeline, frameAt, poseKey, viewKey, type Key, type Step, type Timeline } from '../kml/tour'
-import type { AbstractView, TourItem } from '../kml/types'
+import { childrenOf, type AbstractView, type Feature, type Tour, type TourItem } from '../kml/types'
 import { useCameraStore } from './cameraStore'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
-import { useKmlStore } from './kmlStore'
+import { useKmlStore, type KmlEntry } from './kmlStore'
+import { entryWithDoc, swapEntry } from '../kml/linkManager'
+import { resolveHref } from '../kml/networkLink'
+import { parseKml } from '../kml/parse'
+import { serializeKml } from '../kml/serialize'
+import { applyUpdate } from '../kml/update'
+import { pathOf } from '../kml/tree-path'
 import { useLayerStore } from './layerStore'
 import { cancelVisit } from './tourVisit'
 import { t } from '../i18n'
@@ -25,11 +31,13 @@ export type TourStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended'
 export interface SoundSource {
   resources?: Record<string, string>
   baseUrl?: string
+  /** 試し再生で、targetHref の無い Update の対象になる文書 */
+  entryId?: string
 }
 
 interface State {
   /** entryId が null は、編集中の下書きの試し再生 */
-  tour: ({ entryId: string | null; path: FeaturePath; name: string; items: TourItem[] } & SoundSource) | null
+  tour: ({ entryId: string | null; path: FeaturePath; name: string; items: TourItem[]; sourceId?: string } & Omit<SoundSource, 'entryId'>) | null
   /** 音声を鳴らせなかったとき */
   soundError: boolean
   /** 最後まで行ったら、最初から繰り返す（停止しても、選んだままにする） */
@@ -63,6 +71,43 @@ let unwatch: (() => void) | null = null
 
 /** 鳴らし始めた音声（timeline.sounds の番号 → 要素） */
 const audios = new Map<number, HTMLAudioElement>()
+
+/** AnimatedUpdate の対象の文書。original は再生前のエントリ */
+interface UpdateTarget {
+  original: KmlEntry
+  currentId: string
+  ops: { at: number; changes: string }[]
+  /** 適用済みの数と、その結果の KML */
+  applied: number
+  kml: string
+}
+let targets: UpdateTarget[] = []
+/** 文書を差し替えている間は、下の「ツアーが無くなったら止める」を働かせない */
+let swapping = false
+/** 再生を始めたときのツアー（文書を差し替える前の ID と項目）。最初から再生し直すときに使う */
+let started: State['tour'] = null
+
+/** 再生する Update を、対象の文書ごとにまとめる */
+function prepareUpdates(timeline: Timeline, sourceId: string | null | undefined) {
+  targets = []
+  const { entries } = useKmlStore.getState()
+  const source = entries.find((e) => e.id === sourceId)
+  for (const u of timeline.updates) {
+    let entry = u.targetHref ? undefined : source
+    if (u.targetHref) {
+      const to = resolveHref(u.targetHref, source?.base ?? {}, source?.files, globalThis.location?.protocol)
+      const url = to.kind === 'url' ? to.url.replace(/[?#].*$/, '') : to.kind === 'file' ? `file:${to.name}` : undefined
+      entry = url ? entries.find((e) => e.source === url) : undefined
+    }
+    if (!entry?.doc) {
+      console.warn(`[Tour] AnimatedUpdate の対象がありません: ${u.targetHref || '(このツアーの文書)'}`)
+      continue
+    }
+    let target = targets.find((x) => x.original.id === entry.id)
+    if (!target) targets.push((target = { original: entry, currentId: entry.id, ops: [], applied: 0, kml: '' }))
+    target.ops.push({ at: u.at, changes: u.changes })
+  }
+}
 
 const playAudio = (a: HTMLAudioElement, failed: () => void) => {
   void a.play()?.catch((err: unknown) => {
@@ -129,6 +174,63 @@ function watchInterruptions(pause: () => void): () => void {
 
 export const useKmlTourStore = create<State>((set, get) => {
   const failed = () => set({ soundError: true })
+
+  /** 差し替えた文書の中で、再生中のツアーを指し直す */
+  const follow = (oldId: string, next: KmlEntry) => {
+    const tour = get().tour
+    if (tour?.entryId !== oldId || !next.doc) return
+    const before = started?.items
+    const find = (f: Feature): Tour | undefined => {
+      if (f.kind === 'Tour') return (f.name?.trim() || t('(ツアー)')) === tour.name && f.items.length === before?.length ? f : undefined
+      for (const c of childrenOf(f)) {
+        const found = find(c)
+        if (found) return found
+      }
+    }
+    const here = featureAtPath(next.doc, tour.path)
+    const found = here?.kind === 'Tour' ? here : find(next.doc.root)
+    const path = found && pathOf(next.doc.root, found)
+    set({ tour: path ? { ...tour, entryId: next.id, path, items: found.items } : { ...tour, entryId: null } })
+  }
+
+  /** target の文書を next に差し替える */
+  const replace = (target: UpdateTarget, next: KmlEntry) => {
+    const current = useKmlStore.getState().entries.find((e) => e.id === target.currentId)
+    if (!current) return
+    swapping = true
+    // 再生中に変えた一覧の状態（表示・入っているフォルダ）は、引き継ぐ
+    const entry = { ...next, hidden: current.hidden, folderId: current.folderId, autoFly: false }
+    swapEntry(current.id, entry)
+    follow(current.id, entry)
+    target.currentId = entry.id
+    swapping = false
+  }
+
+  /** 時刻 time の文書にする（戻るときは、再生前から作り直す） */
+  const update = (time: number) => {
+    for (const target of targets) {
+      const count = target.ops.filter((o) => o.at <= time).length
+      if (count === target.applied) continue
+      if (count < target.applied) {
+        target.applied = 0
+        target.kml = ''
+      }
+      if (!count) {
+        replace(target, target.original)
+        continue
+      }
+      const doc0 = target.original.doc!
+      let kml = target.kml || serializeKml(doc0)
+      for (const op of target.ops.slice(target.applied, count)) {
+        const result = applyUpdate(kml, op.changes, doc0.namespaces)
+        for (const issue of result.issues) console.warn(`[Tour] ${issue}`)
+        kml = result.kml
+      }
+      target.applied = count
+      target.kml = kml
+      replace(target, { ...entryWithDoc(target.original, parseKml(kml), kml), original: target.original })
+    }
+  }
   /** time までに鳴らし始める音声を鳴らす */
   const sound = (time: number) => {
     const tour = get().tour
@@ -149,6 +251,7 @@ export const useKmlTourStore = create<State>((set, get) => {
   const run_ = async (tour: NonNullable<State['tour']>) => {
     get().stop()
     const id = run
+    started = tour
     set({ tour, status: 'loading' })
     const loaded = await Promise.all(tour.items.map(toStep))
     if (id !== run) return
@@ -156,6 +259,9 @@ export const useKmlTourStore = create<State>((set, get) => {
     if (!pose) return get().stop()
     steps = loaded
     rewind(poseKey(pose))
+    // 止めると再生前の文書に戻るので、ID が変わっていることがある。start() より前に、対象を決める
+    prepareUpdates(timeline!, tour.entryId ?? tour.sourceId)
+    update(0)
     start()
   }
 
@@ -184,6 +290,7 @@ export const useKmlTourStore = create<State>((set, get) => {
         set({ time })
         apply(time, true)
         sound(time)
+        update(time)
         halt()
         return
       }
@@ -191,10 +298,14 @@ export const useKmlTourStore = create<State>((set, get) => {
         set({ time: timeline.duration })
         apply(timeline.duration, true)
         sound(timeline.duration)
+        update(timeline.duration)
         // 長さが無いツアーは、繰り返すと止まらないので除く
         if (get().repeat && timeline.duration > 0) {
           // 鳴っている音声が終わるのを待ってから、最後の視点から最初の視点へ
-          if (![...audios.values()].some((a) => !a.ended && !a.error && !a.paused)) rewind(timeline.segments.at(-1)?.end ?? timeline.start)
+          if (![...audios.values()].some((a) => !a.ended && !a.error && !a.paused)) {
+            rewind(timeline.segments.at(-1)?.end ?? timeline.start)
+            update(0)
+          }
           requestAnimationFrame(frame)
           return
         }
@@ -205,6 +316,7 @@ export const useKmlTourStore = create<State>((set, get) => {
       set({ time })
       apply(time, false)
       sound(time)
+      update(time)
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
@@ -245,7 +357,7 @@ export const useKmlTourStore = create<State>((set, get) => {
       await run_({ entryId, path, name: f.name?.trim() || t('(ツアー)'), items: f.items, resources: entry!.resources, baseUrl: entry!.base?.url })
     },
 
-    preview: (name, items, source) => run_({ entryId: null, path: [], name, items, ...source }),
+    preview: (name, items, { entryId, ...source }) => run_({ entryId: null, path: [], name, items, sourceId: entryId, ...source }),
 
     pause: () => {
       if (get().status !== 'playing') return
@@ -256,7 +368,10 @@ export const useKmlTourStore = create<State>((set, get) => {
     resume: () => {
       const { status, tour } = get()
       if (status === 'paused') start()
-      else if (status === 'ended' && tour) void run_(tour)
+      else if (status === 'ended' && tour) {
+        // 止めて再生前の文書に戻してから、始めたときのツアーを再生する
+        if (started) void run_(started)
+      }
     },
 
     stop: () => {
@@ -265,6 +380,9 @@ export const useKmlTourStore = create<State>((set, get) => {
       unwatch?.()
       silence(true)
       timeline = null
+      const restore = targets
+      targets = []
+      for (const target of restore) if (target.applied) replace(target, target.original)
       set({ tour: null, status: 'idle', time: 0, duration: 0, soundError: false })
     },
   }
@@ -282,7 +400,7 @@ export async function goToView(view: AbstractView): Promise<void> {
 // 再生しているツアーが無くなったら（レイヤの削除・地物の削除）、止める
 useKmlStore.subscribe((s) => {
   const t = useKmlTourStore.getState().tour
-  if (!t || t.entryId === null) return
+  if (swapping || !t || t.entryId === null) return
   const doc = s.entries.find((e) => e.id === t.entryId)?.doc
   const f = doc && featureAtPath(doc, t.path)
   if (f?.kind !== 'Tour' || f.items !== t.items) useKmlTourStore.getState().stop()

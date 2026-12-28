@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+<Document><name>target</name><Folder id="folder"><name>folder</name>
+<Placemark id="area"><name>area</name><description>Update の対象</description><Style><LineStyle><color>ffffffff</color></LineStyle><PolyStyle><color>ffff0000</color></PolyStyle></Style><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>139.4,35.1 140.1,35.1 140.1,35.9 139.4,35.9 139.4,35.1</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<Placemark id="old"><name>old point</name><Point><coordinates>139.5,35.2</coordinates></Point></Placemark>
+</Folder></Document>
+</kml>

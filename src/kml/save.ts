@@ -29,7 +29,9 @@ export function buildDocBlob(doc: KmlDocument, files: Record<string, Uint8Array>
 }
 
 export function buildKmlBlob(entry: KmlEntry, format: SaveFormat): Blob | null {
-  return entry.doc ? buildDocBlob(entry.doc, entry.files, format) : null
+  // ツアーの AnimatedUpdate を表示している間も、保存するのは元の内容
+  const { doc, files } = entry.original ?? entry
+  return doc ? buildDocBlob(doc, files, format) : null
 }
 
 function download(blob: Blob, fileName: string): void {

@@ -788,6 +788,8 @@ export default function CesiumView({ visible }: Props) {
       registerDebug('rendered-cesium', () => [...sourcesRef.current.keys()])
       const loading = new Set<string>()
       const redrawn = new Set<string>() // 地形の切り替えによる読み込み直し（視点を動かさない）
+      /** 描いているデータソースの、エントリの系統（差し替えの前後で同じ） */
+      const lineages = new Map<string, string>()
       const syncKml = () => {
         const entries = visibleEntries(useKmlStore.getState().entries)
         for (const e of entries) {
@@ -807,8 +809,10 @@ export default function CesiumView({ visible }: Props) {
               if (!visibleEntries(useKmlStore.getState().entries).some((x) => x.id === e.id)) return
               await viewer.dataSources.add(ds)
               sourcesRef.current.set(e.id, ds)
+              lineages.set(e.id, e.lineage ?? e.id)
               indexEntities(e.id, ds)
               applyRegions()
+              if (e.swapped) syncKml() // 残していた、差し替え前の表示を外す
               // NetworkLink（onRegion）の更新では飛ばない
               if (visibleRef.current && e.autoFly !== false && !redrawn.delete(e.id) && !carried.has(e.id)) void flyToKml(e.id)
             } catch (err: unknown) {
@@ -820,6 +824,10 @@ export default function CesiumView({ visible }: Props) {
         }
         for (const [id, ds] of sourcesRef.current) {
           if (!entries.some((e) => e.id === id)) {
+            // Update で差し替えた内容が描けるまでは、前の表示を残す（ちらつきを防ぐ）
+            const next = entries.find((e) => e.swapped && (e.lineage ?? e.id) === lineages.get(id))
+            if (next && !sourcesRef.current.has(next.id)) continue
+            lineages.delete(id)
             viewer.dataSources.remove(ds, true)
             sourcesRef.current.delete(id)
             entityKeys.delete(id)

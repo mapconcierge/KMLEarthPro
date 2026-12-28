@@ -272,12 +272,14 @@ export interface PhotoOverlay extends FeatureBase {
   point?: PointGeom
   shape?: PhotoShape
 }
-/** gx:Playlist の項目のうち、再生するもの。SoundCue は、ほかの項目と同時に進む（時間を取らない）。AnimatedUpdate は再生しないので、ここには入れない */
+/** gx:Playlist の項目のうち、再生するもの。SoundCue と AnimatedUpdate は、ほかの項目と同時に進む（時間を取らない） */
 export type TourItem =
   | { type: 'flyTo'; duration: number; mode: 'bounce' | 'smooth'; view?: AbstractView }
   | { type: 'wait'; duration: number }
   | { type: 'pause' }
   | { type: 'sound'; href: string; delayedStart: number }
+  /** changes は <Update> の targetHref 以外の中身（XML） */
+  | { type: 'update'; targetHref: string; changes: string; delayedStart: number; duration: number }
 /** gx:Tour（KML 2.3 では Tour）。gx:Playlist は XML のまま keep に持ち（保存はそのまま）、items は再生のために読んだもの */
 export interface Tour extends FeatureBase {
   kind: 'Tour'

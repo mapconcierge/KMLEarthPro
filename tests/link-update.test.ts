@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { startNetworkLinks } from '../src/kml/linkManager'
+import { parseKml } from '../src/kml/parse'
+import { useKmlStore } from '../src/store/kmlStore'
+
+const kml = (body: string) => `<kml xmlns="http://www.opengis.net/kml/2.2">${body}</kml>`
+const link = (name: string, href: string) => `<NetworkLink><name>${name}</name><Link><href>${href}</href></Link></NetworkLink>`
+const BASE = 'https://t.test/'
+const FILES: Record<string, string> = {
+  'a.kml': kml(`<Document><name>a</name><Placemark id="p"><name>before</name><Point><coordinates>1,2</coordinates></Point></Placemark>${link('to b', 'b.kml')}</Document>`),
+  'b.kml': kml('<Document><name>b</name></Document>'),
+  'u.kml': kml('<NetworkLinkControl><Update><targetHref>a.kml</targetHref><Change><Placemark targetId="p"><name>after</name></Placemark></Change></Update></NetworkLinkControl>'),
+}
+
+let stop: (() => void) | undefined
+afterEach(() => {
+  stop?.()
+  vi.unstubAllGlobals()
+})
+
+describe('NetworkLinkControl の Update', () => {
+  it('読み込んだ文書を書き換える。中の NetworkLink は取り直さず、派生と選択を引き継ぐ', async () => {
+    const requests: string[] = []
+    // 更新元は、対象より後に届く順にしない（対象の読み込みを待てることを確かめる）
+    vi.stubGlobal('fetch', async (url: string) => {
+      const name = url.slice(BASE.length)
+      requests.push(name)
+      if (name === 'a.kml') await new Promise((r) => setTimeout(r, 100))
+      return new Response(FILES[name])
+    })
+    stop = startNetworkLinks()
+    const root = kml(`<Document>${link('a', `${BASE}a.kml`)}${link('u', `${BASE}u.kml`)}</Document>`)
+    useKmlStore.getState().add({ id: 'root', name: 'root', status: 'loaded', doc: parseKml(root) })
+    const entryOf = (name: string) => useKmlStore.getState().entries.find((e) => e.doc?.root.name === name)
+
+    await vi.waitFor(() => expect(entryOf('a')?.doc?.root.children[0].name).toBe('after'))
+    await vi.waitFor(() => expect(entryOf('b')).toBeDefined())
+    const a = entryOf('a')!
+    const { links } = useKmlStore.getState()
+    expect(links['root/0']).toMatchObject({ status: 'loaded', derivedId: a.id })
+    expect(entryOf('b')!.parent).toEqual({ id: a.id, path: [1] })
+    expect(links[`${a.id}/1`]).toMatchObject({ status: 'loaded', derivedId: entryOf('b')!.id })
+    expect(requests.sort()).toEqual(['a.kml', 'b.kml', 'u.kml'])
+  })
+})

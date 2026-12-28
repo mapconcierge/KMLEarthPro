@@ -23,12 +23,17 @@ export interface Settings {
   /** 「表示」メニュー: サイドバーと緯度経度グリッド */
   sidebar: boolean
   grid: boolean
+  /** NetworkLink の中継サーバー（proxy/）の URL。空は使わない */
+  proxyUrl: string
 }
 
-export const DEFAULT_SETTINGS: Settings = { language: 'system', coordFormat: 'dd', units: 'system', exaggeration: 1, jumpSpeed: 1, navScheme: 'gep', sidebar: true, grid: false }
+export const DEFAULT_SETTINGS: Settings = { language: 'system', coordFormat: 'dd', units: 'system', exaggeration: 1, jumpSpeed: 1, navScheme: 'gep', sidebar: true, grid: false, proxyUrl: '' }
 export const EXAGGERATION_RANGE = [0.01, 10] as const
 export const JUMP_SPEED_RANGE = [0.001, 10] as const
 const KEY = 'kmlearthpro.settings'
+
+/** 中継サーバーに使える URL（空か、https。開発用に localhost の http も） */
+export const isProxyUrl = (x: string) => x === '' || /^https:\/\/[^\s/]+/i.test(x) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|\?|$)/i.test(x)
 
 /** 保存されていた値のうち、使えるものだけを採る */
 export function sanitizeSettings(raw: unknown): Settings {
@@ -45,6 +50,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     navScheme: one(NAV_SCHEMES, v.navScheme, d.navScheme),
     sidebar: typeof v.sidebar === 'boolean' ? v.sidebar : d.sidebar,
     grid: typeof v.grid === 'boolean' ? v.grid : d.grid,
+    proxyUrl: typeof v.proxyUrl === 'string' && isProxyUrl(v.proxyUrl.trim()) ? v.proxyUrl.trim() : d.proxyUrl,
   }
 }
 

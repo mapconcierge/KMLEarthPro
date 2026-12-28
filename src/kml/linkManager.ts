@@ -6,6 +6,8 @@ import { parseKml } from './parse'
 import { rebaseArchiveHrefs } from './archive-hrefs'
 import { regionActive, type RegionView } from './region'
 import { validateKmlSemantics } from './validate'
+import { fetchViaProxy, proxyBase, proxyHrefs } from './proxy'
+import { writeKmz } from './kmz'
 import { t } from '../i18n'
 
 // NetworkLink の取得・更新を行う。取得した文書は「派生エントリ」として kmlStore へ積み、
@@ -72,8 +74,8 @@ async function fetchResource(
   signal: AbortSignal,
   /** 更新（onInterval / onExpire）のある NetworkLink は、必ず取り直す。無いもの（階層タイルなど）はブラウザのキャッシュを使う */
   refreshing: boolean,
-): Promise<{ file: File; headers: { cacheControl: string | null; expires: string | null } }> {
-  const res = await fetch(url, refreshing ? { signal, cache: 'no-store' } : { signal })
+): Promise<{ file: File; headers: { cacheControl: string | null; expires: string | null }; proxied: boolean }> {
+  const { res, proxied } = await fetchViaProxy(url, refreshing ? { signal, cache: 'no-store' } : { signal })
   if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`.trim())
   const len = Number(res.headers.get('content-length'))
   if (Number.isFinite(len) && len > MAX_BYTES) throw new Error(t('サイズが大きすぎます（{0} MB）', Math.round(len / 1048576)))
@@ -83,6 +85,7 @@ async function fetchResource(
   return {
     file: new File([buf], last),
     headers: { cacheControl: res.headers.get('cache-control'), expires: res.headers.get('expires') },
+    proxied,
   }
 }
 
@@ -162,6 +165,8 @@ async function load(c: Controller, first: boolean): Promise<void> {
     let file: File
     let headers: { cacheControl: string | null; expires: string | null } = { cacheControl: null, expires: null }
     let base: LinkBase
+    /** 中継サーバーを通して読んだときの、元の URL */
+    let proxiedFrom: string | undefined
     if (target.kind === 'file') {
       const bytes = parent.files?.[target.name]
       if (!bytes) throw new Error(t('KMZ 内に {0} がありません', target.name))
@@ -176,13 +181,18 @@ async function load(c: Controller, first: boolean): Promise<void> {
       const bbox = view && useView ? scaledBbox(view, link.viewBoundScale && link.viewBoundScale > 0 ? link.viewBoundScale : 1) : undefined
       // onStop の再取得判定は、拡縮前の表示範囲で比べる（onViewChange と同じ形）
       c.lastViewKey = view && useView ? [view.west, view.south, view.east, view.north].map((x) => x.toFixed(4)).join(',') : undefined
-      const url = buildLinkUrl(target.url, link, { ...clientContext(), view: bbox }, useView)
+      // 中継サーバーには、https へ引き上げる前の URL を渡す（http しか無いサーバーがある）
+      const written = resolveHref(link.href, parent.base ?? {}, parent.files, undefined)
+      const requested = written.kind === 'url' ? written.url : target.url
+      const url = buildLinkUrl(requested, link, { ...clientContext(), view: bbox }, useView)
       const refreshing = link.refreshMode === 'onInterval' || link.refreshMode === 'onExpire'
       const signal = c.abort.signal
       const r = await fetchQueue.enqueue(() => fetchResource(url, signal, refreshing), () => distanceToView(c), signal)
       file = r.file
       headers = r.headers
-      base = { url: target.url }
+      // 相対参照は、書かれていたままの URL を基準にする
+      base = { url: requested }
+      if (r.proxied) proxiedFrom = requested
     }
 
     const read = await readKmlFile(file)
@@ -196,6 +206,13 @@ async function load(c: Controller, first: boolean): Promise<void> {
       if (rebased !== null) {
         kml = rebased
         file = new File([rebased], file.name)
+      }
+    }
+    if (proxiedFrom) {
+      const rewritten = proxyHrefs(kml, proxiedFrom, files)
+      if (rewritten !== null) {
+        kml = rewritten
+        file = Object.keys(files).length > 0 ? new File([writeKmz(rewritten, files) as BlobPart], file.name.replace(/\.[^.]*$/, '') + '.kmz') : new File([rewritten], file.name.replace(/\.kmz$/i, '.kml'))
       }
     }
     // 取得した KMZ（同梱ファイルがある）の相対参照は、その KMZ の中から解決する
@@ -241,7 +258,9 @@ async function load(c: Controller, first: boolean): Promise<void> {
     const aborted = err instanceof DOMException && err.name === 'AbortError'
     const msg = aborted ? t('タイムアウト（{0} 秒）', FETCH_TIMEOUT_MS / 1000) : err instanceof Error ? err.message : String(err)
     // fetch の失敗理由は CORS・ネットワーク断・混在コンテンツなどでブラウザが区別して教えない
-    const hint = err instanceof TypeError ? t('（取得できませんでした。相手のサーバーが CORS を許可していない、またはネットワークの問題の可能性があります）') : ''
+    const hint = !(err instanceof TypeError) ? ''
+      : proxyBase() ? t('（中継サーバーを通しても取得できませんでした。中継サーバーの URL と動作を確認してください）')
+      : t('（取得できませんでした。相手のサーバーが CORS を許可していない、またはネットワークの問題の可能性があります。設定 ▸ 全般 の中継サーバーを使うと読めることがあります）')
     console.warn(`[NetworkLink] ${link.href}: ${msg}${hint}`)
     useKmlStore.getState().setLink(key, { ...useKmlStore.getState().links[key], status: 'error', message: `${msg}${hint}` })
     // 更新モードなら失敗しても次の周期でやり直す

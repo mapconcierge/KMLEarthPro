@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { headingDelta, pivotFromPose, planReset } from '../src/kml/camera-reset'
+import { renameFeatureAt } from '../src/kml/doc-edit'
+import { editEntryDoc } from '../src/kml/entry-actions'
 import { lookAtToPose } from '../src/kml/camera'
 import { formatLatLng, formatLength, isImperial } from '../src/kml/format'
 import { dragPose, SCHEME_ACTIONS, type DragAction } from '../src/kml/nav-scheme'
@@ -123,6 +125,15 @@ describe('場所の操作', () => {
     expect(entry().id).not.toBe('e1')
     expect(selectedTarget()).toMatchObject({ path: [0, 0], feature: { name: 'b' } })
     remove(selectedTarget()!)
+    expect(selectedTarget()).toBeNull()
+  })
+  it('選んでいる地物を削除しても、隣の地物に選択が移らない。名前の変更は追う', () => {
+    usePlaceSelection.getState().selectItem('e1', [0, 0])
+    editEntryDoc(entry(), renameFeatureAt(entry().doc!, [0, 0], { name: 'a2', description: '' })!)
+    expect(selectedTarget()).toMatchObject({ path: [0, 0], feature: { name: 'a2' } })
+    usePlaceSelection.getState().selectItem(entry().id, [0, 0])
+    remove(selectedTarget()!)
+    expect(entry().doc!.root).toMatchObject({ children: [{ children: [{ name: 'b' }] }] })
     expect(selectedTarget()).toBeNull()
   })
   it('コンテンツを削除: フォルダは残す。場所全体のクリア: レイヤーをすべて外し、整理用フォルダは残す', () => {

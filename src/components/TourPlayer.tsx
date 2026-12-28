@@ -6,7 +6,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 
 /** KML のツアー（gx:Tour）の操作: 再生・一時停止・停止と、経過時間。時間スライダーと同じく、移動と最小化ができる */
 export default function TourPlayer() {
-  const { tour, status, time, duration, soundError, pause, resume, stop } = useKmlTourStore()
+  const { tour, status, time, duration, soundError, repeat, toggleRepeat, pause, resume, stop } = useKmlTourStore()
   const floating = useFloating('kmlearthpro.tourPlayer')
   if (!tour) return null
   const playing = status === 'playing'
@@ -27,6 +27,11 @@ export default function TourPlayer() {
         {playing ? '❚❚' : '▶'}
       </button>
       <button type="button" aria-label="停止" title="停止して閉じる" onClick={stop}>■</button>
+      {!minimized && (
+        <button type="button" className="tour-player-repeat" aria-label="繰り返し再生" aria-pressed={repeat} title={`繰り返し再生: ${repeat ? 'オン' : 'オフ'}`} onClick={toggleRepeat}>
+          ↻
+        </button>
+      )}
       {!minimized && (
         <div className="tour-player-body">
           <span className="tour-player-name" title={tour.name}>{tour.name}</span>

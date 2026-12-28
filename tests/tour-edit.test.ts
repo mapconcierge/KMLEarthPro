@@ -11,6 +11,7 @@ import { useKmlStore } from '../src/store/kmlStore'
 import { useTourDraft } from '../src/store/tourDraftStore'
 import { checkChanges, newEntry, readPlaylist, writePlaylist, type TourEntry } from '../src/kml/tour-edit'
 import type { KmlDocument, Tour } from '../src/kml/types'
+import { encodeWav } from '../src/kml/wav'
 
 const PLAYLIST = `<gx:FlyTo id="f1"><gx:duration>3</gx:duration><gx:flyToMode>smooth</gx:flyToMode><LookAt><gx:TimeStamp><when>2020</when></gx:TimeStamp><longitude>139.00</longitude><latitude>35</latitude><range>500</range></LookAt></gx:FlyTo>
 <gx:AnimatedUpdate><gx:duration>9</gx:duration><Update><targetHref/><Change><Placemark targetId="p1"><visibility>0</visibility></Placemark></Change></Update></gx:AnimatedUpdate>
@@ -150,6 +151,14 @@ describe('音声', () => {
     const entry = useKmlStore.getState().entries.at(-1)!
     expect(Object.keys(entry.files ?? {})).toEqual(['files/a.wav'])
     expect(Object.keys(entry.resources ?? {})).toEqual(['files/a.wav'])
+  })
+
+  it('録音は、16 bit モノラルの WAV にする（範囲外の値は切り詰める）', () => {
+    const wav = encodeWav(new Float32Array([0, 1, -1, 2]), 22050)
+    const v = new DataView(wav.buffer)
+    expect(mimeForResource('files/r.wav', wav)).toBe('audio/wav')
+    expect([v.getUint16(22, true), v.getUint32(24, true), v.getUint16(34, true), v.getUint32(40, true)]).toEqual([1, 22050, 16, 8])
+    expect([0, 1, 2, 3].map((i) => v.getInt16(44 + i * 2, true))).toEqual([0, 32767, -32767, 32767])
   })
 
   it('KMZ の音声は、同梱リソースとして扱う', () => {

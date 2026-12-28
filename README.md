@@ -26,6 +26,8 @@ KML Earth Pro is an open-source web app that aims to bring Google Earth Pro-like
 
 **Settings.** Language (English, 日本語 or the system default — the default; browsers not set to Japanese show English; switching keeps the loaded layers), coordinate format (decimal degrees, DMS, DM, UTM, MGRS), units, terrain exaggeration (0.01–10), jump speed (0.001–10) and what Ctrl / Shift + drag does (Google Earth Pro — the default —, MapLibre GL JS, Navara or CesiumJS). Settings are kept in the browser.
 
+**NetworkLinks on servers without CORS.** A browser cannot read a file from a server that does not allow CORS, or (from the published https page) from an http-only server. To load such links, deploy the relay in [proxy/](proxy/README.md) to your own Cloudflare account and enter its URL in Settings ▸ General ▸ Relay server URL. It is used only when a direct request fails; the URLs that go through it are sent to that server. No relay is configured by default. Styles referenced in another file (`root.kmz#pin`) are not applied; default markers are shown.
+
 1. [Open KML Earth Pro](https://mapconcierge.github.io/KMLEarthPro/)
 2. Drag and drop a KML/KMZ file, or load one from the left sidebar.
 3. Navigate the globe (Google Earth Pro-compatible controls).
@@ -164,6 +166,8 @@ KML Earth Pro は、Google Earth Pro と同等の操作性・KML 互換性をブ
 **「表示」メニュー。**「サイドバー」で左の欄の表示・非表示を切り替えます。「グリッド」は、緯度経度のグリッドを 3 エンジンで描きます。単位は「設定 ▸ 表示」の緯度経度の書式（度・度分秒・度分・UTM・MGRS）に合わせ、間隔は見えている範囲に応じて変わります（3D を傾けた視点では、範囲は近似）。どちらもブラウザに保存します。
 
 **設定。**言語（English・日本語・システムのデフォルト〈初期値。日本語以外の環境は英語〉。切り替えても、読み込んだレイヤーは残ります）、緯度経度の書式（度・度分秒・度分・UTM・MGRS）、測定単位、地形の起伏の強調度（0.01〜10）、ジャンプ速度（0.001〜10）、Ctrl／Shift＋ドラッグの操作体系（Google Earth Pro〈初期値〉・MapLibre GL JS・Navara・CesiumJS）を選べます。設定はブラウザに保存します。
+
+**CORS を許可していないサーバーの NetworkLink。** ブラウザは、CORS を許可していないサーバーのファイルと、（公開している https のページからは）http だけのサーバーのファイルを読めません。読み込むには、[proxy/](proxy/README.md) の中継サーバーを自分の Cloudflare アカウントに配置し、その URL を「設定 ▸ 全般 ▸ 中継サーバーの URL」に入れてください。直接の取得に失敗したときだけ使い、中継した URL はそのサーバーに送られます。初期状態では未設定です。別のファイルのスタイル（`root.kmz#pin`）は適用されず、既定のマーカーになります。
 
 1. [KML Earth Pro を開く](https://mapconcierge.github.io/KMLEarthPro/)
 2. KML/KMZ ファイルをドラッグ＆ドロップ、または左サイドバーから読み込む

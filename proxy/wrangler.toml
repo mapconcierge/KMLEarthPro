@@ -1,0 +1,7 @@
+name = "kmlearthpro-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# この中継サーバーを使えるページ（カンマ区切り）
+ALLOWED_ORIGINS = "https://mapconcierge.github.io"

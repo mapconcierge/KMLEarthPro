@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { EXAGGERATION_RANGE, JUMP_SPEED_RANGE, useSettings, type CoordFormat, type Language, type NavScheme, type Settings, type UnitSystem } from '../store/settingsStore'
+import { EXAGGERATION_RANGE, isProxyUrl, JUMP_SPEED_RANGE, useSettings, type CoordFormat, type Language, type NavScheme, type Settings, type UnitSystem } from '../store/settingsStore'
 import FloatingDialog from './FloatingDialog'
 import { t } from '../i18n'
 
@@ -39,17 +39,18 @@ const inRange = (text: string, [min, max]: readonly [number, number]) => text.tr
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const current = useSettings()
   const [tab, setTab] = useState<Tab>('view')
-  const [value, setValue] = useState<Omit<Settings, 'sidebar' | 'grid'>>(() => ({ language: current.language, coordFormat: current.coordFormat, units: current.units, exaggeration: current.exaggeration, jumpSpeed: current.jumpSpeed, navScheme: current.navScheme }))
+  const [value, setValue] = useState<Omit<Settings, 'sidebar' | 'grid'>>(() => ({ language: current.language, coordFormat: current.coordFormat, units: current.units, exaggeration: current.exaggeration, jumpSpeed: current.jumpSpeed, navScheme: current.navScheme, proxyUrl: current.proxyUrl }))
   const [exaggeration, setExaggeration] = useState(String(current.exaggeration))
   const [jumpSpeed, setJumpSpeed] = useState(String(current.jumpSpeed))
-  const valid = inRange(exaggeration, EXAGGERATION_RANGE) && inRange(jumpSpeed, JUMP_SPEED_RANGE)
+  const proxyOk = isProxyUrl(value.proxyUrl.trim())
+  const valid = inRange(exaggeration, EXAGGERATION_RANGE) && inRange(jumpSpeed, JUMP_SPEED_RANGE) && proxyOk
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const radios = <T extends string>(name: Exclude<keyof Settings, 'sidebar' | 'grid'>, options: [T, string][]) =>
+  const radios = <T extends string>(name: Exclude<keyof Settings, 'sidebar' | 'grid' | 'proxyUrl'>, options: [T, string][]) =>
     options.map(([id, label]) => (
       <label key={id}>
         <input type="radio" name={name} checked={value[name] === id} onChange={() => setValue({ ...value, [name]: id })} />
@@ -84,10 +85,20 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       {tab === 'general' ? (
-        <fieldset>
-          <legend>{t('言語')}</legend>
-          {radios('language', LANGUAGE_OPTIONS)}
-        </fieldset>
+        <>
+          <fieldset>
+            <legend>{t('言語')}</legend>
+            {radios('language', LANGUAGE_OPTIONS)}
+          </fieldset>
+          <fieldset>
+            <legend>{t('中継サーバー')}</legend>
+            <label>
+              {t('中継サーバーの URL')}
+              <input type="url" className={proxyOk ? '' : 'invalid'} placeholder="https://…" value={value.proxyUrl} onChange={(e) => setValue({ ...value, proxyUrl: e.target.value })} />
+            </label>
+            <p>{t('CORS を許可していないサーバーの NetworkLink を、ここを通して読みます。指定すると、開いた URL と内容が中継サーバーを通ります。')}</p>
+          </fieldset>
+        </>
       ) : tab === 'view' ? (
         <>
           <fieldset>

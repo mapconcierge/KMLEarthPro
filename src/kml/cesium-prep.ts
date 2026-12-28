@@ -1,7 +1,7 @@
 import { hasElevatedGeometry, resolveKmlAltitudes, type HeightSources } from './altitude'
 import { inlineResourceHrefs } from './archive-hrefs'
 import { readKmlFile, writeKmz } from './kmz'
-import { upgradeInsecureUrl } from './style'
+import { resourceKey, upgradeInsecureUrl } from './style'
 
 // Cesium の KmlDataSource に渡す前の下ごしらえ。
 // NetworkLink は、種類によらず Cesium に渡さず取り除き、linkManager が取得して派生エントリとして描かせる。理由:
@@ -138,6 +138,42 @@ export function stripTimePrimitives(kml: string): string | null {
   return times.length ? new XMLSerializer().serializeToString(doc) : null
 }
 
+/**
+ * KmlDataSource が文書全体の読み込みに失敗する内容を直した KML 文字列（直すものが無ければ null）。File として渡すと相対参照の基準が無いため。
+ * - 別のファイルのスタイルを相対パスで指す <styleUrl>（`root.kmz#pin` など。同梱していないもの）: 同じ文書に id があれば `#id` にし、
+ *   無ければ外す（中身の無くなる StyleMap の対も外す）。外部のスタイルは、ほかのエンジンも使わない
+ * - 不正な % を含む <description> と BalloonStyle の <text>（テンプレートの書き残しなど。中のリンクの解決で例外になる）: 外す。
+ *   説明は、アプリの吹き出しが文書から出す
+ */
+export function sanitizeForCesium(kml: string, files: Record<string, unknown> = {}): string | null {
+  const badPercent = /%(?![0-9a-fA-F]{2})/
+  if (!/<styleUrl>\s*(?:<!\[CDATA\[)?[^#<\s]/.test(kml) && !(/<(description|text)[\s>]/.test(kml) && badPercent.test(kml))) return null
+  const doc = new DOMParser().parseFromString(kml, 'application/xml')
+  if (doc.getElementsByTagName('parsererror').length) return null
+  const all = Array.from(doc.getElementsByTagName('*'))
+  const styleIds = new Set(all.filter((e) => e.localName === 'Style' || e.localName === 'StyleMap').map((e) => e.getAttribute('id')))
+  let changed = false
+  for (const e of all) {
+    const balloonText = e.localName === 'description' || (e.localName === 'text' && e.parentElement?.localName === 'BalloonStyle')
+    if (balloonText && badPercent.test(e.textContent ?? '')) {
+      e.parentNode?.removeChild(e)
+      changed = true
+    }
+    if (e.localName !== 'styleUrl') continue
+    const ref = e.textContent?.trim() ?? ''
+    const [path, id] = ref.split('#')
+    if (ref === '' || ref.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(ref) || resourceKey(path, files) !== undefined) continue
+    changed = true
+    if (id && styleIds.has(id)) e.textContent = `#${id}`
+    else {
+      const parent = e.parentElement
+      parent?.removeChild(e)
+      if (parent?.localName === 'Pair' && !Array.from(parent.children).some((c) => c.localName === 'Style')) parent.parentNode?.removeChild(parent)
+    }
+  }
+  return changed ? new XMLSerializer().serializeToString(doc) : null
+}
+
 /** 地物の位置を持たせた id の接頭辞 */
 export const PATH_ID = 'kmlpath:'
 const FEATURES = ['Document', 'Folder', 'Placemark', 'NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay', 'Tour']
@@ -172,6 +208,7 @@ export async function prepareForCesium(file: File, heights?: HeightSources, prob
   out = stripNetworkLinks(out ?? kml) ?? out
   out = photoOverlaysToPlacemarks(out ?? kml) ?? out
   out = stripTimePrimitives(out ?? kml) ?? out
+  out = sanitizeForCesium(out ?? kml, files) ?? out
   if (baseUrl) out = absolutizeIconHrefs(out ?? kml, baseUrl) ?? out
   // KMZ・フォルダから取り出した入れ子の KML（単体の KML。画像を同梱していない）は、同梱画像の Blob URL に置き換える。
   // KMZ そのもの（画像を同梱している）は、Cesium が中から引くので、置き換えない

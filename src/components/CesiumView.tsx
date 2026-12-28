@@ -29,7 +29,7 @@ import { sseForTilt } from './cesiumTuning'
 import { MvtImageryProvider } from './MvtImageryProvider'
 import './CesiumView.css'
 import { gridCenter, gridDrawer } from '../adapters/grid-layer'
-import { cesiumGrid } from '../adapters/cesium-grid'
+import { cesiumGrid, isCesiumGridEntity } from '../adapters/cesium-grid'
 import { t } from '../i18n'
 
 type InitState = 'idle' | 'loading' | 'ready' | 'error'
@@ -861,9 +861,13 @@ export default function CesiumView({ visible }: Props) {
           viewer.selectedEntity = undefined
           return
         }
-        if (entity && ([...sourcesRef.current.values()].some((d) => d.entities.contains(entity)) || highlightDs?.entities.contains(entity))) {
+        if (entity && (isCesiumGridEntity(entity) || [...sourcesRef.current.values()].some((d) => d.entities.contains(entity)) || highlightDs?.entities.contains(entity))) {
           viewer.selectedEntity = undefined
         }
+      })
+      // グリッドは、ダブルクリックで追尾もしない
+      viewer.trackedEntityChanged.addEventListener((entity) => {
+        if (entity && isCesiumGridEntity(entity)) viewer.trackedEntity = undefined
       })
       // 選択中のフィーチャの強調（共通モデルから GeoJSON を作って別データソースで描く）
       let highlightDs: import('cesium').GeoJsonDataSource | null = null
@@ -895,7 +899,13 @@ export default function CesiumView({ visible }: Props) {
       const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
       handler.setInputAction((ev: { position: import('cesium').Cartesian2 }) => {
         if (isGeometryEditing()) return // パスの編集中は、クリックは点の追加に使う（選択しない）
-        const pickEntity = () => (viewer.scene.pick(ev.position) as { id?: import('cesium').Entity } | undefined)?.id
+        type Picked = { id?: import('cesium').Entity } | undefined
+        const pickEntity = () => {
+          const top = (viewer.scene.pick(ev.position) as Picked)?.id
+          if (!top || !isCesiumGridEntity(top)) return top
+          // グリッドの線・ラベルが上に重なるときは、その下の地物を選ぶ
+          return (viewer.scene.drillPick(ev.position) as Picked[]).map((p) => p?.id).find((e) => e && !isCesiumGridEntity(e))
+        }
         let entity = pickEntity()
         if (!entity) {
           // 建物の読み込み中は、画面に見えているマーカーでも、クリックの判定が建物に取られることがある

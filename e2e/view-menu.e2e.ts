@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { dropText, setPose } from './helpers'
 
 const bar = (page: Page) => page.getByRole('menubar')
 const toggle = async (page: Page, name: string) => {
@@ -56,4 +57,23 @@ test('表示 ▸ グリッド: 3 エンジンで描かれ、緯度経度の表�
   expect(await checked(page, 'グリッド')).toBe('true')
   await toggle(page, 'グリッド')
   await expect.poll(() => grid(page, 'cesium')).toBeNull()
+})
+
+test('CesiumJS: グリッドの線が重なる位置をクリックしても、下の地物が選べる', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro?.camera.getState().access['2d-maplibre']?.get(), null, { timeout: 90_000 })
+  // 北緯 35 度の緯線（グリッドの線）が、ポリゴンの中を横切る
+  await dropText(page, 'g.kml', '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>g</name><Placemark><name>area</name><description>inside</description><Style><PolyStyle><color>7fff0000</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>139,34 141,34 141,36 139,36 139,34</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>')
+  await toggle(page, 'グリッド')
+  await page.getByRole('button', { name: /CesiumJS/ }).click()
+  await page.waitForFunction(() => (window as any).__kmlEarthPro.camera.getState().access['3d-cesium']?.get(), null, { timeout: 90_000 })
+  await page.waitForTimeout(3000)
+  await setPose(page, '3d-cesium', { lng: 139.8, lat: 35, height: 600_000, heading: 0, pitch: -90, roll: 0 })
+  await expect.poll(async () => (await grid(page, 'cesium'))?.lines.some((l: number[][]) => l.every((p) => p[1] === 35)) ?? false, { timeout: 90_000 }).toBe(true)
+  await page.waitForTimeout(8000)
+  const box = (await page.locator('.cesium-viewer canvas').first().boundingBox())!
+  await page.screenshot({ path: 'test-results/grid-pick-cesium.png' })
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page.locator('.kml-balloon-body')).toContainText('inside')
 })

@@ -38,6 +38,7 @@ export default function App() {
     document.documentElement.lang = currentLang()
   }, [language])
   const engine = useEngineStore((s) => s.engine)
+  const sidebar = useSettings((s) => s.sidebar)
   // NetworkLink の取得・更新（文書が kmlStore に入ると始まる）
   useEffect(() => startNetworkLinks(), [])
   // エンジンを切り替えたとき、カメラ位置を引き継ぐ（Issue #9）
@@ -48,7 +49,7 @@ export default function App() {
   useEffect(() => installNavigation(), [])
 
   return (
-    <div className="app-layout">
+    <div className={sidebar ? 'app-layout' : 'app-layout no-sidebar'}>
       <MenuBar />
       <Sidebar />
       <main className="map-area">

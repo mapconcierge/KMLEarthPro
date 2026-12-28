@@ -27,6 +27,9 @@ import { loadedEntryIds, useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import { exaggerate, jumpDuration, useSettings } from '../store/settingsStore'
 import './NavaraView.css'
+import { gridCenter, gridDrawer } from '../adapters/grid-layer'
+import { navaraGrid } from '../adapters/navara-grid'
+import { capExtent } from '../kml/grid'
 import { t } from '../i18n'
 
 type InitState = 'idle' | 'loading' | 'ready' | 'error' | 'needs-reload'
@@ -411,9 +414,23 @@ export default function NavaraView({ visible }: Props) {
         }
         applyRegions(rv)
         useKmlStore.getState().setView(rv)
+        drawGrid()
       }
       // 動きが止まってから測る（イベントは動いている間に連続して出るため、短く待って 1 回にまとめる）。
       // 待ちが長いと、NetworkLink（onRegion）の詳細化が始まるのが遅れる（計測で、止まってから約 0.8 秒かかっていた）ので短くする
+      const drawGrid = gridDrawer(
+        'navara',
+        () => {
+          if (!engineIsNavara()) return null
+          const g = view.camera.positionGeographic
+          // 高い視点では、地表を引く方式の範囲が実際より狭くなるので、カメラの位置と高さから求める
+          const v = g.height > 1_000_000 ? capExtent(g.lng, g.lat, g.height) : navaraRegionView(view)
+          if (!v) return null
+          return { west: v.west, south: v.south, east: v.east, north: v.north, center: gridCenter(v, [g.lng, g.lat]) }
+        },
+        navaraGrid(view),
+      )
+      useSettings.subscribe(drawGrid)
       const scheduleMoved = () => {
         clearTimeout(viewTimer)
         viewTimer = setTimeout(onMoved, 100)

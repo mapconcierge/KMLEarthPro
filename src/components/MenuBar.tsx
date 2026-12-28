@@ -3,13 +3,14 @@ import { add, canAdd, canClearAll, canClearContents, canCopy, canPaste, canRemov
 import { useClipboard } from '../store/clipboardStore'
 import { useKmlStore } from '../store/kmlStore'
 import { usePlaceSelection } from '../store/placeSelectionStore'
+import { useSettings } from '../store/settingsStore'
 import AboutDialog from './AboutDialog'
 import KmlContextMenu, { type MenuItem } from './KmlContextMenu'
 import SettingsDialog from './SettingsDialog'
 import './MenuBar.css'
 import { t } from '../i18n'
 
-const MENUS = ['KML Earth Pro', 'ファイル', '編集', '追加'] as const
+const MENUS = ['KML Earth Pro', 'ファイル', '表示', '編集', '追加'] as const
 type Menu = (typeof MENUS)[number]
 
 const ADD_ITEMS: [AddKind, string][] = [
@@ -59,6 +60,13 @@ export default function MenuBar() {
             { label: t('名前を付けて場所をKMZ保存'), onSelect: () => save(target!, 'kmz') },
           ],
         },
+      ]
+    }
+    if (menu === '表示') {
+      const { sidebar, grid, apply } = useSettings.getState()
+      return [
+        { label: t('サイドバー'), checked: sidebar, onSelect: () => apply({ sidebar: !sidebar }) },
+        { label: t('グリッド'), checked: grid, onSelect: () => apply({ grid: !grid }) },
       ]
     }
     if (menu === '編集') {

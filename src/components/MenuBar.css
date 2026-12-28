@@ -32,3 +32,5 @@
 .nav-zoom-box { position: absolute; z-index: 6; border: 1px dashed #7eb8f7; background: rgba(126, 184, 247, 0.15); pointer-events: none; }
 .kml-item.selected,
 .folder-header.selected { background: rgba(126, 184, 247, 0.18); border-radius: 4px; }
+/* 「表示」のオン・オフの項目: ✔ の有無で文字の位置がずれないように、幅を確保する */
+.menu-check { display: inline-block; width: 1.3em; }

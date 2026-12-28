@@ -28,6 +28,8 @@ import { exaggerate, jumpDuration, useSettings } from '../store/settingsStore'
 import { sseForTilt } from './cesiumTuning'
 import { MvtImageryProvider } from './MvtImageryProvider'
 import './CesiumView.css'
+import { gridCenter, gridDrawer } from '../adapters/grid-layer'
+import { cesiumGrid } from '../adapters/cesium-grid'
 import { t } from '../i18n'
 
 type InitState = 'idle' | 'loading' | 'ready' | 'error'
@@ -748,10 +750,24 @@ export default function CesiumView({ visible }: Props) {
         const tilt = Cesium.Math.toDegrees(viewer.camera.pitch) + 90 // 真上から見下ろす = 0°、水平 = 90°
         viewer.scene.globe.maximumScreenSpaceError = sseForTilt(tilt)
       }
+      const drawGrid = gridDrawer(
+        'cesium',
+        () => {
+          if (!engineIsCesium() || viewer.canvas.clientWidth === 0) return null
+          const c = viewer.camera.positionCartographic
+          const camera: [number, number] = [Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude)]
+          // 地球全体が見えていて範囲が求まらないときは、全周
+          const v = currentView() ?? { west: -180, south: -90, east: 180, north: 90 }
+          return { west: v.west, south: v.south, east: v.east, north: v.north, center: gridCenter(v, camera) }
+        },
+        cesiumGrid(Cesium, viewer),
+      )
+      useSettings.subscribe(drawGrid)
       const onMoved = () => {
         tuneSse()
         applyRegions()
         publishView()
+        drawGrid()
       }
       let viewTimer: ReturnType<typeof setTimeout> | undefined
       // moveEnd は、カメラが止まってからだいぶ遅れて出る（計測で、NetworkLink の詳細化の開始が約 0.7 秒遅れた）。

@@ -18,6 +18,7 @@ export const EN: Record<string, string> = {
   '全般': 'General', '表示': 'View', '位置': 'Position', '画像': 'Image', '写真': 'Photo', '経度': 'Longitude', '緯度': 'Latitude', '高度': 'Altitude', '距離': 'Distance', 'スタイル': 'Style',
 
   // メニュー
+  'サイドバー': 'Sidebar', 'グリッド': 'Grid',
   'メニュー': 'Menu', 'KML Earth Pro のバージョン情報': 'About KML Earth Pro', 'バージョン': 'Version', '地図エンジン': 'Map engines',
   'MapLibre GL JS {0}・Navara {1}・CesiumJS {2}': 'MapLibre GL JS {0}, Navara {1}, CesiumJS {2}', 'ライセンス': 'License', 'CC0 1.0（コード）': 'CC0 1.0 (code)', 'ソース': 'Source',
   '名前を付けて場所をKML保存': 'Save Place As KML', '名前を付けて場所をKMZ保存': 'Save Place As KMZ', '場所をKML保存...': 'Save Place as KML...', '場所をKMZ保存...': 'Save Place as KMZ...',

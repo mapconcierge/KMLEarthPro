@@ -7,6 +7,14 @@
   height: 100%;
 }
 
+/* 「表示 ▸ サイドバー」をオフにしたとき。中身は残し（ツリーの開閉を保つ）、列の幅を 0 にする */
+.app-layout.no-sidebar {
+  grid-template-columns: 0 1fr;
+}
+.app-layout.no-sidebar > .sidebar {
+  display: none;
+}
+
 .map-area {
   grid-column: 2;
   grid-row: 2;

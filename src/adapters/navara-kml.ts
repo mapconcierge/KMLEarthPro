@@ -17,11 +17,11 @@ import type { AbstractView, KmlDocument } from '../kml/types'
 // 高度: resolveAltitudes で楕円体高へ直した relativeToGround / absolute は、地表に貼らず浮かせる（extrude は角柱・落とし線で近似）。
 // ラベル(name): 原因調査の結果、text レイヤーは font 未指定だと一切描画されない（Navara 0.1.1）。Google Fonts の
 // CSS から unicode-range 分割の FontFamily を作って登録し、使う文字を含む face だけ取得させる。
-const FONT_FAMILY = 'KmlLabelFont'
+export const FONT_FAMILY = 'KmlLabelFont'
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Noto+Sans&family=Noto+Sans+JP'
 const fontReady = new WeakMap<object, Promise<void>>()
 
-async function ensureFont(view: View): Promise<void> {
+export async function ensureFont(view: View): Promise<void> {
   let p = fontReady.get(view)
   if (!p) {
     p = fetchFontFamilyFromCss(FONT_FAMILY, FONT_CSS).then((f) => void view.addFontFamily(f))

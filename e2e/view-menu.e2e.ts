@@ -77,3 +77,44 @@ test('CesiumJS: グリッドの線が重なる位置をクリックしても、�
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
   await expect(page.locator('.kml-balloon-body')).toContainText('inside')
 })
+
+test('CesiumJS: グリッドの線は、すぐに描かれ、カメラを動かして描き直す間も消えない', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro?.camera.getState().access['2d-maplibre']?.get(), null, { timeout: 90_000 })
+  await page.getByRole('button', { name: /CesiumJS/ }).click()
+  await page.waitForFunction(() => (window as any).__kmlEarthPro.camera.getState().access['3d-cesium']?.get(), null, { timeout: 90_000 })
+  await setPose(page, '3d-cesium', { lng: 139.3, lat: 35.4, height: 200_000, heading: 0, pitch: -90, roll: 0 })
+  await page.waitForTimeout(8000)
+  /** グリッドの色（橙）の画素の数 */
+  const orange = async () => {
+    const shot = (await page.screenshot({ clip: { x: 300, y: 100, width: 900, height: 560 } })).toString('base64')
+    return page.evaluate(async (s) => {
+      const img = new Image()
+      img.src = 'data:image/png;base64,' + s
+      await img.decode()
+      const c = document.createElement('canvas')
+      c.width = img.width
+      c.height = img.height
+      const ctx = c.getContext('2d')!
+      ctx.drawImage(img, 0, 0)
+      const d = ctx.getImageData(0, 0, c.width, c.height).data
+      let n = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 180 && d[i + 1] > 80 && d[i + 1] < 160 && d[i + 2] < 70) n++
+      return n
+    }, shot)
+  }
+  const before = await orange()
+  await toggle(page, 'グリッド')
+  await expect.poll(async () => (await orange()) - before, { timeout: 4000, intervals: [200] }).toBeGreaterThan(1500)
+  // 少しずつ動かして、何度も描き直させる
+  for (let i = 1; i <= 8; i++) {
+    await setPose(page, '3d-cesium', { lng: 139.3 + i * 0.07, lat: 35.4, height: 200_000, heading: 0, pitch: -90, roll: 0 })
+    await page.waitForTimeout(150)
+    expect((await orange()) - before).toBeGreaterThan(1500)
+  }
+  // 差し替え前の層は残らない
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__kmlEarthPro.debug['cesium-viewer']().imageryLayers.length))
+    .toBeLessThanOrEqual(6)
+})

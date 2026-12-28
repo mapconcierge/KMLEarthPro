@@ -4,6 +4,7 @@ import { startNetworkLinks } from '../src/kml/linkManager'
 import { writeKmz } from '../src/kml/kmz'
 import { parseKml } from '../src/kml/parse'
 import { useKmlStore } from '../src/store/kmlStore'
+import { useSettings } from '../src/store/settingsStore'
 
 // NetworkLink の循環参照・深さ上限の検出（Issue #10 の対策で、Cesium も linkManager 経由で取得するようになったため）
 
@@ -128,6 +129,33 @@ describe('URL から取得した KMZ の相対リンク', () => {
     addRoot('root.kml', kml('d/a.kmz'))
     await vi.waitFor(() => expect(derived()).toHaveLength(3))
     expect(calls).toEqual(['/d/a.kmz', '/d/b.kmz', '/d/c.kml'])
+  })
+})
+
+describe('中継して読んだ KMZ の中の KML', () => {
+  let stop: () => void
+  beforeEach(() => {
+    useKmlStore.setState({ entries: [], links: {}, view: null })
+    useSettings.getState().apply({ proxyUrl: 'https://relay.test' })
+    stop = startNetworkLinks()
+  })
+  afterEach(() => {
+    stop()
+    useSettings.getState().apply({ proxyUrl: '' })
+    vi.unstubAllGlobals()
+  })
+
+  it('中の KML の画像も、中継を通す', async () => {
+    const icon = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>child</name><Style><IconStyle><Icon><href>pin.png</href></Icon></IconStyle></Style></Document></kml>`
+    const kmz = writeKmz(kml('child.kml', 'A'), { 'child.kml': new TextEncoder().encode(icon) }) as BlobPart
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.startsWith('https://relay.test')) throw new TypeError('CORS')
+      return new Response(new Blob([kmz]), { status: 200 })
+    }))
+    addRoot('root.kml', kml('http://blocked.test/d/a.kmz'))
+    await vi.waitFor(() => expect(derived()).toHaveLength(2))
+    const child = derived().find((e) => e.name === 'child')!
+    expect(await child.file!.text()).toContain(encodeURIComponent('http://blocked.test/d/pin.png'))
   })
 })
 

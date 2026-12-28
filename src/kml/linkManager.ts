@@ -69,6 +69,15 @@ export function removeEntryTree(id: string): void {
   remove(id)
 }
 
+/** KMZ の中の文書の基準。URL から取得した KMZ なら、その URL と、中継したかも持つ */
+function archiveBase(base: LinkBase, proxied: boolean): LinkBase {
+  const out: LinkBase = { dir: base.dir ?? '' }
+  const kmzUrl = base.kmzUrl ?? base.url
+  if (kmzUrl) out.kmzUrl = kmzUrl
+  if (base.proxied || proxied) out.proxied = true
+  return out
+}
+
 async function fetchResource(
   url: string,
   signal: AbortSignal,
@@ -173,7 +182,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       file = new File([bytes as BlobPart], target.name.split('/').pop() ?? 'link.kml')
       // 入れ子の KML の相対参照は、そのファイルのあるディレクトリから
       const dir = target.name.includes('/') ? normalizeArchivePath(target.name.replace(/\/[^/]*$/, '')) : ''
-      base = { dir: dir ?? '', kmzUrl: parent.base?.kmzUrl }
+      base = archiveBase({ ...parent.base, url: undefined, dir: dir ?? '' }, false)
     } else {
       // viewFormat（[bboxWest] など）は、表示範囲に連動するモード（onStop / onRegion）で、範囲が分かるときだけ付ける
       const view = useKmlStore.getState().view
@@ -207,6 +216,12 @@ async function load(c: Controller, first: boolean): Promise<void> {
         kml = rebased
         file = new File([rebased], file.name)
       }
+      // 中継して読んだ KMZ の中の KML: 画像などの参照も、中継を通す
+      const relayed = base.proxied && base.kmzUrl ? proxyHrefs(kml, base.kmzUrl, parent.files ?? {}) : null
+      if (relayed !== null) {
+        kml = relayed
+        file = new File([relayed], file.name)
+      }
     }
     if (proxiedFrom) {
       const rewritten = proxyHrefs(kml, proxiedFrom, files)
@@ -235,7 +250,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       file,
       // 同じ KMZ の中から読んだ文書は、その KMZ の同梱ファイルを共有する
       files: target.kind === 'file' ? parent.files : files,
-      base: inArchive ? { dir: base.dir ?? '', kmzUrl: base.kmzUrl ?? base.url } : base,
+      base: inArchive ? archiveBase(base, !!proxiedFrom) : base,
       source,
       parent: { id: c.entryId, path: c.link.path },
       // flyToView は NetworkLink を有効にしたとき（最初の 1 回）だけ

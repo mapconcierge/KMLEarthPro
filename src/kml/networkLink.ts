@@ -11,6 +11,8 @@ export interface LinkBase {
   dir?: string
   /** URL から取得した KMZ の中の文書なら、その KMZ の URL。同梱していない相対参照（階層タイルの隣のファイルなど）の基準 */
   kmzUrl?: string
+  /** その KMZ を中継サーバー経由で読んだか（中の KML の画像なども、中継を通す） */
+  proxied?: boolean
 }
 
 export type ResolvedHref =
@@ -31,6 +33,18 @@ export function normalizeArchivePath(p: string): string | undefined {
   return out.join('/')
 }
 
+/** KMZ に同梱していない相対参照を、KMZ の URL を基準に解決する。アーカイブの外へ出る '..' は、KMZ をフォルダと見なして数える */
+function againstKmz(kmzUrl: string, dir: string, href: string, resolve: (baseUrl: string, path: string) => ResolvedHref): ResolvedHref {
+  const path = href.startsWith('/') || !dir ? href : `${dir}/${href}`
+  let depth = 0
+  const escapes = !path.startsWith('/') && path.replace(/[?#].*$/, '').split('/').some((seg) => {
+    if (seg === '..') return --depth < 0
+    if (seg !== '' && seg !== '.') depth++
+    return false
+  })
+  return resolve(escapes ? `${kmzUrl.replace(/[?#].*$/, '')}/` : kmzUrl, path)
+}
+
 /**
  * href の指す先を決める。
  * - http(s) の絶対 URL: そのまま（https のページでは http を https へ直す）
@@ -49,9 +63,9 @@ export function resolveHref(
   if (/^https?:\/\//i.test(h)) return { kind: 'url', url: upgradeInsecureUrl(h, pageProtocol) }
   if (/^[a-z][a-z0-9+.-]*:/i.test(h)) return { kind: 'unresolved', reason: t('未対応のスキームです: {0}:', h.split(':')[0]) }
   // 相対参照。フラグメントとクエリは同梱ファイル名には含めない
-  const againstUrl = (baseUrl: string): ResolvedHref => {
+  const againstUrl = (baseUrl: string, path = h): ResolvedHref => {
     try {
-      return { kind: 'url', url: upgradeInsecureUrl(new URL(h, baseUrl).href, pageProtocol) }
+      return { kind: 'url', url: upgradeInsecureUrl(new URL(path, baseUrl).href, pageProtocol) }
     } catch {
       return { kind: 'unresolved', reason: t('URL として解決できません: {0}', h) }
     }
@@ -60,7 +74,7 @@ export function resolveHref(
   if (base.dir !== undefined) {
     const name = normalizeArchivePath(`${base.dir ?? ''}${base.dir ? '/' : ''}${decodeURIComponent(h.replace(/[?#].*$/, ''))}`)
     if (name !== undefined && files && name in files) return { kind: 'file', name }
-    if (base.kmzUrl) return againstUrl(h.startsWith('../') ? `${base.kmzUrl.replace(/[?#].*$/, '')}/` : base.kmzUrl)
+    if (base.kmzUrl) return againstKmz(base.kmzUrl, base.dir, h, againstUrl)
     return { kind: 'unresolved', reason: t('KMZ 内に {0} がありません', h) }
   }
   return { kind: 'unresolved', reason: t('相対パスの基準がありません（ドロップした単体の KML では、相対参照を解決できません）') }

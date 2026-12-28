@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import worker from '../proxy/worker.js'
 import { fetchViaProxy, proxyHrefs, viaProxy } from '../src/kml/proxy'
+import { resolveHref } from '../src/kml/networkLink'
 import { sanitizeSettings, useSettings } from '../src/store/settingsStore'
 
 const RELAY = 'https://relay.test'
@@ -77,5 +78,20 @@ describe('中継サーバー', () => {
   it('内部の宛先への転送は拒否する', async () => {
     vi.stubGlobal('fetch', async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/' } }))
     expect((await call('http://a.test/')).status).toBe(400)
+  })
+})
+
+describe('同梱していない相対リンクの解決', () => {
+  const base = { dir: '', kmzUrl: 'https://t.test/d/a.kmz' }
+  const to = (href: string, dir = '') => {
+    const r = resolveHref(href, { ...base, dir }, {}, undefined)
+    return r.kind === 'url' ? r.url : r.kind
+  }
+  it("'..' の位置や './' に関係なく、同じ場所になる", () => {
+    for (const h of ['c.kml', './c.kml', '../c.kml', './../c.kml', 'x/../../c.kml']) expect(to(h)).toBe('https://t.test/d/c.kml')
+    expect(to('../c.kml', 'sub')).toBe('https://t.test/d/c.kml')
+    expect(to('../../c.kml', 'sub')).toBe('https://t.test/d/c.kml')
+    expect(to('c.kml', 'sub')).toBe('https://t.test/d/sub/c.kml')
+    expect(to('/c.kml', 'sub')).toBe('https://t.test/c.kml')
   })
 })

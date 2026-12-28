@@ -223,6 +223,8 @@ async function load(c: Controller, first: boolean): Promise<void> {
         file = new File([relayed], file.name)
       }
     }
+    // 取得した KMZ かは、中継のための書き換え（ファイル名が .kml になることがある）の前に決める
+    const isKmz = Object.keys(files).length > 0 || /\.kmz$/i.test(file.name)
     if (proxiedFrom) {
       const rewritten = proxyHrefs(kml, proxiedFrom, files)
       if (rewritten !== null) {
@@ -231,7 +233,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       }
     }
     // 取得した KMZ（同梱ファイルがある）の相対参照は、その KMZ の中から解決する
-    const inArchive = target.kind === 'file' || Object.keys(files).length > 0 || /\.kmz$/i.test(file.name)
+    const inArchive = target.kind === 'file' || isKmz
     const doc = parseKml(kml)
     const issues = validateKmlSemantics(kml)
     if (issues.length) console.warn(`[NetworkLink] ${link.href}: 仕様の検査で ${issues.length} 件`, issues.map((i) => `${i.rule} ${i.message}`))

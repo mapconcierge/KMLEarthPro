@@ -157,6 +157,20 @@ describe('中継して読んだ KMZ の中の KML', () => {
     const child = derived().find((e) => e.name === 'child')!
     expect(await child.file!.text()).toContain(encodeURIComponent('http://blocked.test/d/pin.png'))
   })
+
+  it('画像を書き換えた KMZ（本体だけ）でも、相対リンクの基準は KMZ のまま', async () => {
+    const main = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>A</name><Style><IconStyle><Icon><href>pin.png</href></Icon></IconStyle></Style><NetworkLink><Link><href>../c.kml</href></Link></NetworkLink></Document></kml>`
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.startsWith('https://relay.test')) throw new TypeError('CORS')
+      const path = new URL(new URL(url).searchParams.get('url')!).pathname
+      calls.push(path)
+      return new Response(new Blob([path === '/d/a.kmz' ? (writeKmz(main, {}) as BlobPart) : kml(undefined, 'C')]), { status: 200 })
+    }))
+    addRoot('root.kml', kml('http://blocked2.test/d/a.kmz'))
+    await vi.waitFor(() => expect(derived()).toHaveLength(2))
+    expect(calls).toEqual(['/d/a.kmz', '/d/c.kml'])
+  })
 })
 
 describe('linkManager の KMZ・フォルダ内の NetworkLink（SuperOverlay）', () => {

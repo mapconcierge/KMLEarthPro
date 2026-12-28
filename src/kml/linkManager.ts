@@ -173,7 +173,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       file = new File([bytes as BlobPart], target.name.split('/').pop() ?? 'link.kml')
       // 入れ子の KML の相対参照は、そのファイルのあるディレクトリから
       const dir = target.name.includes('/') ? normalizeArchivePath(target.name.replace(/\/[^/]*$/, '')) : ''
-      base = { dir: dir ?? '' }
+      base = { dir: dir ?? '', kmzUrl: parent.base?.kmzUrl }
     } else {
       // viewFormat（[bboxWest] など）は、表示範囲に連動するモード（onStop / onRegion）で、範囲が分かるときだけ付ける
       const view = useKmlStore.getState().view
@@ -235,7 +235,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       file,
       // 同じ KMZ の中から読んだ文書は、その KMZ の同梱ファイルを共有する
       files: target.kind === 'file' ? parent.files : files,
-      base: inArchive ? { dir: base.dir ?? '' } : base,
+      base: inArchive ? { dir: base.dir ?? '', kmzUrl: base.kmzUrl ?? base.url } : base,
       source,
       parent: { id: c.entryId, path: c.link.path },
       // flyToView は NetworkLink を有効にしたとき（最初の 1 回）だけ

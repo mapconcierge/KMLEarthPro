@@ -9,6 +9,8 @@ import { t } from '../i18n'
 export interface LinkBase {
   url?: string
   dir?: string
+  /** URL から取得した KMZ の中の文書なら、その KMZ の URL。同梱していない相対参照（階層タイルの隣のファイルなど）の基準 */
+  kmzUrl?: string
 }
 
 export type ResolvedHref =
@@ -32,7 +34,8 @@ export function normalizeArchivePath(p: string): string | undefined {
 /**
  * href の指す先を決める。
  * - http(s) の絶対 URL: そのまま（https のページでは http を https へ直す）
- * - 相対: 基準が URL ならそれに対して解決、KMZ 内の文書なら同梱ファイルから（files に在るものだけ）
+ * - 相対: 基準が URL ならそれに対して解決、KMZ 内の文書なら同梱ファイルから。同梱していなければ、KMZ の URL を基準に解決
+ *   （'../x' は、KMZ をフォルダと見なした書き方なので、KMZ と同じ場所の x）
  * - それ以外（file: や、基準の無い相対パスなど）は解決不能として理由を返す
  */
 export function resolveHref(
@@ -46,16 +49,18 @@ export function resolveHref(
   if (/^https?:\/\//i.test(h)) return { kind: 'url', url: upgradeInsecureUrl(h, pageProtocol) }
   if (/^[a-z][a-z0-9+.-]*:/i.test(h)) return { kind: 'unresolved', reason: t('未対応のスキームです: {0}:', h.split(':')[0]) }
   // 相対参照。フラグメントとクエリは同梱ファイル名には含めない
-  if (base.url) {
+  const againstUrl = (baseUrl: string): ResolvedHref => {
     try {
-      return { kind: 'url', url: upgradeInsecureUrl(new URL(h, base.url).href, pageProtocol) }
+      return { kind: 'url', url: upgradeInsecureUrl(new URL(h, baseUrl).href, pageProtocol) }
     } catch {
       return { kind: 'unresolved', reason: t('URL として解決できません: {0}', h) }
     }
   }
+  if (base.url) return againstUrl(base.url)
   if (base.dir !== undefined) {
     const name = normalizeArchivePath(`${base.dir ?? ''}${base.dir ? '/' : ''}${decodeURIComponent(h.replace(/[?#].*$/, ''))}`)
     if (name !== undefined && files && name in files) return { kind: 'file', name }
+    if (base.kmzUrl) return againstUrl(h.startsWith('../') ? `${base.kmzUrl.replace(/[?#].*$/, '')}/` : base.kmzUrl)
     return { kind: 'unresolved', reason: t('KMZ 内に {0} がありません', h) }
   }
   return { kind: 'unresolved', reason: t('相対パスの基準がありません（ドロップした単体の KML では、相対参照を解決できません）') }

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startNetworkLinks } from '../src/kml/linkManager'
+import { writeKmz } from '../src/kml/kmz'
 import { parseKml } from '../src/kml/parse'
 import { useKmlStore } from '../src/store/kmlStore'
 
@@ -102,6 +103,31 @@ describe('linkManager の循環参照・深さ上限', () => {
     await vi.waitFor(() => expect(derived()).toHaveLength(1))
     useKmlStore.getState().remove(id)
     await vi.waitFor(() => expect(derived()).toHaveLength(0))
+  })
+})
+
+describe('URL から取得した KMZ の相対リンク', () => {
+  let stop: () => void
+  beforeEach(() => {
+    useKmlStore.setState({ entries: [], links: {}, view: null })
+    stop = startNetworkLinks()
+  })
+  afterEach(() => {
+    stop()
+    vi.unstubAllGlobals()
+  })
+
+  it('同梱していないファイルは、KMZ の URL を基準に取得する（階層タイル。Issue #28 のデータの形）', async () => {
+    const zip = (text: string) => writeKmz(text, {}) as BlobPart
+    const calls: string[] = []
+    const bodies: Record<string, BlobPart> = { '/d/a.kmz': zip(kml('b.kmz', 'A')), '/d/b.kmz': zip(kml('../c.kml', 'B')), '/d/c.kml': kml(undefined, 'C') }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(new URL(url).pathname)
+      return new Response(new Blob([bodies[new URL(url).pathname]]), { status: 200 })
+    }))
+    addRoot('root.kml', kml('d/a.kmz'))
+    await vi.waitFor(() => expect(derived()).toHaveLength(3))
+    expect(calls).toEqual(['/d/a.kmz', '/d/b.kmz', '/d/c.kml'])
   })
 })
 

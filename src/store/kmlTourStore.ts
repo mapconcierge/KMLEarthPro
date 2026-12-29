@@ -204,6 +204,22 @@ export const useKmlTourStore = create<State>((set, get) => {
     set({ tour: path ? { ...tour, entryId: next.id, path, items: found.items } : { ...tour, entryId: null } })
   }
 
+  /**
+   * NetworkLink の Update が、再生中に対象の文書を差し替えることがある。いまのエントリと戻し先を取り直す。
+   * 戻し先が変わった（変化を作り直す必要がある）なら true
+   */
+  const sync = (target: UpdateTarget): boolean => {
+    const { entries } = useKmlStore.getState()
+    const lineage = target.original.lineage ?? target.original.id
+    const current = entries.find((e) => e.id === target.currentId) ?? entries.find((e) => (e.lineage ?? e.id) === lineage)
+    if (!current) return false
+    const original = current.original ?? (current.id !== target.currentId ? current : target.original)
+    const stale = original !== target.original
+    target.original = original
+    target.currentId = current.id
+    return stale
+  }
+
   /** target の文書を next に差し替える */
   const replace = (target: UpdateTarget, next: KmlEntry) => {
     const current = useKmlStore.getState().entries.find((e) => e.id === target.currentId)
@@ -221,8 +237,9 @@ export const useKmlTourStore = create<State>((set, get) => {
   const update = (time: number) => {
     for (const target of targets) {
       const count = target.ops.filter((o) => o.at <= time).length
-      if (count === target.applied) continue
-      if (count < target.applied) {
+      const stale = sync(target)
+      if (count === target.applied && !stale) continue
+      if (count < target.applied || stale) {
         target.applied = 0
         target.kml = ''
       }
@@ -405,7 +422,10 @@ export const useKmlTourStore = create<State>((set, get) => {
       timeline = null
       const restore = targets
       targets = []
-      for (const target of restore) if (target.applied) replace(target, target.original)
+      for (const target of restore) {
+        sync(target)
+        if (target.applied) replace(target, target.original)
+      }
       set({ tour: null, status: 'idle', time: 0, duration: 0, soundError: false })
     },
   }

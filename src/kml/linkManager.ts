@@ -153,14 +153,21 @@ export const isUpdateTarget = (e: KmlEntry, source: string, files: KmlEntry['fil
 /** source の文書に、changes を適用する。対象の文書が読み込まれていなければ false */
 function applyToSource(source: string, files: KmlEntry['files'], changes: string, control: LinkControl): boolean {
   const targets = useKmlStore.getState().entries.filter((e) => e.doc && isUpdateTarget(e, source, files))
-  for (const target of targets) {
-    const before = serializeKml(target.doc!)
+  /** 適用して内容が変わったエントリ。変わらなければ null */
+  const applyTo = (entry: KmlEntry): KmlEntry | null => {
+    const before = serializeKml(entry.doc!)
     const result = applyUpdate(before, changes, control.namespaces)
     for (const issue of result.issues) console.warn(`[Update] ${source}: ${issue}`)
-    if (!result.applied) continue
+    if (!result.applied) return null
     const doc = parseKml(result.kml)
     // 同じ内容なら、描き直さない
-    if (serializeKml(doc) !== before) swapEntry(target.id, entryWithDoc(target, doc, result.kml))
+    return serializeKml(doc) === before ? null : entryWithDoc(entry, doc, result.kml)
+  }
+  for (const target of targets) {
+    // ツアーの AnimatedUpdate を適用中なら、戻し先（元の内容）にも適用する。停止しても、この更新は残る
+    const original = target.original && applyTo(target.original)
+    const next = applyTo(target) ?? (original ? entryWithDoc(target, target.doc!, serializeKml(target.doc!)) : null)
+    if (next) swapEntry(target.id, original ? { ...next, original } : next)
   }
   return targets.length > 0
 }

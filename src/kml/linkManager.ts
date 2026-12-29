@@ -146,13 +146,22 @@ export function swapEntry(oldId: string, next: KmlEntry): void {
 /** 読み込み中で、まだ対象の無い Update（同時に読み込んでいる文書が対象のことがある） */
 let pending: { source: string; files: KmlEntry['files']; control: LinkControl; changes: string }[] = []
 
-/** e が、Update の対象 source の文書か。アーカイブ内の文書（file:）は、同じアーカイブ（files を共有する）に限る */
-export const isUpdateTarget = (e: KmlEntry, source: string, files: KmlEntry['files']): boolean =>
-  e.source === source && (!source.startsWith('file:') || e.files === files)
+/**
+ * Update の対象 to（'#' を除いた URL か file:）の文書。
+ * - アーカイブ内の文書（file:）は、同じアーカイブ（files を共有する）に限る
+ * - URL はクエリまで比べる。to にクエリが無く一致が無ければ、パスの同じ文書が 1 通りだけのときに限り、それを対象にする
+ */
+export function updateTargets(entries: KmlEntry[], to: string, files: KmlEntry['files']): KmlEntry[] {
+  if (to.startsWith('file:')) return entries.filter((e) => e.source === to && e.files === files)
+  const exact = entries.filter((e) => (e.href ?? e.source) === to)
+  if (exact.length || to.includes('?')) return exact
+  const samePath = entries.filter((e) => e.source === to)
+  return new Set(samePath.map((e) => e.href ?? e.source)).size === 1 ? samePath : []
+}
 
 /** source の文書に、changes を適用する。対象の文書が読み込まれていなければ false */
 function applyToSource(source: string, files: KmlEntry['files'], changes: string, control: LinkControl): boolean {
-  const targets = useKmlStore.getState().entries.filter((e) => e.doc && isUpdateTarget(e, source, files))
+  const targets = updateTargets(useKmlStore.getState().entries, source, files).filter((e) => e.doc)
   /** 適用して内容が変わったエントリ。変わらなければ null */
   const applyTo = (entry: KmlEntry): KmlEntry | null => {
     const before = serializeKml(entry.doc!)
@@ -365,6 +374,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       files: target.kind === 'file' ? parent.files : files,
       base: inArchive ? archiveBase(base, !!proxiedFrom) : base,
       source,
+      href: target.kind === 'url' ? target.url.replace(/#.*$/, '') : undefined,
       parent: { id: c.entryId, path: c.link.path },
       // flyToView は NetworkLink を有効にしたとき（最初の 1 回）だけ
       autoFly: first && !c.everLoaded && c.link.feature.flyToView,
@@ -381,7 +391,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       const to = resolveHref(u.targetHref, derived.base ?? {}, derived.files, globalThis.location?.protocol)
       if (to.kind === 'unresolved') console.warn(`[Update] ${u.targetHref}: ${to.reason}`)
       else {
-        const to_ = to.kind === 'url' ? to.url.replace(/[?#].*$/, '') : `file:${to.name}`
+        const to_ = to.kind === 'url' ? to.url.replace(/#.*$/, '') : `file:${to.name}`
         if (!applyToSource(to_, derived.files, u.changes, control!)) pending.push({ source: to_, files: derived.files, control: control!, changes: u.changes })
       }
     }

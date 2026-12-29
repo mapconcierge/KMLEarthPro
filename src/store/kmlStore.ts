@@ -29,6 +29,8 @@ export interface KmlEntry {
   parent?: { id: string; path: FeaturePath }
   /** 取得元の識別子（URL からクエリを除いたもの、または `file:` + KMZ 内のパス）。循環参照の検出に使う */
   source?: string
+  /** URL から取得した文書の、書かれていたままの URL（クエリつき、'#' より後は除く）。Update の対象を見分ける */
+  href?: string
   /** この文書内の相対 href を解決する基準 */
   base?: LinkBase
   /** 追加時にその文書へ飛ぶか（既定 true。NetworkLink の更新や flyToView=0 のときは false） */

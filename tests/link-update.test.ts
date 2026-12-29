@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { entryWithDoc, isUpdateTarget, startNetworkLinks } from '../src/kml/linkManager'
+import { entryWithDoc, updateTargets, startNetworkLinks } from '../src/kml/linkManager'
 import { parseKml } from '../src/kml/parse'
 import { useKmlStore } from '../src/store/kmlStore'
 import { useSettings } from '../src/store/settingsStore'
@@ -74,12 +74,18 @@ describe('更新のたびに Update だけを返す NetworkLink', () => {
   })
 })
 
-describe('アーカイブ内の文書を指す Update', () => {
-  it('同じアーカイブの文書だけが対象になる', () => {
+describe('Update の対象の見分け方', () => {
+  const entry = (id: string, source: string, href?: string, files = {}) => ({ id, name: id, status: 'loaded' as const, source, href, files })
+  const ids = (list: { id: string }[]) => list.map((e) => e.id)
+  it('アーカイブ内の文書は、同じアーカイブに限る', () => {
     const files = {}
-    const e = { id: 'x', name: 'x', status: 'loaded' as const, source: 'file:target.kml', files }
-    expect(isUpdateTarget(e, 'file:target.kml', files)).toBe(true)
-    expect(isUpdateTarget(e, 'file:target.kml', {})).toBe(false)
-    expect(isUpdateTarget({ ...e, source: 'https://t.test/a.kml' }, 'https://t.test/a.kml', {})).toBe(true)
+    const list = [entry('x', 'file:t.kml', undefined, files), entry('y', 'file:t.kml')]
+    expect(ids(updateTargets(list, 'file:t.kml', files))).toEqual(['x'])
+  })
+  it('URL はクエリまで比べる', () => {
+    const list = [entry('a', 'https://t.test/d.kml', 'https://t.test/d.kml?layer=a'), entry('b', 'https://t.test/d.kml', 'https://t.test/d.kml?layer=b')]
+    expect(ids(updateTargets(list, 'https://t.test/d.kml?layer=a', {}))).toEqual(['a'])
+    expect(ids(updateTargets(list, 'https://t.test/d.kml', {}))).toEqual([])
+    expect(ids(updateTargets(list.slice(0, 1), 'https://t.test/d.kml', {}))).toEqual(['a'])
   })
 })

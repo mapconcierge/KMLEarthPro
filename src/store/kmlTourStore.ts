@@ -13,7 +13,7 @@ import { useCameraStore } from './cameraStore'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
 import { useKmlStore, type KmlEntry } from './kmlStore'
-import { entryWithDoc, isUpdateTarget, swapEntry } from '../kml/linkManager'
+import { entryWithDoc, updateTargets, swapEntry } from '../kml/linkManager'
 import { resolveHref } from '../kml/networkLink'
 import { parseKml } from '../kml/parse'
 import { serializeKml } from '../kml/serialize'
@@ -106,8 +106,8 @@ function prepareUpdates(timeline: Timeline, sourceId: string | null | undefined)
     let entry = u.targetHref ? undefined : source
     if (u.targetHref) {
       const to = resolveHref(u.targetHref, source?.base ?? {}, source?.files, globalThis.location?.protocol)
-      const url = to.kind === 'url' ? to.url.replace(/[?#].*$/, '') : to.kind === 'file' ? `file:${to.name}` : undefined
-      entry = url ? entries.find((e) => isUpdateTarget(e, url, source?.files)) : undefined
+      const url = to.kind === 'url' ? to.url.replace(/#.*$/, '') : to.kind === 'file' ? `file:${to.name}` : undefined
+      entry = url ? updateTargets(entries, url, source?.files)[0] : undefined
     }
     if (!entry?.doc) {
       console.warn(`[Tour] AnimatedUpdate の対象がありません: ${u.targetHref || '(このツアーの文書)'}`)

@@ -11,7 +11,7 @@ import { serializeKml } from './serialize'
 import { writeKmz } from './kmz'
 import { applyUpdate, readLinkControl, type LinkControl } from './update'
 import { featureAtPath } from './target'
-import type { Feature, KmlDocument } from './types'
+import { childrenOf, type Feature, type KmlDocument } from './types'
 import { t } from '../i18n'
 
 // NetworkLink の取得・更新を行う。取得した文書は「派生エントリ」として kmlStore へ積み、
@@ -335,8 +335,12 @@ async function load(c: Controller, first: boolean): Promise<void> {
     if (issues.length) console.warn(`[NetworkLink] ${link.href}: 仕様の検査で ${issues.length} 件`, issues.map((i) => `${i.rule} ${i.message}`))
     if (c.stopped || !useKmlStore.getState().entries.some((e) => e.id === c.entryId)) return
 
+    const control = readLinkControl(kml)
+    // Update だけの応答は、表示中の文書を書き換えるためのもの。派生エントリを置き換えると、書き換える対象が消える
+    const updateOnly = !!control?.updates.length && childrenOf(doc.root).length === 0 && useKmlStore.getState().entries.some((e) => e.id === c.derivedId)
+
     // 更新: 古い派生エントリ（と、その先の NetworkLink）を捨てて作り直す
-    if (c.derivedId) removeEntryTree(c.derivedId)
+    if (c.derivedId && !updateOnly) removeEntryTree(c.derivedId)
     const derived: KmlEntry = {
       id: crypto.randomUUID(),
       name: doc.root.name ?? c.link.feature.name ?? link.href,
@@ -355,12 +359,12 @@ async function load(c: Controller, first: boolean): Promise<void> {
       autoFly: first && !c.everLoaded && c.link.feature.flyToView,
       depth,
     }
-    c.derivedId = derived.id
-    c.everLoaded = true
-    useKmlStore.getState().add(derived)
-    useKmlStore.getState().setLink(key(), { status: 'loaded', fetchedAt: Date.now(), derivedId: derived.id })
-
-    const control = readLinkControl(kml)
+    if (!updateOnly) {
+      c.derivedId = derived.id
+      c.everLoaded = true
+      useKmlStore.getState().add(derived)
+    }
+    useKmlStore.getState().setLink(key(), { status: 'loaded', fetchedAt: Date.now(), derivedId: c.derivedId })
     c.cookie = control?.cookie ?? c.cookie
     for (const u of control?.updates ?? []) {
       const to = resolveHref(u.targetHref, derived.base ?? {}, derived.files, globalThis.location?.protocol)

@@ -34,14 +34,20 @@ export function itemTarget(entry: KmlEntry, path: FeaturePath): PlaceTarget | nu
  * ツアーの AnimatedUpdate を適用して表示している文書は、ツアーを止めて元の内容に戻してから操作する（変化は保存・編集に含めない）。
  * 元の内容に、対象の地物が無ければ null
  */
-function restored(target: PlaceTarget): PlaceTarget | null {
+export function restored(target: PlaceTarget): PlaceTarget | null {
   if (target.kind !== 'item' || !target.entry.original) return target
   const { id } = target.entry.original
   useKmlTourStore.getState().stop()
   const entry = useKmlStore.getState().entries.find((e) => e.id === id)
   if (!entry?.doc) return null
-  const path = target.feature.id ? (pathById(entry.doc.root, target.feature.id) ?? target.path) : target.path
-  return itemTarget(entry, path)
+  if (!target.path.length) return itemTarget(entry, [])
+  // 一時的な位置は、元の文書では別の地物のことがある。id があれば id で、無ければ同じ内容の地物だけを対象にする
+  if (target.feature.id) {
+    const path = pathById(entry.doc.root, target.feature.id)
+    return path && itemTarget(entry, path)
+  }
+  const same = featureAtPath(entry.doc, target.path)
+  return same && JSON.stringify(same) === JSON.stringify(target.feature) ? itemTarget(entry, target.path) : null
 }
 
 /** id の地物の位置 */

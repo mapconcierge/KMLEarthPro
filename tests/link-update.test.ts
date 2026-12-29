@@ -56,3 +56,20 @@ describe('中継して読んだ文書の Update', () => {
     useSettings.getState().apply({ proxyUrl: '' })
   })
 })
+
+describe('更新のたびに Update だけを返す NetworkLink', () => {
+  it('表示中の内容を消さずに、書き換える', async () => {
+    let n = 0
+    vi.stubGlobal('fetch', async () => new Response(n++ === 0
+      ? kml('<Document><name>a</name><Placemark id="p"><name>before</name><Point><coordinates>1,2</coordinates></Point></Placemark></Document>')
+      : kml(`<NetworkLinkControl><Update><targetHref>${BASE}a.kml</targetHref><Change><Placemark targetId="p"><name>after</name></Placemark></Change></Update></NetworkLinkControl>`)))
+    useKmlStore.setState({ entries: [], links: {} })
+    stop = startNetworkLinks()
+    const root = kml(`<Document><NetworkLink><Link><href>${BASE}a.kml</href><refreshMode>onInterval</refreshMode><refreshInterval>0.2</refreshInterval></Link></NetworkLink></Document>`)
+    useKmlStore.getState().add({ id: 'root', name: 'root', status: 'loaded', doc: parseKml(root) })
+    const derived = () => useKmlStore.getState().entries.filter((e) => e.parent)
+    await vi.waitFor(() => expect(derived()[0]?.doc?.root.children[0]?.name).toBe('after'), { timeout: 4000 })
+    expect(derived()).toHaveLength(1)
+    expect(useKmlStore.getState().links['root/0']).toMatchObject({ status: 'loaded', derivedId: derived()[0].id })
+  })
+})

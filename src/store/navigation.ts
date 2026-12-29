@@ -22,7 +22,12 @@ async function groundAt(access: CameraAccess, x: number, y: number): Promise<Geo
   return { lng: hit.lng, lat: hit.lat, height: height ?? hit.height }
 }
 
-function drag(e: PointerEvent, action: DragAction, access: CameraAccess): void {
+function drag(e: MouseEvent, action: DragAction, access: CameraAccess, finished: () => void): void {
+  const pointerId = 'pointerId' in e ? (e as PointerEvent).pointerId : null
+  // pointerdown が出ずに mousedown だけで始まったドラッグは、マウスのイベントで追う
+  const moveType = pointerId === null ? 'mousemove' : 'pointermove'
+  const upTypes = pointerId === null ? ['mouseup', 'pointerup'] : ['pointerup', 'pointercancel']
+  const other = (ev: MouseEvent) => pointerId !== null && (ev as PointerEvent).pointerId !== pointerId
   const canvas = e.target as HTMLCanvasElement
   const area = canvas.closest<HTMLElement>('.map-area')!
   const rect = area.getBoundingClientRect()
@@ -62,8 +67,8 @@ function drag(e: PointerEvent, action: DragAction, access: CameraAccess): void {
     schedule()
   })
 
-  const move = (ev: PointerEvent) => {
-    if (ev.pointerId !== e.pointerId) return
+  const move = (ev: MouseEvent) => {
+    if (other(ev)) return
     ev.stopPropagation()
     dx = ev.clientX - x0
     dy = ev.clientY - y0
@@ -74,12 +79,12 @@ function drag(e: PointerEvent, action: DragAction, access: CameraAccess): void {
       box.style.height = `${Math.abs(dy)}px`
     } else schedule()
   }
-  const up = (ev: PointerEvent) => {
-    if (ev.pointerId !== e.pointerId) return
+  const up = (ev: Event) => {
+    if (other(ev as MouseEvent)) return
     ev.stopPropagation()
-    window.removeEventListener('pointermove', move, true)
-    window.removeEventListener('pointerup', up, true)
-    window.removeEventListener('pointercancel', up, true)
+    window.removeEventListener(moveType, move as EventListener, true)
+    for (const type of upTypes) window.removeEventListener(type, up, true)
+    finished()
     box?.remove()
     // ドラッグのあとのクリックで、地物を選んだり点を足したりしないように
     const swallow = (c: Event) => c.stopPropagation()
@@ -97,15 +102,19 @@ function drag(e: PointerEvent, action: DragAction, access: CameraAccess): void {
       } else if (action.kind !== 'none') await access.set(poseNow(), orbit ? pivot!.height : undefined)
     })
   }
-  window.addEventListener('pointermove', move, true)
-  window.addEventListener('pointerup', up, true)
-  window.addEventListener('pointercancel', up, true)
+  window.addEventListener(moveType, move as EventListener, true)
+  for (const type of upTypes) window.addEventListener(type, up, true)
 }
 
 /** App が 1 回登録する。戻り値は解除 */
 export function installNavigation(): () => void {
-  const down = (e: PointerEvent) => {
-    if (e.button !== 0 || !(e.ctrlKey || e.shiftKey) || e.metaKey || !onMap(e.target)) return
+  let dragging = false
+  const down = (e: MouseEvent) => {
+    // macOS の Firefox は、Ctrl＋左ドラッグを右ボタン（button 2）として渡し、pointerdown が出ないことがある。
+    // 本当の右ボタンは、buttons の右ボタンのビット（2）が立つので区別できる
+    const ctrlAsSecondary = e.button === 2 && e.ctrlKey && !(e.buttons & 2)
+    if (e.type === 'mousedown' && !ctrlAsSecondary) return
+    if (dragging || (e.button !== 0 && !ctrlAsSecondary) || !(e.ctrlKey || e.shiftKey) || e.metaKey || !onMap(e.target)) return
     const engine = useEngineStore.getState().engine
     const access = useCameraStore.getState().access[engine]
     if (!access) return
@@ -115,7 +124,8 @@ export function installNavigation(): () => void {
     e.preventDefault()
     e.stopPropagation()
     cancelCameraAnimation()
-    drag(e, action, access)
+    dragging = true
+    drag(e, action, access, () => (dragging = false))
   }
   // macOS の Ctrl＋クリックで、右クリックのメニューや操作が始まらないように
   const menu = (e: MouseEvent) => {
@@ -124,9 +134,11 @@ export function installNavigation(): () => void {
     e.stopPropagation()
   }
   window.addEventListener('pointerdown', down, true)
+  window.addEventListener('mousedown', down, true)
   window.addEventListener('contextmenu', menu, true)
   return () => {
     window.removeEventListener('pointerdown', down, true)
+    window.removeEventListener('mousedown', down, true)
     window.removeEventListener('contextmenu', menu, true)
   }
 }

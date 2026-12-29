@@ -31,16 +31,31 @@ const kmlWith = (inner: string, name = 'o') =>
   `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${name}</name><GroundOverlay><name>${name}</name>${inner}</GroundOverlay></Document></kml>`
 const BOX_XML = '<LatLonBox><north>35.684</north><south>35.68</south><east>139.766</east><west>139.76</west></LatLonBox>'
 
+/**
+ * 読み込んだ文書の場所へ、MapLibre のカメラが着くまで待つ。移動は地図の読み込みのあとに始まるので、
+ * 「カメラが止まっている」だけでは、移動の前（地球全体の表示）で先へ進んでしまう
+ */
+async function arrive(page: Page) {
+  await expect.poll(async () => (await poseOf(page, '2d-maplibre'))?.height ?? Infinity, { timeout: 90_000 }).toBeLessThan(100_000)
+  await settle(page, '2d-maplibre')
+}
+
+/** 「描かれない」ことを確かめる前に待つ時間。描かれる場合の初回の描画は、地形ありで 3〜13 秒かかる */
+const NOT_DRAWN_WAIT_MS = 20_000
+
 async function navaraWith(page: Page, name: string, text: string) {
   await page.goto('')
   await page.locator('.map-view').waitFor()
   await dropText(page, name, text)
-  await settle(page, '2d-maplibre')
-  await switchEngine(page, '3d-navara', 'Navara 3D', 9000)
+  await arrive(page)
+  await switchEngine(page, '3d-navara', 'Navara 3D')
 }
 
 async function expectDrawn(page: Page, corners: Corners, what: string) {
-  const r = await countColors(page, '3d-navara', corners)
+  let r = await countColors(page, '3d-navara', corners)
+  const drawn = () => r.red >= Math.ceil(r.redN / 3) && r.blue >= Math.ceil(r.blueN / 3) && r.green >= 1
+  // 描画にかかる時間は、地形の取得しだいで変わるので、描かれるまで待つ。描かれなければ、下の検査が理由を示す
+  for (const end = Date.now() + 60_000; !drawn() && Date.now() < end; r = await countColors(page, '3d-navara', corners)) await page.waitForTimeout(1000)
   console.log(`${what} Navara: 赤 ${r.red}/${r.redN} 青 ${r.blue}/${r.blueN} 緑 ${r.green}/${r.greenN}`)
   expect(r.corners.every(Boolean), `${what}: 4 隅が画面に投影できる`).toBe(true)
   expect(r.red, `${what} の左半分が赤っぽい`).toBeGreaterThanOrEqual(Math.ceil(r.redN / 3))
@@ -56,12 +71,12 @@ test('LatLonBox（回転なし・回転あり）が Navara で、MapLibre と同
   await page.goto('')
   await page.locator('.map-view').waitFor()
   await dropText(page, '13.kml', FIXTURE)
-  await settle(page, '2d-maplibre')
+  await arrive(page)
   const ml = {
     box: (await sampleOverlay(page, '2d-maplibre', BOX_A, [])).corners as Pt[],
     rot: (await sampleOverlay(page, '2d-maplibre', rotated(), [])).corners as Pt[],
   }
-  await switchEngine(page, '3d-navara', 'Navara 3D', 9000)
+  await switchEngine(page, '3d-navara', 'Navara 3D')
   const nv = { box: await expectDrawn(page, BOX_A, 'box'), rot: await expectDrawn(page, rotated(), '回転 30°') }
   const diff = (a: Pt[], b: Pt[]) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])))
   console.log('隅の画面座標の差（px）: box', diff(ml.box, nv.box).toFixed(1), '回転', diff(ml.rot, nv.rot).toFixed(1))
@@ -88,8 +103,8 @@ test('KMZ 同梱の画像（日本語の名前・UTF-8 フラグ無し）が Nav
   await page.goto('')
   await page.locator('.map-view').waitFor()
   await dropBytes(page, 'jp.kmz', Buffer.from(zip))
-  await settle(page, '2d-maplibre')
-  await switchEngine(page, '3d-navara', 'Navara 3D', 9000)
+  await arrive(page)
+  await switchEngine(page, '3d-navara', 'Navara 3D')
   await expectDrawn(page, BOX_A, '日本語名の KMZ')
 })
 
@@ -114,8 +129,8 @@ test('外部画像: CORS を許可していれば描かれ、許可していな�
     await page.goto('')
     await page.locator('.map-view').waitFor()
     await dropText(page, 'ok.kml', kmlWith(`<Icon><href>${ok.url}</href></Icon>${BOX_XML}`, 'ok'))
-    await settle(page, '2d-maplibre')
-    await switchEngine(page, '3d-navara', 'Navara 3D', 9000)
+    await arrive(page)
+    await switchEngine(page, '3d-navara', 'Navara 3D')
     await expectDrawn(page, BOX_A, 'CORS あり')
 
     await dropText(page, 'ng.kml', kmlWith(`<Icon><href>${ng.url}</href></Icon><LatLonBox><north>35.694</north><south>35.69</south><east>139.766</east><west>139.76</west></LatLonBox>`, 'ng'))
@@ -154,7 +169,7 @@ test('visibility=0 のオーバーレイは Navara で描かれない', async ({
   // 順序は XSD どおり: name → visibility → Icon → LatLonBox
   const doc = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><GroundOverlay><name>o</name><visibility>0</visibility>${ICON}${BOX_XML}</GroundOverlay></Document></kml>`
   await navaraWith(page, 'hidden.kml', doc)
-  await page.waitForTimeout(4000)
+  await page.waitForTimeout(NOT_DRAWN_WAIT_MS)
   const r = await countColors(page, '3d-navara', BOX_A)
   expect(r.red + r.blue + r.green, 'visibility=0 は描かれない').toBe(0)
   expect(r.corners.every(Boolean)).toBe(true)
@@ -169,7 +184,7 @@ test.describe('Region（Lod）', () => {
   test('Lod を満たさない（minLodPixels が大きすぎる）と描かれない', async ({ page }) => {
     test.setTimeout(300_000)
     await navaraWith(page, 'never.kml', doc(1_000_000))
-    await page.waitForTimeout(8000)
+    await page.waitForTimeout(NOT_DRAWN_WAIT_MS)
     const r = await countColors(page, '3d-navara', BOX_A)
     expect(r.red + r.blue + r.green).toBe(0)
   })

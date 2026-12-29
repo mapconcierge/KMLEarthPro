@@ -264,11 +264,11 @@ export async function flyToNavaraView(
   target: AbstractView,
   duration: number,
   sample: ElevationSampler,
-): Promise<void> {
+): Promise<unknown> {
   // altitudeMode に応じて地形標高を足し、絶対高度へ直してから飛ぶ
   const v = await resolveAbsoluteView(target, sample)
   if (v.kind === 'LookAt') {
-    void view.flyTo(
+    return view.flyTo(
       {
         lng: v.longitude,
         lat: v.latitude,
@@ -280,7 +280,7 @@ export async function flyToNavaraView(
       { duration },
     )
   } else {
-    void view.flyTo(
+    return view.flyTo(
       {
         lng: v.longitude,
         lat: v.latitude,

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { CameraPose } from '../kml/camera'
 import { useEngineStore, type Engine } from './engineStore'
+import { resumePendingFly } from './pendingFly'
 
 /**
  * エンジン間でカメラ位置を受け渡すための窓口（Issue #9）。
@@ -98,8 +99,8 @@ export function startCameraSync(): () => void {
   let waiting: { from: Engine; placed: CameraPose; settled: Promise<CameraPose> } | null = null
   const apply = (engine: Engine, pose: CameraPose) => {
     const next = useCameraStore.getState().access[engine]
-    if (next) void next.set(pose)
-    else useCameraStore.setState((s) => ({ pending: { ...s.pending, [engine]: pose } }))
+    if (next) return next.set(pose)
+    useCameraStore.setState((s) => ({ pending: { ...s.pending, [engine]: pose } }))
   }
   // 待つ間に地図を操作したか。高さだけの操作（真下向きのズーム）は、位置の比較では地表への持ち上げと区別できない
   let touched = false
@@ -124,7 +125,10 @@ export function startCameraSync(): () => void {
     const settled = carried?.settled ?? source?.handover?.() ?? null
     const placed = carried?.placed ?? now
     // まず、いま分かる位置にすぐ置く（待ってから置くと、その間の操作を上書きする）
-    if (placed) apply(state.engine, placed)
+    // 読み込んだ文書への移動が着いていなければ、カメラを置いたあとに、切替先でやり直す
+    void Promise.resolve(placed && apply(state.engine, placed)).then(() => {
+      if (seq === latest) resumePendingFly(state.engine)
+    })
     if (!settled || !placed) return
     waiting = { from: carried?.from ?? prev.engine, placed, settled }
     void settled.then((pose) => {
@@ -139,7 +143,7 @@ export function startCameraSync(): () => void {
       const current = target.get()
       waiting = null
       if (touched || (current && !unmoved(current, placed, pose.height))) return // 利用者や KML の視点で動いた
-      void target.set(pose)
+      void Promise.resolve(target.set(pose)).then(() => resumePendingFly(state.engine))
     })
   })
   return () => {

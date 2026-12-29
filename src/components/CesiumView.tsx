@@ -1,3 +1,4 @@
+import { flyArrived, isFlyPending } from '../store/pendingFly'
 import { useEffect, useRef, useState } from 'react'
 import type { Cesium3DTileset, ClippingPolygonCollection, KmlDataSource, Viewer } from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
@@ -16,7 +17,7 @@ import { normalizeHeading, useCameraStore } from '../store/cameraStore'
 import { INITIAL_POSE } from '../store/initialCamera'
 import { useEngineStore } from '../store/engineStore'
 import { isGeometryEditing } from '../store/geometryEdit'
-import { loadedEntryIds, useKmlStore, visibleEntries } from '../store/kmlStore'
+import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { registerDebug } from '../debug'
 import { useLayerStore } from '../store/layerStore'
 import { attachModels } from '../adapters/model-controller'
@@ -440,7 +441,6 @@ export default function CesiumView({ visible }: Props) {
   useEffect(() => {
     if (!visible || !containerRef.current || initStartedRef.current) return
     initStartedRef.current = true
-    const carried = loadedEntryIds() // 開いた時点で読み込み済みの文書へは、飛ばない（引き継いだカメラを保つ）
     setInitState('loading')
 
     const init = async () => {
@@ -654,12 +654,14 @@ export default function CesiumView({ visible }: Props) {
             ])
             return p?.height === undefined ? undefined : exaggerate(p.height)
           }))
+        const arrived = () => flyArrived(id, '3d-cesium')
         if (view?.kind === 'LookAt') {
           viewer.camera.flyToBoundingSphere(
             new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(view.longitude, view.latitude, view.altitude), 0),
             {
               offset: new Cesium.HeadingPitchRange(rad(view.heading), rad(Math.min(Math.max(view.tilt, 0), 90) - 90), view.range),
               duration: jumpDuration(3),
+              complete: arrived,
             },
           )
         } else if (view?.kind === 'Camera') {
@@ -671,10 +673,11 @@ export default function CesiumView({ visible }: Props) {
               roll: rad(view.roll),
             },
             duration: jumpDuration(3),
+            complete: arrived,
           })
         } else if (ds && !path) {
           // 共通モデルに視点も範囲も無い（NetworkLink だけの KML など）ときは Cesium のデータ範囲へ
-          void viewer.flyTo(ds, { duration: jumpDuration(3) })
+          void viewer.flyTo(ds, { duration: jumpDuration(3) }).then((ok) => ok && arrived())
         }
       }
       // エンティティ（KmlDataSource）の最初の座標（経度, 緯度）。文書モデルの Placemark へ戻すのに使う
@@ -814,7 +817,7 @@ export default function CesiumView({ visible }: Props) {
               applyRegions()
               if (e.swapped) syncKml() // 残していた、差し替え前の表示を外す
               // NetworkLink（onRegion）の更新では飛ばない
-              if (visibleRef.current && e.autoFly !== false && !redrawn.delete(e.id) && !carried.has(e.id)) void flyToKml(e.id)
+              if (visibleRef.current && !redrawn.delete(e.id) && isFlyPending(e.id)) void flyToKml(e.id)
             } catch (err: unknown) {
               console.error('[Cesium] KML load failed:', err instanceof Error ? err.message : err)
             } finally {

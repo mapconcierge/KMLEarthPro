@@ -1,3 +1,4 @@
+import { userFly } from './kmlStore'
 import { create } from 'zustand'
 import { lookAtToPose, type CameraPose } from '../kml/camera'
 import type { Engine } from './engineStore'
@@ -112,7 +113,7 @@ export const usePlaceStore = create<PlaceState>((set) => ({
   touring: false,
   currentId: null,
   registerFlier: (engine, fly) =>
-    set((s) => ({ fliers: { ...s.fliers, [engine]: fly ?? undefined } })),
+    set((s) => ({ fliers: { ...s.fliers, [engine]: fly ? ((place) => { userFly.onStart(); fly(place) }) as Flier : undefined } })),
   setTouring: (touring) => set({ touring }),
   setCurrentId: (currentId) => set({ currentId }),
 }))

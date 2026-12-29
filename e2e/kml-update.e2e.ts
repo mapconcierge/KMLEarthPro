@@ -155,3 +155,38 @@ test('ツアーが書き換えている文書に NetworkLink の Update が届�
   await expect.poll(() => names(page)).toEqual(expect.arrayContaining(['a before', 'b updated']))
   expect(await names(page)).not.toContain('a tour')
 })
+
+test('ツアーのある文書を NetworkLink の Update が書き換えても再生を続け、同じ URL の文書はすべて書き換える', async ({ page }) => {
+  const doc = (body: string) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">${body}</kml>`
+  const mark = (id: string) => `<Placemark id="${id}"><name>${id} before</name><Point><coordinates>139,35</coordinates></Point></Placemark>`
+  const link = (file: string, extra = '') => `<NetworkLink><Link><href>${BASE}${file}</href>${extra}</Link></NetworkLink>`
+  const tour = `<gx:Tour><name>続くツアー</name><gx:Playlist><gx:AnimatedUpdate><Update><targetHref>${BASE}t.kml</targetHref><Change><Placemark targetId="a"><name>a tour</name></Placemark></Change></Update></gx:AnimatedUpdate><gx:Wait><gx:duration>30</gx:duration></gx:Wait></gx:Playlist></gx:Tour>`
+  let send = false
+  await page.route(`${BASE}**`, (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1)
+    const body =
+      name === 't.kml' ? doc(`<Document><name>t</name>${mark('a')}</Document>`)
+      : name === 'tour.kml' ? doc(`<Document><name>tour</name>${mark('p')}${tour}</Document>`)
+      : send ? doc(`<NetworkLinkControl><Update><targetHref>tour.kml</targetHref><Change><Placemark targetId="p"><name>p updated</name></Placemark></Change></Update></NetworkLinkControl>`)
+      : doc('<Document/>')
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body })
+  })
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro?.camera.getState().access['2d-maplibre']?.get(), null, { timeout: 90_000 })
+  await dropText(page, 'n.kml', doc(`<Document><name>n</name>${link('t.kml')}${link('t.kml')}${link('tour.kml')}${link('u.kml', '<refreshMode>onInterval</refreshMode><refreshInterval>1</refreshInterval>')}</Document>`))
+  const count = async (name: string) => (await names(page)).filter((n) => n === name).length
+  await expect.poll(() => count('a before'), { timeout: 30_000 }).toBe(2)
+  await expect.poll(() => count('p before'), { timeout: 30_000 }).toBe(1)
+  // ツアーは 3 本目のリンク（tour.kml）の先にある
+  await page.getByRole('button', { name: 'フォルダ一覧を開く' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: '開く', exact: true }).nth(2).click()
+  await page.getByRole('button', { name: /続くツアー/ }).click()
+  await expect.poll(() => count('a tour'), { timeout: 30_000 }).toBe(2)
+  send = true
+  await expect.poll(() => count('p updated'), { timeout: 30_000 }).toBe(1)
+  const player = page.getByRole('group', { name: 'ツアー' })
+  await expect(player).toBeVisible()
+  await player.getByRole('button', { name: '停止', exact: true }).click()
+  await expect.poll(() => count('a before')).toBe(2)
+  expect(await count('p updated')).toBe(1)
+})

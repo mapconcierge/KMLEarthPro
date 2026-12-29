@@ -103,20 +103,21 @@ function prepareUpdates(timeline: Timeline, sourceId: string | null | undefined)
   const { entries } = useKmlStore.getState()
   const source = entries.find((e) => e.id === sourceId)
   for (const u of timeline.updates) {
-    let entry = u.targetHref ? undefined : source
+    // 同じ URL の文書を複数読み込んでいれば、すべてを書き換える（NetworkLinkControl の Update と同じ）
+    let matched: (KmlEntry | undefined)[] = [source]
     if (u.targetHref) {
       const to = resolveHref(u.targetHref, source?.base ?? {}, source?.files, globalThis.location?.protocol)
       const url = to.kind === 'url' ? to.url.replace(/#.*$/, '') : to.kind === 'file' ? `file:${to.name}` : undefined
-      entry = url ? updateTargets(entries, url, source?.files)[0] : undefined
+      matched = url ? updateTargets(entries, url, source?.files) : []
     }
-    if (!entry?.doc) {
-      console.warn(`[Tour] AnimatedUpdate の対象がありません: ${u.targetHref || '(このツアーの文書)'}`)
-      continue
+    const docs = matched.filter((e): e is KmlEntry => !!e?.doc)
+    if (!docs.length) console.warn(`[Tour] AnimatedUpdate の対象がありません: ${u.targetHref || '(このツアーの文書)'}`)
+    for (const entry of docs) {
+      let target = targets.find((x) => x.original.id === entry.id)
+      if (!target) targets.push((target = { original: entry, currentId: entry.id, ops: [], applied: 0, kml: '' }))
+      // 中身の名前空間の接頭辞は、ツアーのある文書で宣言されている
+      target.ops.push({ at: u.at, changes: u.changes, namespaces: source?.doc?.namespaces })
     }
-    let target = targets.find((x) => x.original.id === entry.id)
-    if (!target) targets.push((target = { original: entry, currentId: entry.id, ops: [], applied: 0, kml: '' }))
-    // 中身の名前空間の接頭辞は、ツアーのある文書で宣言されている
-    target.ops.push({ at: u.at, changes: u.changes, namespaces: source?.doc?.namespaces })
   }
 }
 
@@ -441,10 +442,26 @@ export async function goToView(view: AbstractView): Promise<void> {
 }
 
 // 再生しているツアーが無くなったら（レイヤの削除・地物の削除）、止める
-useKmlStore.subscribe((s) => {
+useKmlStore.subscribe((s, prev) => {
   const t = useKmlTourStore.getState().tour
   if (swapping || !t || t.entryId === null) return
-  const doc = s.entries.find((e) => e.id === t.entryId)?.doc
-  const f = doc && featureAtPath(doc, t.path)
+  const entry = s.entries.find((e) => e.id === t.entryId)
+  if (!entry) {
+    // NetworkLink の Update がツアーのある文書を差し替えた（lineage が同じ）なら、差し替え先を追う
+    const old = prev.entries.find((e) => e.id === t.entryId)
+    const next = old && s.entries.find((e) => (e.lineage ?? e.id) === (old.lineage ?? old.id))
+    const tour = old?.doc && featureAtPath(old.doc, t.path)
+    const path = next?.doc && tour?.kind === 'Tour' && findTour(next.doc.root, tour, t.path)
+    const found = next?.doc && path ? (featureAtPath(next.doc, path) as Tour) : undefined
+    // ツアーの中身が変わっていなければ、再生を続ける
+    if (next && path && found && JSON.stringify(found.items) === JSON.stringify(tour && tour.kind === 'Tour' ? tour.items : null)) {
+      const moved = { entryId: next.id, path, items: found.items }
+      if (started?.entryId === t.entryId) started = { ...started, ...moved }
+      useKmlTourStore.setState({ tour: { ...t, ...moved } })
+      return
+    }
+    return useKmlTourStore.getState().stop()
+  }
+  const f = entry.doc && featureAtPath(entry.doc, t.path)
   if (f?.kind !== 'Tour' || f.items !== t.items) useKmlTourStore.getState().stop()
 })

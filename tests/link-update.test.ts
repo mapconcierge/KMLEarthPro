@@ -124,3 +124,13 @@ describe('KMZ のメイン文書を指す Update', () => {
     await vi.waitFor(() => expect(main()?.doc?.root.children[0].name).toBe('after'))
   })
 })
+
+describe('Update で文書の名前が変わったとき', () => {
+  it('レイヤー名も合わせる。付け直した名前は変えない', () => {
+    const before = parseKml(kml('<Document><name>old</name></Document>'))
+    const next = kml('<Document><name>new</name></Document>')
+    const entry = (name: string) => entryWithDoc({ id: 'x', name, status: 'loaded', doc: before }, parseKml(next), next)
+    expect(entry('old').name).toBe('new')
+    expect(entry('mine').name).toBe('mine')
+  })
+})

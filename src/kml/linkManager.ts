@@ -101,7 +101,9 @@ export function entryWithDoc(entry: KmlEntry, doc: KmlDocument, kml: string): Km
   }
   const name = entry.file?.name ?? 'update.kml'
   const file = /\.kmz$/i.test(name) && entry.files ? new File([writeKmz(kml, entry.files) as BlobPart], name) : new File([kml], name.replace(/\.kmz$/i, '.kml'))
-  return { ...entry, id: crypto.randomUUID(), doc, file, autoFly: false, lineage: entry.lineage ?? entry.id }
+  // レイヤー名が文書の名前そのままなら、Update で変わった名前に合わせる（付け直した名前は変えない）
+  const renamed = entry.doc && entry.name === entry.doc.root.name && doc.root.name ? doc.root.name : entry.name
+  return { ...entry, name: renamed, id: crypto.randomUUID(), doc, file, autoFly: false, lineage: entry.lineage ?? entry.id }
 }
 
 /**

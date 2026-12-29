@@ -138,6 +138,11 @@ export function applyUpdate(kml: string, changes: string, namespaces: Namespaces
         const target = targetOf(obj, 'Change')
         if (!target) continue
         merge(target, obj)
+        // Change で足した要素も、同じ Update の続きで targetId に指せるようにする
+        for (const e of Array.from(target.getElementsByTagName('*'))) {
+          const id = e.getAttribute('id')
+          if (id && !ids.get(id)?.includes(e)) ids.set(id, [...(ids.get(id) ?? []), e])
+        }
         applied++
       } else if (op.localName === 'Create') {
         if (!CONTAINERS.includes(obj.localName)) {

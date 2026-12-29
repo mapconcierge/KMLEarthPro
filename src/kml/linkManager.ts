@@ -144,11 +144,15 @@ export function swapEntry(oldId: string, next: KmlEntry): void {
 }
 
 /** 読み込み中で、まだ対象の無い Update（同時に読み込んでいる文書が対象のことがある） */
-let pending: { source: string; control: LinkControl; changes: string }[] = []
+let pending: { source: string; files: KmlEntry['files']; control: LinkControl; changes: string }[] = []
+
+/** e が、Update の対象 source の文書か。アーカイブ内の文書（file:）は、同じアーカイブ（files を共有する）に限る */
+export const isUpdateTarget = (e: KmlEntry, source: string, files: KmlEntry['files']): boolean =>
+  e.source === source && (!source.startsWith('file:') || e.files === files)
 
 /** source の文書に、changes を適用する。対象の文書が読み込まれていなければ false */
-function applyToSource(source: string, changes: string, control: LinkControl): boolean {
-  const targets = useKmlStore.getState().entries.filter((e) => e.source === source && e.doc)
+function applyToSource(source: string, files: KmlEntry['files'], changes: string, control: LinkControl): boolean {
+  const targets = useKmlStore.getState().entries.filter((e) => e.doc && isUpdateTarget(e, source, files))
   for (const target of targets) {
     const before = serializeKml(target.doc!)
     const result = applyUpdate(before, changes, control.namespaces)
@@ -166,7 +170,7 @@ function flushPending(): void {
   const waiting = pending
   pending = []
   for (const p of waiting) {
-    if (applyToSource(p.source, p.changes, p.control)) continue
+    if (applyToSource(p.source, p.files, p.changes, p.control)) continue
     if (loading) pending.push(p)
     else console.warn(`[Update] ${p.source}: 対象の文書が読み込まれていません`)
   }
@@ -371,7 +375,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       if (to.kind === 'unresolved') console.warn(`[Update] ${u.targetHref}: ${to.reason}`)
       else {
         const to_ = to.kind === 'url' ? to.url.replace(/[?#].*$/, '') : `file:${to.name}`
-        if (!applyToSource(to_, u.changes, control!)) pending.push({ source: to_, control: control!, changes: u.changes })
+        if (!applyToSource(to_, derived.files, u.changes, control!)) pending.push({ source: to_, files: derived.files, control: control!, changes: u.changes })
       }
     }
     let delay = nextRefreshDelayMs(link, control?.expires ? { expires: control.expires } : headers)

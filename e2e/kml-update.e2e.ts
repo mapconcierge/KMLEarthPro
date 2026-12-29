@@ -79,5 +79,10 @@ for (const engine of ENGINES) {
     // もう一度再生しても、同じように変わる
     await page.getByRole('button', { name: /色が変わるツアー/ }).click()
     await expect.poll(() => names(page), { timeout: 60_000 }).toContain('area (red)')
+    // 適用中の文書のツアーを選び直すと、元に戻してから再生し直し、同じように変わる
+    await page.getByRole('button', { name: /色が変わるツアー/ }).click()
+    await expect.poll(() => names(page), { timeout: 30_000 }).toContain('area')
+    await expect.poll(() => names(page), { timeout: 60_000 }).toContain('area (red)')
+    await expect(player).toBeVisible()
   })
 }

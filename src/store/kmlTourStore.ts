@@ -13,7 +13,7 @@ import { useCameraStore } from './cameraStore'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
 import { useKmlStore, type KmlEntry } from './kmlStore'
-import { entryWithDoc, swapEntry } from '../kml/linkManager'
+import { entryWithDoc, isUpdateTarget, swapEntry } from '../kml/linkManager'
 import { resolveHref } from '../kml/networkLink'
 import { parseKml } from '../kml/parse'
 import { serializeKml } from '../kml/serialize'
@@ -87,6 +87,16 @@ let swapping = false
 /** 再生を始めたときのツアー（文書を差し替える前の ID と項目）。最初から再生し直すときに使う */
 let started: State['tour'] = null
 
+/** root の中の、tour と同じツアーの位置（id があれば id、無ければ名前と項目）。同じ位置を先に見る */
+function findTour(root: Feature, tour: Tour, hint: FeaturePath): FeaturePath | null {
+  const same = (f: Feature) => f.kind === 'Tour' && (tour.id ? f.id === tour.id : f.name === tour.name && JSON.stringify(f.items) === JSON.stringify(tour.items))
+  const at = hint.reduce<Feature | undefined>((f, i) => f && childrenOf(f)[i], root)
+  if (at && same(at)) return hint
+  const walk = (f: Feature, path: FeaturePath): FeaturePath | null =>
+    same(f) ? path : childrenOf(f).reduce<FeaturePath | null>((found, c, i) => found ?? walk(c, [...path, i]), null)
+  return walk(root, [])
+}
+
 /** 再生する Update を、対象の文書ごとにまとめる */
 function prepareUpdates(timeline: Timeline, sourceId: string | null | undefined) {
   targets = []
@@ -97,7 +107,7 @@ function prepareUpdates(timeline: Timeline, sourceId: string | null | undefined)
     if (u.targetHref) {
       const to = resolveHref(u.targetHref, source?.base ?? {}, source?.files, globalThis.location?.protocol)
       const url = to.kind === 'url' ? to.url.replace(/[?#].*$/, '') : to.kind === 'file' ? `file:${to.name}` : undefined
-      entry = url ? entries.find((e) => e.source === url) : undefined
+      entry = url ? entries.find((e) => isUpdateTarget(e, url, source?.files)) : undefined
     }
     if (!entry?.doc) {
       console.warn(`[Tour] AnimatedUpdate の対象がありません: ${u.targetHref || '(このツアーの文書)'}`)
@@ -249,6 +259,9 @@ export const useKmlTourStore = create<State>((set, get) => {
   }
 
   const run_ = async (tour: NonNullable<State['tour']>) => {
+    // 止めると再生前の文書に戻り、適用中の ID は無くなる。元の ID に付け替えておく
+    const originalId = <T extends string | null | undefined>(id: T) => (useKmlStore.getState().entries.find((e) => e.id === id)?.original?.id ?? id) as T
+    tour = { ...tour, entryId: originalId(tour.entryId), sourceId: originalId(tour.sourceId) }
     get().stop()
     const id = run
     started = tour
@@ -351,9 +364,18 @@ export const useKmlTourStore = create<State>((set, get) => {
     toggleRepeat: () => set({ repeat: !get().repeat }),
 
     play: async (entryId, path) => {
-      const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
-      const f = entry?.doc && featureAtPath(entry.doc, path)
+      let entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+      let f = entry?.doc && featureAtPath(entry.doc, path)
       if (f?.kind !== 'Tour') return
+      // AnimatedUpdate を適用中の文書のツアーは、元の文書に戻してから、その中の同じツアーを再生する
+      if (entry!.original) {
+        const id = entry!.original.id
+        get().stop()
+        entry = useKmlStore.getState().entries.find((e) => e.id === id)
+        const found = entry?.doc && findTour(entry.doc.root, f, path)
+        if (!found) return
+        ;[entryId, path, f] = [id, found, featureAtPath(entry!.doc!, found) as typeof f]
+      }
       await run_({ entryId, path, name: f.name?.trim() || t('(ツアー)'), items: f.items, resources: entry!.resources, baseUrl: entry!.base?.url })
     },
 

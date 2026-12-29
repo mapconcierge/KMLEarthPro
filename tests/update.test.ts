@@ -77,3 +77,12 @@ describe('ツアーの AnimatedUpdate', () => {
     expect(marks(r.kml)[0].name).toBe('Z')
   })
 })
+
+describe('Change で足した要素', () => {
+  it('同じ Update の続きで、targetId に指せる', () => {
+    const src = kml('<Document><Placemark id="p"><Point><coordinates>1,2</coordinates></Point></Placemark></Document>')
+    const out = applyUpdate(src, '<Change><Placemark targetId="p"><LineString id="line"><coordinates>1,2 3,4</coordinates></LineString></Placemark></Change><Change><LineString targetId="line"><coordinates>5,6 7,8</coordinates></LineString></Change>')
+    expect(out).toMatchObject({ applied: 2, issues: [] })
+    expect(out.kml).toContain('5,6 7,8')
+  })
+})

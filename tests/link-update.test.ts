@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { entryWithDoc, startNetworkLinks } from '../src/kml/linkManager'
+import { entryWithDoc, isUpdateTarget, startNetworkLinks } from '../src/kml/linkManager'
 import { parseKml } from '../src/kml/parse'
 import { useKmlStore } from '../src/store/kmlStore'
 import { useSettings } from '../src/store/settingsStore'
@@ -71,5 +71,15 @@ describe('更新のたびに Update だけを返す NetworkLink', () => {
     await vi.waitFor(() => expect(derived()[0]?.doc?.root.children[0]?.name).toBe('after'), { timeout: 4000 })
     expect(derived()).toHaveLength(1)
     expect(useKmlStore.getState().links['root/0']).toMatchObject({ status: 'loaded', derivedId: derived()[0].id })
+  })
+})
+
+describe('アーカイブ内の文書を指す Update', () => {
+  it('同じアーカイブの文書だけが対象になる', () => {
+    const files = {}
+    const e = { id: 'x', name: 'x', status: 'loaded' as const, source: 'file:target.kml', files }
+    expect(isUpdateTarget(e, 'file:target.kml', files)).toBe(true)
+    expect(isUpdateTarget(e, 'file:target.kml', {})).toBe(false)
+    expect(isUpdateTarget({ ...e, source: 'https://t.test/a.kml' }, 'https://t.test/a.kml', {})).toBe(true)
   })
 })

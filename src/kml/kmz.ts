@@ -34,6 +34,8 @@ export interface KmlSource {
    * KMZ として保存し直すときにそのまま書き戻す（Blob URL からは元のバイト列を復元できないため保持する）
    */
   files: Record<string, Uint8Array>
+  /** KMZ のメイン文書の、アーカイブ内の名前 */
+  main?: string
 }
 
 /**
@@ -116,7 +118,7 @@ export async function readKmlFile(file: File): Promise<KmlSource> {
     const mime = mimeForResource(n, entries[n])
     if (mime) resources[n] = URL.createObjectURL(new Blob([entries[n] as BlobPart], { type: mime }))
   }
-  return { kml: strFromU8(entries[main]), resources, files }
+  return { kml: strFromU8(entries[main]), resources, files, main }
 }
 
 /** 圧縮済み形式は再圧縮しても縮まないので、無圧縮で格納する */

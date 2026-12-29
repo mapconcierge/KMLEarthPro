@@ -155,11 +155,23 @@ let pending: { source: string; files: KmlEntry['files']; control: LinkControl; c
  * - URL はクエリまで比べる。to にクエリが無く一致が無ければ、パスの同じ文書が 1 通りだけのときに限り、それを対象にする
  */
 export function updateTargets(entries: KmlEntry[], to: string, files: KmlEntry['files']): KmlEntry[] {
-  if (to.startsWith('file:')) return entries.filter((e) => e.source === to && e.files === files)
+  if (to.startsWith('file:')) return entries.filter((e) => e.files === files && (e.source === to || `file:${e.mainPath}` === to))
   const exact = entries.filter((e) => (e.href ?? e.source) === to)
   if (exact.length || to.includes('?')) return exact
   const samePath = entries.filter((e) => e.source === to)
   return new Set(samePath.map((e) => e.href ?? e.source)).size === 1 ? samePath : []
+}
+
+/** <Update> の targetHref の指す先（updateTargets に渡す形）。解決できなければ理由 */
+export function updateDestination(href: string, base: LinkBase, files: KmlEntry['files'], entries: KmlEntry[]): { to: string } | { reason: string } {
+  // アーカイブ内の文書から KMZ のメイン文書を指す場合（files には、メイン文書が入っていない）
+  if (base.dir !== undefined && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(href.trim())) {
+    const name = normalizeArchivePath(`${base.dir}/${href.trim().replace(/[?#].*$/, '')}`)
+    if (name && entries.some((e) => e.files === files && e.mainPath === name)) return { to: `file:${name}` }
+  }
+  const to = resolveHref(href, base, files, globalThis.location?.protocol)
+  if (to.kind === 'unresolved') return { reason: to.reason }
+  return { to: to.kind === 'url' ? to.url.replace(/#.*$/, '') : `file:${to.name}` }
 }
 
 /** source の文書に、changes を適用する。対象の文書が読み込まれていなければ false */
@@ -378,6 +390,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       base: inArchive ? archiveBase(base, !!proxiedFrom) : base,
       source,
       href: target.kind === 'url' ? target.url.replace(/#.*$/, '') : undefined,
+      mainPath: target.kind === 'url' ? read.main : undefined,
       parent: { id: c.entryId, path: c.link.path },
       // flyToView は NetworkLink を有効にしたとき（最初の 1 回）だけ
       autoFly: first && !c.everLoaded && c.link.feature.flyToView,
@@ -393,12 +406,9 @@ async function load(c: Controller, first: boolean): Promise<void> {
     c.minPeriod = control?.minRefreshPeriod ?? c.minPeriod
     c.fetchedAt = Date.now()
     for (const u of control?.updates ?? []) {
-      const to = resolveHref(u.targetHref, derived.base ?? {}, derived.files, globalThis.location?.protocol)
-      if (to.kind === 'unresolved') console.warn(`[Update] ${u.targetHref}: ${to.reason}`)
-      else {
-        const to_ = to.kind === 'url' ? to.url.replace(/#.*$/, '') : `file:${to.name}`
-        if (!applyToSource(to_, derived.files, u.changes, control!)) pending.push({ source: to_, files: derived.files, control: control!, changes: u.changes })
-      }
+      const dest = updateDestination(u.targetHref, derived.base ?? {}, derived.files, useKmlStore.getState().entries)
+      if ('reason' in dest) console.warn(`[Update] ${u.targetHref}: ${dest.reason}`)
+      else if (!applyToSource(dest.to, derived.files, u.changes, control!)) pending.push({ source: dest.to, files: derived.files, control: control!, changes: u.changes })
     }
     let delay = nextRefreshDelayMs(link, control?.expires ? { expires: control.expires } : headers)
     if (delay !== undefined && control?.minRefreshPeriod) delay = Math.max(delay, control.minRefreshPeriod * 1000)

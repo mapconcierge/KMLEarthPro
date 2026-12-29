@@ -13,8 +13,7 @@ import { useCameraStore } from './cameraStore'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
 import { useKmlStore, type KmlEntry } from './kmlStore'
-import { entryWithDoc, updateTargets, swapEntry } from '../kml/linkManager'
-import { resolveHref } from '../kml/networkLink'
+import { entryWithDoc, updateDestination, updateTargets, swapEntry } from '../kml/linkManager'
 import { parseKml } from '../kml/parse'
 import { serializeKml } from '../kml/serialize'
 import { applyUpdate } from '../kml/update'
@@ -106,9 +105,8 @@ function prepareUpdates(timeline: Timeline, sourceId: string | null | undefined)
     // 同じ URL の文書を複数読み込んでいれば、すべてを書き換える（NetworkLinkControl の Update と同じ）
     let matched: (KmlEntry | undefined)[] = [source]
     if (u.targetHref) {
-      const to = resolveHref(u.targetHref, source?.base ?? {}, source?.files, globalThis.location?.protocol)
-      const url = to.kind === 'url' ? to.url.replace(/#.*$/, '') : to.kind === 'file' ? `file:${to.name}` : undefined
-      matched = url ? updateTargets(entries, url, source?.files) : []
+      const dest = updateDestination(u.targetHref, source?.base ?? {}, source?.files, entries)
+      matched = 'to' in dest ? updateTargets(entries, dest.to, source?.files) : []
     }
     const docs = matched.filter((e): e is KmlEntry => !!e?.doc)
     if (!docs.length) console.warn(`[Tour] AnimatedUpdate の対象がありません: ${u.targetHref || '(このツアーの文書)'}`)

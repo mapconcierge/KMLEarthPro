@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { entryWithDoc, updateTargets, startNetworkLinks } from '../src/kml/linkManager'
 import { parseKml } from '../src/kml/parse'
 import { useKmlStore } from '../src/store/kmlStore'
+import { readKmlEntry } from '../src/kml/ingest'
+import { writeKmz } from '../src/kml/kmz'
 import { useSettings } from '../src/store/settingsStore'
 
 const kml = (body: string) => `<kml xmlns="http://www.opengis.net/kml/2.2">${body}</kml>`
@@ -107,5 +109,18 @@ describe('minRefreshPeriod', () => {
     useKmlStore.getState().setView(view(10))
     await new Promise((r) => setTimeout(r, 200))
     expect(n).toBe(1)
+  })
+})
+
+describe('KMZ のメイン文書を指す Update', () => {
+  it('アーカイブ内の別の KML から doc.kml を書き換える', async () => {
+    const mark = '<Placemark id="p"><name>before</name></Placemark>'
+    const update = kml('<NetworkLinkControl><Update><targetHref>doc.kml</targetHref><Change><Placemark targetId="p"><name>after</name></Placemark></Change></Update></NetworkLinkControl>')
+    const bytes = writeKmz(kml(`<Document><name>main</name>${mark}${link('u', 'update.kml')}</Document>`), { 'update.kml': new TextEncoder().encode(update) })
+    useKmlStore.setState({ entries: [], links: {}, view: null })
+    stop = startNetworkLinks()
+    useKmlStore.getState().add({ id: 'root', status: 'loaded', ...(await readKmlEntry(new File([bytes as BlobPart], 'a.kmz'))) })
+    const main = () => useKmlStore.getState().entries.find((e) => e.doc?.root.name === 'main')
+    await vi.waitFor(() => expect(main()?.doc?.root.children[0].name).toBe('after'))
   })
 })

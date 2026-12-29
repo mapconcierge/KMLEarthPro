@@ -1,6 +1,6 @@
 import { useKmlStore, linkKey, type KmlEntry } from '../store/kmlStore'
 import { readKmlFile } from './kmz'
-import { buildLinkUrl, findNetworkLinks, nextRefreshDelayMs, normalizeArchivePath, resolveHref, type FoundLink, type LinkBase } from './networkLink'
+import { appendQuery, buildLinkUrl, findNetworkLinks, nextRefreshDelayMs, normalizeArchivePath, resolveHref, type FoundLink, type LinkBase } from './networkLink'
 import { FetchQueue } from './fetchQueue'
 import { parseKml } from './parse'
 import { rebaseArchiveHrefs } from './archive-hrefs'
@@ -293,7 +293,7 @@ async function load(c: Controller, first: boolean): Promise<void> {
       const written = resolveHref(link.href, parent.base ?? {}, parent.files, undefined)
       const requested = written.kind === 'url' ? written.url : target.url
       const built = buildLinkUrl(requested, link, { ...clientContext(), view: bbox }, useView)
-      const url = c.cookie ? `${built}${built.includes('?') ? '&' : '?'}${c.cookie.replace(/^[?&]/, '')}` : built
+      const url = appendQuery(built, c.cookie?.replace(/^[?&]/, '') ?? '')
       const refreshing = link.refreshMode === 'onInterval' || link.refreshMode === 'onExpire'
       const signal = c.abort.signal
       const r = await fetchQueue.enqueue(() => fetchResource(url, signal, refreshing), () => distanceToView(c), signal)

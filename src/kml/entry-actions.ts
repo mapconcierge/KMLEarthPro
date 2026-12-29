@@ -56,7 +56,7 @@ export function deleteEntry(id: string): void {
 
 /** 名前と説明を変える（文書のルートにも反映する。描画には影響しないので、エンジンは再描画しない） */
 export function updateEntryProperties(entry: KmlEntry, props: { name: string; description: string }): void {
-  if (!entry.doc) return
+  if (!entry.doc || entry.original) return
   const name = props.name.trim() || entry.name
   const description = props.description.trim() ? props.description : undefined
   useKmlStore.getState().update(entry.id, { name, doc: { ...entry.doc, root: { ...entry.doc.root, name, description } } })
@@ -69,7 +69,7 @@ export function updateEntryProperties(entry: KmlEntry, props: { name: string; de
  * NetworkLink の先（派生エントリ）は、取得し直すと元に戻るので編集できない（null を返す）
  */
 export function editEntryDoc(entry: KmlEntry, doc: KmlDocument, extra?: { files?: Record<string, Uint8Array>; resources?: Record<string, string> }): string | null {
-  if (entry.parent || !entry.doc) return null
+  if (entry.parent || entry.original || !entry.doc) return null
   const kml = serializeKml(doc)
   // 別のレイヤーから移した同梱ファイル・画像（Blob URL）を足す
   const files = extra?.files && Object.keys(extra.files).length > 0 ? { ...entry.files, ...extra.files } : entry.files
@@ -906,18 +906,25 @@ export function commitModelDraft(draft: ModelDraft, data: DataEdit[] = []): bool
 export const DEFAULT_TOUR_NAME = '無題 - ツアー'
 
 const editableEntry = (id: string, lineage: string) => {
-  const entry = useKmlStore.getState().entries.find((e) => e.id === id || e.lineage === lineage)
+  const entry = useKmlStore.getState().entries.find((e) => e.id === id || e.id === lineage || e.lineage === lineage)
   return entry?.doc && !entry.parent ? entry : undefined
+}
+
+/** ツアーの再生を止めてから、エントリを探す（止めると、AnimatedUpdate を適用する前のエントリに戻る） */
+function stopTourAndFind(entryId: string) {
+  const lineage = useKmlStore.getState().entries.find((e) => e.id === entryId)?.lineage ?? entryId
+  useKmlTourStore.getState().stop()
+  return useKmlStore.getState().entries.find((e) => e.id === entryId) ?? editableEntry(entryId, lineage)
 }
 
 /** 「追加 ▸ ツアー」: 空のツアーの下書きを始める */
 export function startTourDraft(to: { kind: 'doc'; entryId: string; folderPath: FeaturePath } | { kind: 'panel'; folderId: string }): void {
   let target: TourTarget
   if (to.kind === 'doc') {
-    const entry = useKmlStore.getState().entries.find((e) => e.id === to.entryId)
+    const entry = stopTourAndFind(to.entryId)
     const folder = entry?.doc && featureAtPath(entry.doc, to.folderPath)
     if (!entry || (folder?.kind !== 'Folder' && folder?.kind !== 'Document')) return
-    target = { ...to, lineage: entry.lineage ?? entry.id, folder: folder as Folder }
+    target = { ...to, entryId: entry.id, lineage: entry.lineage ?? entry.id, folder: folder as Folder }
   } else target = to
   useKmlTourStore.getState().stop()
   useTourDraft.getState().start({ target, tag: 'gx:Tour', name: t(DEFAULT_TOUR_NAME), description: '', entries: [] })
@@ -925,12 +932,11 @@ export function startTourDraft(to: { kind: 'doc'; entryId: string; folderPath: F
 
 /** 既存のツアーの編集を始める。始められなければ false */
 export function startTourEdit(entryId: string, path: FeaturePath): boolean {
-  const entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
+  const entry = stopTourAndFind(entryId)
   const f = entry?.doc && featureAtPath(entry.doc, path)
   if (!entry?.doc || entry.parent || f?.kind !== 'Tour') return false
-  useKmlTourStore.getState().stop()
   useTourDraft.getState().start({
-    target: { kind: 'edit', entryId, lineage: entry.lineage ?? entry.id, original: f },
+    target: { kind: 'edit', entryId: entry.id, lineage: entry.lineage ?? entry.id, original: f },
     tag: f.tag,
     name: f.name ?? '',
     description: f.description ?? '',
@@ -943,6 +949,8 @@ export function startTourEdit(entryId: string, path: FeaturePath): boolean {
 /** ツアーの下書きを確定する（OK）。data は「拡張データ」タブの変更。確定できたら true（下書きを閉じる） */
 export function commitTourDraft(draft: TourDraft, data: DataEdit[] = []): boolean {
   const to = draft.target
+  // 試し再生の変化を残さないように、先に止める
+  useKmlTourStore.getState().stop()
   const entry = to.kind === 'panel' ? undefined : editableEntry(to.entryId, to.lineage)
   if (to.kind !== 'panel' && !entry) return false
   const ns = { ...entry?.doc?.namespaces }

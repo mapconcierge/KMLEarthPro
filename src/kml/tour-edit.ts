@@ -3,6 +3,7 @@
 import { isSeaFloor } from './altitude-mode'
 import { parseFragment } from './feature-data'
 import { parsePlaylist, parseView } from './parse'
+import { changesOf } from './update'
 import type { AbstractView, Tour } from './types'
 import { GX, writeXml, type Namespaces, type RawXml } from './xml-extra'
 import { t } from '../i18n'
@@ -35,16 +36,6 @@ const textOf = (el: Element, name: string) => childOf(el, name)?.textContent?.tr
 const numberOf = (el: Element, name: string, fallback = 0) => {
   const t = textOf(el, name)
   return t && Number.isFinite(Number(t)) ? Number(t) : fallback
-}
-
-/** <Update> の targetHref 以外の中身（Create・Delete・Change）を、XML の文字にする */
-function changesOf(update: Element | undefined, ns: Namespaces): string {
-  return update
-    ? Array.from(update.children)
-        .filter((c) => c.localName !== 'targetHref')
-        .map((c) => writeXml(c, ns))
-        .join('\n')
-    : ''
 }
 
 function read(el: Element, ns: Namespaces): EntryValue {
@@ -186,5 +177,5 @@ export function writePlaylist(tour: Tour, entries: TourEntry[], ns: Namespaces):
   playlist.replaceChildren(...items)
   const next = { n: tag, xml: writeXml(playlist, ns) }
   const rest = tour.keep?.x?.filter((x) => x !== raw) ?? []
-  return { ...tour, items: parsePlaylist(playlist, []), keep: { ...tour.keep, x: [...rest, next] } }
+  return { ...tour, items: parsePlaylist(playlist, [], ns), keep: { ...tour.keep, x: [...rest, next] } }
 }

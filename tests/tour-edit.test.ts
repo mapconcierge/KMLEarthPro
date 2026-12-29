@@ -66,7 +66,7 @@ describe('writePlaylist', () => {
     expect(out.kml).toContain('<gx:Unknown><gx:x>1</gx:x></gx:Unknown>')
     expect(out.entries[0].value).toMatchObject({ duration: 7, view: { latitude: 36, longitude: 139 } })
     expect(out.entries[4].value).toEqual({ type: 'sound', href: 'https://example.com/b.mp3', delayedStart: 0 })
-    expect(out.next.items.map((i) => i.type)).toEqual(['flyTo', 'wait', 'pause', 'sound'])
+    expect(out.next.items.map((i) => i.type)).toEqual(['flyTo', 'update', 'wait', 'pause', 'sound'])
     dump('edited', out.kml)
   })
 

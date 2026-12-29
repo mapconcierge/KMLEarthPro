@@ -32,7 +32,10 @@ interface Props {
  * 行の上下の位置で、手前・後ろ・（フォルダなら）中へ。NetworkLink の先（読み取り専用の派生ツリー）は、動かす側にも動かされる側にもならない
  */
 function useRowDnd(entryId: string, doc: KmlDocument, path: FeaturePath, isFolder: boolean, openFolder: () => void) {
-  const readOnly = useKmlStore((s) => !!s.entries.find((e) => e.id === entryId)?.parent)
+  const readOnly = useKmlStore((s) => {
+    const e = s.entries.find((x) => x.id === entryId)
+    return !!(e?.parent || e?.original)
+  })
   const key = path.join('/')
   const over = useTreeDrag((s) => (s.over && s.over.entryId === entryId && s.over.path.join('/') === key ? s.over.pos : null))
   const dragging = useTreeDrag((s) => !!s.drag && s.drag.entryId === entryId && s.drag.path.join('/') === key)

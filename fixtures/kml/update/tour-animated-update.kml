@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+<Document><name>AnimatedUpdate のツアー</name>
+<Placemark id="area"><name>area</name><description>Update の対象</description><Style><LineStyle><color>ffffffff</color></LineStyle><PolyStyle><color>ffff0000</color></PolyStyle></Style><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>139.4,35.1 140.1,35.1 140.1,35.9 139.4,35.9 139.4,35.1</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<gx:Tour><name>色が変わるツアー</name><gx:Playlist>
+<gx:FlyTo><gx:duration>1</gx:duration><LookAt><longitude>139.75</longitude><latitude>35.5</latitude><heading>0</heading><tilt>0</tilt><range>200000</range></LookAt></gx:FlyTo>
+<gx:AnimatedUpdate><gx:duration>1</gx:duration><gx:delayedStart>3</gx:delayedStart><Update><targetHref/>
+<Change><Placemark targetId="area"><name>area (red)</name><Style><PolyStyle><color>ff0000ff</color></PolyStyle></Style></Placemark></Change>
+</Update></gx:AnimatedUpdate>
+<gx:Wait><gx:duration>12</gx:duration></gx:Wait>
+</gx:Playlist></gx:Tour>
+</Document>
+</kml>

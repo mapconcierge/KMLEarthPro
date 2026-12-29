@@ -1,13 +1,17 @@
 import { useKmlStore, linkKey, type KmlEntry } from '../store/kmlStore'
 import { readKmlFile } from './kmz'
-import { buildLinkUrl, findNetworkLinks, nextRefreshDelayMs, normalizeArchivePath, resolveHref, type FoundLink, type LinkBase } from './networkLink'
+import { appendQuery, buildLinkUrl, findNetworkLinks, nextRefreshDelayMs, normalizeArchivePath, resolveHref, type FoundLink, type LinkBase } from './networkLink'
 import { FetchQueue } from './fetchQueue'
 import { parseKml } from './parse'
 import { rebaseArchiveHrefs } from './archive-hrefs'
 import { regionActive, type RegionView } from './region'
 import { validateKmlSemantics } from './validate'
 import { fetchViaProxy, proxyBase, proxyHrefs } from './proxy'
+import { serializeKml } from './serialize'
 import { writeKmz } from './kmz'
+import { applyUpdate, readLinkControl, type LinkControl } from './update'
+import { featureAtPath } from './target'
+import { childrenOf, type Feature, type KmlDocument } from './types'
 import { t } from '../i18n'
 
 // NetworkLink の取得・更新を行う。取得した文書は「派生エントリ」として kmlStore へ積み、
@@ -44,6 +48,11 @@ interface Controller {
   /** 最後の取得に使った表示範囲（変わっていなければ onStop で再取得しない） */
   lastViewKey?: string
   abort?: AbortController
+  /** NetworkLinkControl の cookie。次の取得の URL に付ける */
+  cookie?: string
+  /** NetworkLinkControl の minRefreshPeriod（秒）と、最後に取得した時刻。表示範囲の変化による再取得にも守らせる */
+  minPeriod?: number
+  fetchedAt?: number
   /** 現在の派生エントリ（更新のたびに作り替える） */
   derivedId?: string
   /** 領域の外へ出たので中止した（取得の失敗として扱わない） */
@@ -76,6 +85,128 @@ function archiveBase(base: LinkBase, proxied: boolean): LinkBase {
   if (kmzUrl) out.kmzUrl = kmzUrl
   if (base.proxied || proxied) out.proxied = true
   return out
+}
+
+/** 同じ地物か（id があれば id、無ければ名前と種類） */
+const sameFeature = (a: Feature | undefined, b: Feature | undefined) => !!a && !!b && a.kind === b.kind && (a.id || b.id ? a.id === b.id : a.name === b.name)
+
+/** doc の中身を持つ、新しい ID のエントリ。kml は doc の元になる KML */
+export function entryWithDoc(entry: KmlEntry, doc: KmlDocument, kml: string): KmlEntry {
+  // 中継して読んだ文書は、Update で足された画像などの参照も、中継を通す
+  const relayBase = entry.base?.proxied ? (entry.base.url ?? entry.base.kmzUrl) : undefined
+  const relayed = relayBase ? proxyHrefs(kml, relayBase, entry.files ?? {}) : null
+  if (relayed !== null) {
+    kml = relayed
+    doc = parseKml(relayed)
+  }
+  const name = entry.file?.name ?? 'update.kml'
+  const file = /\.kmz$/i.test(name) && entry.files ? new File([writeKmz(kml, entry.files) as BlobPart], name) : new File([kml], name.replace(/\.kmz$/i, '.kml'))
+  // レイヤー名が文書の名前そのままなら、Update で変わった名前に合わせる（付け直した名前は変えない）
+  const renamed = entry.doc && entry.name === entry.doc.root.name && doc.root.name ? doc.root.name : entry.name
+  return { ...entry, name: renamed, id: crypto.randomUUID(), doc, file, autoFly: false, lineage: entry.lineage ?? entry.id }
+}
+
+/**
+ * 表示中のエントリを、中身だけ変わったエントリに差し替える（Update の適用と、その取り消し）。
+ * 中の NetworkLink が変わっていなければ取り直さず、派生エントリ・取得状態・選択を引き継ぐ。視点は動かさない
+ */
+export function swapEntry(oldId: string, next: KmlEntry): void {
+  const store = useKmlStore.getState()
+  const old = store.entries.find((e) => e.id === oldId)
+  if (!old?.doc || !next.doc) return
+  const found = findNetworkLinks(next.doc)
+  const paths = new Map<string, FoundLink['path']>()
+  const dropped: Controller[] = []
+  // kmlStore の更新で sync が走る前に、管理を新しい ID へ付け替える
+  for (const [key, c] of [...controllers]) {
+    if (c.entryId !== oldId) continue
+    controllers.delete(key)
+    const same = found.filter((l) => sameFeature(l.feature, c.link.feature) && JSON.stringify(l.feature.link) === JSON.stringify(c.link.feature.link))
+    const match = same.find((l) => l.path.join('/') === c.link.path.join('/')) ?? same[0]
+    if (match && !controllers.has(linkKey(next.id, match.path))) {
+      paths.set(c.link.path.join('/'), match.path)
+      c.entryId = next.id
+      c.link = match
+      controllers.set(linkKey(next.id, match.path), c)
+    } else dropped.push(c)
+  }
+  for (const c of controllers.values()) if (c.derivedId === oldId) c.derivedId = next.id
+
+  const sel = store.selection
+  let selection: FoundLink['path'] | null = null
+  if (sel?.id === oldId) {
+    const before = featureAtPath(old.doc, sel.path)
+    if (sameFeature(featureAtPath(next.doc, sel.path), before)) selection = sel.path
+  }
+  store.swap(oldId, { ...next, swapped: true }, paths, selection)
+  for (const c of dropped) {
+    c.stopped = true
+    clearTimeout(c.timer)
+    clearTimeout(c.viewTimer)
+    c.abort?.abort()
+    if (c.derivedId) removeEntryTree(c.derivedId)
+  }
+}
+
+/** 読み込み中で、まだ対象の無い Update（同時に読み込んでいる文書が対象のことがある） */
+let pending: { source: string; files: KmlEntry['files']; control: LinkControl; changes: string }[] = []
+
+/**
+ * Update の対象 to（'#' を除いた URL か file:）の文書。
+ * - アーカイブ内の文書（file:）は、同じアーカイブ（files を共有する）に限る
+ * - URL はクエリまで比べる。to にクエリが無く一致が無ければ、パスの同じ文書が 1 通りだけのときに限り、それを対象にする
+ */
+export function updateTargets(entries: KmlEntry[], to: string, files: KmlEntry['files']): KmlEntry[] {
+  if (to.startsWith('file:')) return entries.filter((e) => e.files === files && (e.source === to || `file:${e.mainPath}` === to))
+  const exact = entries.filter((e) => (e.href ?? e.source) === to)
+  if (exact.length || to.includes('?')) return exact
+  const samePath = entries.filter((e) => e.source === to)
+  return new Set(samePath.map((e) => e.href ?? e.source)).size === 1 ? samePath : []
+}
+
+/** <Update> の targetHref の指す先（updateTargets に渡す形）。解決できなければ理由 */
+export function updateDestination(href: string, base: LinkBase, files: KmlEntry['files'], entries: KmlEntry[]): { to: string } | { reason: string } {
+  // アーカイブ内の文書から KMZ のメイン文書を指す場合（files には、メイン文書が入っていない）
+  if (base.dir !== undefined && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(href.trim())) {
+    const name = normalizeArchivePath(`${base.dir}/${href.trim().replace(/[?#].*$/, '')}`)
+    if (name && entries.some((e) => e.files === files && e.mainPath === name)) return { to: `file:${name}` }
+  }
+  const to = resolveHref(href, base, files, globalThis.location?.protocol)
+  if (to.kind === 'unresolved') return { reason: to.reason }
+  return { to: to.kind === 'url' ? to.url.replace(/#.*$/, '') : `file:${to.name}` }
+}
+
+/** source の文書に、changes を適用する。対象の文書が読み込まれていなければ false */
+function applyToSource(source: string, files: KmlEntry['files'], changes: string, control: LinkControl): boolean {
+  const targets = updateTargets(useKmlStore.getState().entries, source, files).filter((e) => e.doc)
+  /** 適用して内容が変わったエントリ。変わらなければ null */
+  const applyTo = (entry: KmlEntry): KmlEntry | null => {
+    const before = serializeKml(entry.doc!)
+    const result = applyUpdate(before, changes, control.namespaces)
+    for (const issue of result.issues) console.warn(`[Update] ${source}: ${issue}`)
+    if (!result.applied) return null
+    const doc = parseKml(result.kml)
+    // 同じ内容なら、描き直さない
+    return serializeKml(doc) === before ? null : entryWithDoc(entry, doc, result.kml)
+  }
+  for (const target of targets) {
+    // ツアーの AnimatedUpdate を適用中なら、戻し先（元の内容）にも適用する。停止しても、この更新は残る
+    const original = target.original && applyTo(target.original)
+    const next = applyTo(target) ?? (original ? entryWithDoc(target, target.doc!, serializeKml(target.doc!)) : null)
+    if (next) swapEntry(target.id, original ? { ...next, original } : next)
+  }
+  return targets.length > 0
+}
+
+function flushPending(): void {
+  const loading = [...controllers.values()].some((c) => c.loading)
+  const waiting = pending
+  pending = []
+  for (const p of waiting) {
+    if (applyToSource(p.source, p.files, p.changes, p.control)) continue
+    if (loading) pending.push(p)
+    else console.warn(`[Update] ${p.source}: 対象の文書が読み込まれていません`)
+  }
 }
 
 async function fetchResource(
@@ -142,22 +273,23 @@ async function load(c: Controller, first: boolean): Promise<void> {
   if (c.loading) return
   const store = useKmlStore.getState()
   const parent = store.entries.find((e) => e.id === c.entryId)
-  const key = linkKey(c.entryId, c.link.path)
+  // 取得している間に、Update の適用でエントリの ID が変わることがある
+  const key = () => linkKey(c.entryId, c.link.path)
   const link = c.link.feature.link
   if (!parent || !link?.href || c.stopped) return
 
   const depth = (parent.depth ?? 0) + 1
-  const prev = store.links[key]
+  const prev = store.links[key()]
   // Region で制御する NetworkLink: リージョンの外にいる間は取得せず、すでに取得した内容も外す
   if (!regionOpen(c)) {
     if (c.derivedId) removeEntryTree(c.derivedId)
     c.derivedId = undefined
-    store.setLink(key, { status: 'inactive', message: t('リージョンの外のため取得していません') })
+    store.setLink(key(), { status: 'inactive', message: t('リージョンの外のため取得していません') })
     return
   }
   c.loading = true
   c.cancelled = false
-  store.setLink(key, { ...prev, status: 'loading' })
+  store.setLink(key(), { ...prev, status: 'loading' })
   c.abort = new AbortController()
   const timeout = setTimeout(() => c.abort?.abort(), FETCH_TIMEOUT_MS)
   try {
@@ -193,14 +325,15 @@ async function load(c: Controller, first: boolean): Promise<void> {
       // 中継サーバーには、https へ引き上げる前の URL を渡す（http しか無いサーバーがある）
       const written = resolveHref(link.href, parent.base ?? {}, parent.files, undefined)
       const requested = written.kind === 'url' ? written.url : target.url
-      const url = buildLinkUrl(requested, link, { ...clientContext(), view: bbox }, useView)
+      const built = buildLinkUrl(requested, link, { ...clientContext(), view: bbox }, useView)
+      const url = appendQuery(built, c.cookie?.replace(/^[?&]/, '') ?? '')
       const refreshing = link.refreshMode === 'onInterval' || link.refreshMode === 'onExpire'
       const signal = c.abort.signal
       const r = await fetchQueue.enqueue(() => fetchResource(url, signal, refreshing), () => distanceToView(c), signal)
       file = r.file
       headers = r.headers
       // 相対参照は、書かれていたままの URL を基準にする
-      base = { url: requested }
+      base = r.proxied ? { url: requested, proxied: true } : { url: requested }
       if (r.proxied) proxiedFrom = requested
     }
 
@@ -239,8 +372,12 @@ async function load(c: Controller, first: boolean): Promise<void> {
     if (issues.length) console.warn(`[NetworkLink] ${link.href}: 仕様の検査で ${issues.length} 件`, issues.map((i) => `${i.rule} ${i.message}`))
     if (c.stopped || !useKmlStore.getState().entries.some((e) => e.id === c.entryId)) return
 
+    const control = readLinkControl(kml)
+    // Update だけの応答は、表示中の文書を書き換えるためのもの。派生エントリを置き換えると、書き換える対象が消える
+    const updateOnly = !!control?.updates.length && childrenOf(doc.root).length === 0 && useKmlStore.getState().entries.some((e) => e.id === c.derivedId)
+
     // 更新: 古い派生エントリ（と、その先の NetworkLink）を捨てて作り直す
-    if (c.derivedId) removeEntryTree(c.derivedId)
+    if (c.derivedId && !updateOnly) removeEntryTree(c.derivedId)
     const derived: KmlEntry = {
       id: crypto.randomUUID(),
       name: doc.root.name ?? c.link.feature.name ?? link.href,
@@ -254,22 +391,34 @@ async function load(c: Controller, first: boolean): Promise<void> {
       files: target.kind === 'file' ? parent.files : files,
       base: inArchive ? archiveBase(base, !!proxiedFrom) : base,
       source,
+      href: target.kind === 'url' ? target.url.replace(/#.*$/, '') : undefined,
+      mainPath: target.kind === 'url' ? read.main : undefined,
       parent: { id: c.entryId, path: c.link.path },
       // flyToView は NetworkLink を有効にしたとき（最初の 1 回）だけ
       autoFly: first && !c.everLoaded && c.link.feature.flyToView,
       depth,
     }
-    c.derivedId = derived.id
-    c.everLoaded = true
-    useKmlStore.getState().add(derived)
-    useKmlStore.getState().setLink(key, { status: 'loaded', fetchedAt: Date.now(), derivedId: derived.id })
-
-    const delay = nextRefreshDelayMs(link, headers)
+    if (!updateOnly) {
+      c.derivedId = derived.id
+      c.everLoaded = true
+      useKmlStore.getState().add(derived)
+    }
+    useKmlStore.getState().setLink(key(), { status: 'loaded', fetchedAt: Date.now(), derivedId: c.derivedId })
+    c.cookie = control?.cookie ?? c.cookie
+    c.minPeriod = control?.minRefreshPeriod ?? c.minPeriod
+    c.fetchedAt = Date.now()
+    for (const u of control?.updates ?? []) {
+      const dest = updateDestination(u.targetHref, derived.base ?? {}, derived.files, useKmlStore.getState().entries)
+      if ('reason' in dest) console.warn(`[Update] ${u.targetHref}: ${dest.reason}`)
+      else if (!applyToSource(dest.to, derived.files, u.changes, control!)) pending.push({ source: dest.to, files: derived.files, control: control!, changes: u.changes })
+    }
+    let delay = nextRefreshDelayMs(link, control?.expires ? { expires: control.expires } : headers)
+    if (delay !== undefined && control?.minRefreshPeriod) delay = Math.max(delay, control.minRefreshPeriod * 1000)
     if (delay !== undefined && !c.stopped) c.timer = setTimeout(() => void load(c, false), delay)
   } catch (err: unknown) {
     if (c.stopped) return
     if (c.cancelled) {
-      useKmlStore.getState().setLink(key, { status: 'inactive', message: t('リージョンの外へ出たため中止しました') })
+      useKmlStore.getState().setLink(key(), { status: 'inactive', message: t('リージョンの外へ出たため中止しました') })
       return
     }
     const aborted = err instanceof DOMException && err.name === 'AbortError'
@@ -279,13 +428,14 @@ async function load(c: Controller, first: boolean): Promise<void> {
       : proxyBase() ? t('（中継サーバーを通しても取得できませんでした。中継サーバーの URL と動作を確認してください）')
       : t('（取得できませんでした。相手のサーバーが CORS を許可していない、またはネットワークの問題の可能性があります。設定 ▸ 全般 の中継サーバーを使うと読めることがあります）')
     console.warn(`[NetworkLink] ${link.href}: ${msg}${hint}`)
-    useKmlStore.getState().setLink(key, { ...useKmlStore.getState().links[key], status: 'error', message: `${msg}${hint}` })
+    useKmlStore.getState().setLink(key(), { ...useKmlStore.getState().links[key()], status: 'error', message: `${msg}${hint}` })
     // 更新モードなら失敗しても次の周期でやり直す
     const delay = nextRefreshDelayMs(link)
     if (delay !== undefined) c.timer = setTimeout(() => void load(c, false), delay)
   } finally {
     clearTimeout(timeout)
     c.loading = false
+    flushPending()
   }
 }
 
@@ -343,7 +493,9 @@ export function startNetworkLinks(): () => void {
         if (key === c.lastViewKey) continue
         clearTimeout(c.viewTimer)
         const sec = link?.viewRefreshTime !== undefined && link.viewRefreshTime >= 0 ? link.viewRefreshTime : 4
-        c.viewTimer = setTimeout(() => void load(c, false), sec * 1000)
+        // サーバーの minRefreshPeriod より早くは取り直さない
+        const wait = c.minPeriod && c.fetchedAt ? c.fetchedAt + c.minPeriod * 1000 - Date.now() : 0
+        c.viewTimer = setTimeout(() => void load(c, false), Math.max(sec * 1000, wait))
       }
     }
   }

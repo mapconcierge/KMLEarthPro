@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+<NetworkLinkControl>
+<Update><targetHref>target.kml</targetHref>
+<Change><Placemark targetId="area"><name>area (updated)</name><Style><PolyStyle><color>ff0000ff</color></PolyStyle></Style></Placemark></Change>
+<Create><Folder targetId="folder"><Placemark id="new"><name>new point</name><Point><coordinates>139.9,35.7</coordinates></Point></Placemark></Folder></Create>
+<Delete><Placemark targetId="old"/></Delete>
+</Update>
+</NetworkLinkControl>
+</kml>

@@ -210,7 +210,7 @@ function Editor({ draft }: { draft: TourDraft }) {
   const preview = () => {
     const base: Tour = target.kind === 'edit' ? target.original : { kind: 'Tour', tag: draft.tag, visibility: true, open: false, items: [] }
     const { items } = writePlaylist(base, draft.entries, { ...ns })
-    void useKmlTourStore.getState().preview(draft.name, items, { resources: { ...entry?.resources, ...draft.resources }, baseUrl: entry?.base?.url })
+    void useKmlTourStore.getState().preview(draft.name, items, { resources: { ...entry?.resources, ...draft.resources }, baseUrl: entry?.base?.url, entryId: entry?.id })
   }
   const close = () => {
     useKmlTourStore.getState().stop()
@@ -338,7 +338,7 @@ function Editor({ draft }: { draft: TourDraft }) {
             )}
             {v.type === 'update' && (
               <>
-                <p className="tour-editor-note">{t('地物の変化は保存されますが、このアプリでは再生されません')}</p>
+                <p className="tour-editor-note">{t('地物の変化は、時間の終わりに切り替えて再生します（途中の補間はしません）')}</p>
                 <NumberField label={t('開始の遅れ（秒）')} value={v.delayedStart} min={0} onChange={(delayedStart) => setValue({ ...v, delayedStart })} />
                 <label>
                   {t('対象ファイル（targetHref。同じ文書なら空欄）')}

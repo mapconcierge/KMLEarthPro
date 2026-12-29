@@ -10,7 +10,7 @@ export interface Key {
   v: number[]
 }
 
-export type Step = { type: 'flyTo'; duration: number; mode: 'bounce' | 'smooth'; key?: Key } | { type: 'wait'; duration: number } | { type: 'pause' } | { type: 'sound'; href: string; delayedStart: number }
+export type Step = { type: 'flyTo'; duration: number; mode: 'bounce' | 'smooth'; key?: Key } | { type: 'wait'; duration: number } | { type: 'pause' } | { type: 'sound'; href: string; delayedStart: number } | { type: 'update'; targetHref: string; changes: string; delayedStart: number; duration: number }
 
 interface Segment {
   t0: number
@@ -29,6 +29,8 @@ export interface Timeline {
   pauses: number[]
   /** 音声（SoundCue）を鳴らし始める時刻（秒） */
   sounds: { at: number; href: string }[]
+  /** 文書の変更（AnimatedUpdate）を適用する時刻（秒）。時刻の順 */
+  updates: { at: number; targetHref: string; changes: string }[]
   duration: number
 }
 
@@ -56,11 +58,14 @@ export function buildTimeline(start: Key, steps: Step[]): Timeline {
   const segments: Segment[] = []
   const pauses: number[] = []
   const sounds: Timeline['sounds'] = []
+  const updates: Timeline['updates'] = []
   let current = start
   let t = 0
   for (const s of steps) {
     if (s.type === 'pause') pauses.push(t)
     else if (s.type === 'sound') sounds.push({ at: t + s.delayedStart, href: s.href })
+    // 連続的には変化させず、変化し終わる時刻に切り替える
+    else if (s.type === 'update') updates.push({ at: t + s.delayedStart + s.duration, targetHref: s.targetHref, changes: s.changes })
     else {
       if (s.type === 'flyTo' && s.key) {
         // 種類が違うときは、その区間だけ、どちらもカメラの姿勢で補間する（次の区間は、視点の種類のまま）
@@ -73,8 +78,9 @@ export function buildTimeline(start: Key, steps: Step[]): Timeline {
       t += s.duration
     }
   }
-  // 遅れて鳴り始める音声があれば、その時刻まで再生を続ける
-  return { start, segments, pauses, sounds, duration: Math.max(t, ...sounds.map((s) => s.at)) }
+  updates.sort((a, b) => a.at - b.at)
+  // 遅れて鳴り始める音声や、あとで適用する変更があれば、その時刻まで再生を続ける
+  return { start, segments, pauses, sounds, updates, duration: Math.max(t, ...sounds.map((s) => s.at), ...updates.map((u) => u.at)) }
 }
 
 /** 続けて飛ぶ smooth どうしは、速さがつながるようにする（Catmull-Rom の接線）。端では 0（静止から、静止へ） */

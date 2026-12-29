@@ -153,7 +153,9 @@ export function buildMergeTree(folderId: string, name: string, entries: KmlEntry
   for (const f of folders) if (f.parentId === folderId) children.push(buildMergeTree(f.id, f.name, entries, folders))
   for (const e of entries) {
     if (e.parent || e.status !== 'loaded' || !e.doc || folderOf(e) !== folderId) continue
-    children.push({ kind: 'layer', name: e.name, doc: e.doc, files: e.files })
+    // ツアーの AnimatedUpdate を適用して表示している文書は、元の内容をまとめる（保存・コピーに変化を含めない）
+    const o = e.original ?? e
+    children.push({ kind: 'layer', name: o.name, doc: o.doc!, files: o.files })
   }
   return { kind: 'folder', name, children }
 }

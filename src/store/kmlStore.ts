@@ -29,6 +29,10 @@ export interface KmlEntry {
   parent?: { id: string; path: FeaturePath }
   /** 取得元の識別子（URL からクエリを除いたもの、または `file:` + KMZ 内のパス）。循環参照の検出に使う */
   source?: string
+  /** URL から取得した文書の、書かれていたままの URL（クエリつき、'#' より後は除く）。Update の対象を見分ける */
+  href?: string
+  /** KMZ のメイン文書の名前（アーカイブ内の文書からの Update が、これを指せるようにする） */
+  mainPath?: string
   /** この文書内の相対 href を解決する基準 */
   base?: LinkBase
   /** 追加時にその文書へ飛ぶか（既定 true。NetworkLink の更新や flyToView=0 のときは false） */
@@ -39,6 +43,10 @@ export interface KmlEntry {
   hidden?: boolean
   /** 編集（replace）で ID が変わっても、一覧の同じ項目として扱うための、最初の ID（ツリーの開閉の引き継ぎに使う） */
   lineage?: string
+  /** ツアーの AnimatedUpdate を適用して表示している間の、元のエントリ（保存は元の内容。編集はできない） */
+  original?: KmlEntry
+  /** Update の適用・取り消しで差し替えたエントリ（CesiumJS は、描けるまで前の表示を残す） */
+  swapped?: boolean
   /** 「場所」パネルで入っているフォルダ（PanelFolder の ID。省略は「保留」）。同じフォルダ内の順序は entries の順 */
   folderId?: string
 }
@@ -149,6 +157,11 @@ interface KmlState {
    * 文書の構造・名前を変える編集は、位置（FeaturePath）で参照している各エンジンの描画・リンク管理を作り直すために、これを使う
    */
   replace: (oldId: string, entry: KmlEntry) => void
+  /**
+   * 文書の中身を差し替える（Update の適用）。replace と違い、NetworkLink の派生・取得状態・選択を引き継ぐ。
+   * paths は NetworkLink の位置の対応（古い位置 `0/1` → 新しい位置）。linkManager の swapEntry から使う
+   */
+  swap: (oldId: string, entry: KmlEntry, paths: Map<string, FeaturePath>, selection: FeaturePath | null) => void
   /** レイヤーの表示/非表示を切り替える。隠すときは、再表示で視点が飛ばないよう autoFly を切り、選択が配下なら解除する */
   setHidden: (id: string, hidden: boolean) => void
   registerFlyer: (engine: Engine, fn: Flyer | null) => void
@@ -213,6 +226,27 @@ export const useKmlStore = create<KmlState>((set) => ({
       return {
         entries: [...rest.slice(0, index), entry, ...rest.slice(index)],
         selection: s.selection && gone.has(s.selection.id) ? null : s.selection,
+      }
+    }),
+  swap: (oldId, entry, paths, selection) =>
+    set((s) => {
+      if (!s.entries.some((e) => e.id === oldId)) return {}
+      const links = Object.fromEntries(
+        Object.entries(s.links).flatMap(([key, state]) => {
+          const next = state.derivedId === oldId ? { ...state, derivedId: entry.id } : state
+          if (!key.startsWith(`${oldId}/`)) return [[key, next]]
+          const path = paths.get(key.slice(oldId.length + 1))
+          return path ? [[linkKey(entry.id, path), next]] : []
+        }),
+      )
+      return {
+        entries: s.entries.map((e) => {
+          if (e.id === oldId) return entry
+          if (e.parent?.id !== oldId) return e
+          return { ...e, parent: { id: entry.id, path: paths.get(e.parent.path.join('/')) ?? e.parent.path } }
+        }),
+        links,
+        selection: s.selection?.id !== oldId ? s.selection : selection && { id: entry.id, path: selection },
       }
     }),
   setHidden: (id, hidden) =>

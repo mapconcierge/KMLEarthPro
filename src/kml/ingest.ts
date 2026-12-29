@@ -25,7 +25,7 @@ export async function ingestKmlFile(file: File, folderId?: string): Promise<void
 
 /** ファイルを読んで、エントリの中身にする（一覧には足さない）。読めなければ例外 */
 export async function readKmlEntry(file: File) {
-  const { kml, resources, files } = await readKmlFile(file)
+  const { kml, resources, files, main } = await readKmlFile(file)
   const doc = parseKml(kml)
   if (doc.warnings.length) console.warn(`[KML] ${file.name}:`, doc.warnings)
   // 仕様上の制約の検査（描画は止めず、問題をコンソールへ出すだけ）
@@ -35,7 +35,7 @@ export async function readKmlEntry(file: File) {
   }
   // KMZ 内の文書は、NetworkLink の相対 href を同梱ファイルから解決する（dir はアーカイブ内のルート）
   const base = /\.kmz$/i.test(file.name) ? { dir: '' } : {}
-  return { name: doc.root.name ?? file.name, doc, resources, files, base, depth: 0 }
+  return { name: doc.root.name ?? file.name, doc, resources, files, mainPath: main, base, depth: 0 }
 }
 
 /**

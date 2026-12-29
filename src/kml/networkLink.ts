@@ -109,11 +109,16 @@ export function buildLinkUrl(url: string, link: Link, ctx: QueryContext, withVie
   const parts = [link.httpQuery, withView ? link.viewFormat : undefined]
     .filter((x): x is string => !!x && x.trim() !== '')
     .map((t) => substituteQuery(t.trim().replace(/^[?&]/, ''), ctx))
-  if (parts.length === 0) return url
+  return appendQuery(url, parts.join('&'))
+}
+
+/** url の問い合わせに query を足す（'#' より前に入れる。'#' より後はサーバーに送られない） */
+export function appendQuery(url: string, query: string): string {
+  if (!query) return url
   const hash = url.indexOf('#')
   const base = hash >= 0 ? url.slice(0, hash) : url
   const frag = hash >= 0 ? url.slice(hash) : ''
-  return `${base}${base.includes('?') ? '&' : '?'}${parts.join('&')}${frag}`
+  return `${base}${base.includes('?') ? '&' : '?'}${query}${frag}`
 }
 
 /** 次回の取得までのミリ秒。更新しない（onChange / never / 期限情報なし）なら undefined */

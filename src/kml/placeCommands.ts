@@ -4,6 +4,7 @@ import type { MenuItem } from '../components/KmlContextMenu'
 import { copyToClipboard, useClipboard } from '../store/clipboardStore'
 import { folderOf, PENDING_ID, useKmlStore, type KmlEntry } from '../store/kmlStore'
 import { resolveItem, usePlaceSelection, type PlaceSelection } from '../store/placeSelectionStore'
+import { useKmlTourStore } from '../store/kmlTourStore'
 import { useProperties } from '../store/propertiesStore'
 import { clipFromFeature, clipFromLayer, clipFromPanelFolder } from './clipboard'
 import { descendantCount, extractFeature, removeFeatureAt } from './doc-edit'
@@ -16,7 +17,7 @@ import { ingestKmlFile, KML_PATTERN, readKmlEntry } from './ingest'
 import { buildMergeTree, countLayers, mergeLayers, PENDING_NAME } from './merge'
 import { fileStamp, saveFeature, saveKml, saveMerged, type SaveFormat } from './save'
 import { featureAtPath, type FeaturePath } from './target'
-import type { Feature } from './types'
+import { childrenOf, type Feature } from './types'
 import { t } from '../i18n'
 
 export type PlaceTarget =
@@ -27,6 +28,37 @@ export type PlaceTarget =
 export function itemTarget(entry: KmlEntry, path: FeaturePath): PlaceTarget | null {
   const feature = entry.doc && featureAtPath(entry.doc, path)
   return feature ? { kind: 'item', entry, path, feature } : null
+}
+
+/**
+ * ツアーの AnimatedUpdate を適用して表示している文書は、ツアーを止めて元の内容に戻してから操作する（変化は保存・編集に含めない）。
+ * 元の内容に、対象の地物が無ければ null
+ */
+export function restored(target: PlaceTarget): PlaceTarget | null {
+  if (target.kind !== 'item' || !target.entry.original) return target
+  const { id } = target.entry.original
+  useKmlTourStore.getState().stop()
+  const entry = useKmlStore.getState().entries.find((e) => e.id === id)
+  if (!entry?.doc) return null
+  if (!target.path.length) return itemTarget(entry, [])
+  // 一時的な位置は、元の文書では別の地物のことがある。id があれば id で、無ければ同じ内容の地物だけを対象にする
+  if (target.feature.id) {
+    const path = pathById(entry.doc.root, target.feature.id)
+    return path && itemTarget(entry, path)
+  }
+  const same = featureAtPath(entry.doc, target.path)
+  return same && JSON.stringify(same) === JSON.stringify(target.feature) ? itemTarget(entry, target.path) : null
+}
+
+/** id の地物の位置 */
+function pathById(f: Feature, id: string): FeaturePath | null {
+  if (f.id === id) return []
+  const children = childrenOf(f)
+  for (let i = 0; i < children.length; i++) {
+    const rest = pathById(children[i], id)
+    if (rest) return [i, ...rest]
+  }
+  return null
 }
 
 /** 選択を、操作の対象にする */
@@ -59,7 +91,9 @@ function draftTarget(target: PlaceTarget | null) {
 
 export const canAdd = (target: PlaceTarget | null) => !!draftTarget(target)
 
-export function add(kind: AddKind, target: PlaceTarget | null): void {
+export function add(kind: AddKind, chosen: PlaceTarget | null): void {
+  const target = chosen && restored(chosen)
+  if (chosen && !target) return
   const to = draftTarget(target)
   if (!to) return
   if (kind === 'folder') {
@@ -105,7 +139,9 @@ export function canCopy(target: PlaceTarget | null): boolean {
   return !!target && (target.kind === 'item' || layerCount(target.id) > 0)
 }
 
-export function copy(target: PlaceTarget): void {
+export function copy(chosen: PlaceTarget): void {
+  const target = restored(chosen)
+  if (!target) return
   const { entries, folders } = useKmlStore.getState()
   if (target.kind === 'folder') copyToClipboard(clipFromPanelFolder(target.id, folderName(target.id), entries, folders))
   else copyToClipboard(target.path.length ? clipFromFeature(target.entry, target.path) : clipFromLayer(target.entry))
@@ -115,7 +151,9 @@ export function canPaste(target: PlaceTarget | null): boolean {
   return !!useClipboard.getState().clip && (!target || !isReadOnly(target))
 }
 
-export function paste(target: PlaceTarget | null): void {
+export function paste(chosen: PlaceTarget | null): void {
+  const target = chosen && restored(chosen)
+  if (chosen && !target) return
   if (!target || target.kind === 'folder') {
     const id = target?.id ?? PENDING_ID
     if (pasteIntoPanelFolder(id)) usePlaceSelection.getState().setFolderOpen(id, true)
@@ -131,8 +169,9 @@ export function canRemove(target: PlaceTarget | null): boolean {
 
 const NOTE = '（読み込んだ内容が地図と一覧から外れます。元のファイルは変わりません）'
 
-export function remove(target: PlaceTarget): void {
-  if (!canRemove(target)) return
+export function remove(chosen: PlaceTarget): void {
+  const target = restored(chosen)
+  if (!target || !canRemove(target)) return
   if (target.kind === 'folder') {
     const n = layerCount(target.id)
     const msg = n > 0 ? t('「{0}」と、中の {1} 件のレイヤーを削除しますか？', folderName(target.id), n) : t('「{0}」を削除しますか？', folderName(target.id))
@@ -155,8 +194,9 @@ export function canClearContents(target: PlaceTarget | null): boolean {
   return !target.entry.parent && (target.feature.kind === 'Folder' || target.feature.kind === 'Document') && target.feature.children.length > 0
 }
 
-export function clearContents(target: PlaceTarget): void {
-  if (!canClearContents(target)) return
+export function clearContents(chosen: PlaceTarget): void {
+  const target = restored(chosen)
+  if (!target || !canClearContents(target)) return
   if (target.kind === 'folder') {
     const n = layerCount(target.id)
     if (window.confirm(t('{0}フォルダ内の {1} 件のレイヤー（作ったフォルダの中も含む）をすべて削除しますか？\n（フォルダは残ります。読み込んだ内容が地図と一覧から外れます。元のファイルは変わりません）', folderName(target.id), n))) clearFolderLayers(target.id)
@@ -180,7 +220,9 @@ export function clearAll(): void {
 
 export const canSave = (target: PlaceTarget | null) => !!target && (target.kind === 'folder' || !!target.entry.doc)
 
-export function save(target: PlaceTarget, format: SaveFormat): void {
+export function save(chosen: PlaceTarget, format: SaveFormat): void {
+  const target = restored(chosen)
+  if (!target) return
   if (target.kind === 'folder') {
     const { entries, folders } = useKmlStore.getState()
     const name = folderName(target.id)
@@ -195,7 +237,9 @@ export function save(target: PlaceTarget, format: SaveFormat): void {
   }
 }
 
-export function openProperties(target: PlaceTarget): void {
+export function openProperties(chosen: PlaceTarget): void {
+  const target = restored(chosen)
+  if (!target) return
   const props = useProperties.getState()
   if (target.kind === 'folder') return props.open({ kind: 'folder', id: target.id })
   if (!target.path.length) return props.open({ kind: 'layer', entryId: target.entry.id })

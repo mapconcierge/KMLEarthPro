@@ -42,4 +42,10 @@ describe('Ctrl＋ドラッグ', () => {
   it('本当の右ボタン（buttons に右ボタンのビット）は、エンジンに任せる', async () => {
     expect(await drag([['pointerdown', 2, 2], ['pointermove', -1, 2], ['pointerup', 2, 0], ['mousedown', 2, 2], ['mousemove', 0, 2], ['mouseup', 2, 0]])).toBe(0)
   })
+  it('カメラの状態が取れなかったドラッグのあとも、次のドラッグは動く', async () => {
+    const engine = useEngineStore.getState().engine
+    useCameraStore.setState((st) => ({ access: { ...st.access, [engine]: { get: () => null, set: vi.fn() } as unknown as CameraAccess } }))
+    document.querySelector('canvas')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2, buttons: 1, ctrlKey: true }))
+    expect(await drag([['mousedown', 2, 1], ['mousemove', 0, 1], ['pointerup', 0, 0]])).toBeGreaterThan(0)
+  })
 })

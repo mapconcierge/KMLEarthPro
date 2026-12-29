@@ -32,7 +32,7 @@ function drag(e: MouseEvent, action: DragAction, access: CameraAccess, finished:
   const area = canvas.closest<HTMLElement>('.map-area')!
   const rect = area.getBoundingClientRect()
   const start = access.get()
-  if (!start) return
+  if (!start) return finished()
   const engine = useEngineStore.getState().engine
   // 見上げる操作は、MapLibre では水平の手前まで
   const maxLook = engine === '2d-maplibre' ? -5 : 60

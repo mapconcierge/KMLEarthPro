@@ -99,3 +99,31 @@ test('別の文書を書き換えるツアーは、ツアーのある文書の�
   await page.getByRole('button', { name: /別の文書を書き換える/ }).click()
   await expect.poll(() => names(page), { timeout: 30_000 }).toContain('after')
 })
+
+test('親の文書とその先の文書の両方を書き換えても、親子関係が保たれる', async ({ page }) => {
+  const doc = (body: string) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document>${body}</Document></kml>`
+  const mark = (id: string) => `<Placemark id="${id}"><name>${id} before</name><Point><coordinates>139,35</coordinates></Point></Placemark>`
+  const files: Record<string, string> = {
+    'parent.kml': doc(`<name>parent</name>${mark('p')}<NetworkLink><Link><href>child.kml</href></Link></NetworkLink>`),
+    'child.kml': doc(`<name>child</name>${mark('c')}`),
+  }
+  await page.route(`${BASE}**`, (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: files[new URL(route.request().url()).pathname.slice(1)] }))
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro?.camera.getState().access['2d-maplibre']?.get(), null, { timeout: 90_000 })
+  const change = (file: string, id: string) => `<gx:AnimatedUpdate><Update><targetHref>${BASE}${file}</targetHref><Change><Placemark targetId="${id}"><name>${id} after</name></Placemark></Change></Update></gx:AnimatedUpdate>`
+  await dropText(page, 'both.kml', doc(`<name>tour</name><NetworkLink><Link><href>${BASE}parent.kml</href></Link></NetworkLink><gx:Tour><name>両方を書き換える</name><gx:Playlist>${change('parent.kml', 'p')}${change('child.kml', 'c')}<gx:Wait><gx:duration>20</gx:duration></gx:Wait></gx:Playlist></gx:Tour>`))
+  await expect.poll(() => names(page), { timeout: 30_000 }).toEqual(expect.arrayContaining(['p before', 'c before']))
+  /** 親の ID が、一覧に無い派生エントリの数 */
+  const orphans = () =>
+    page.evaluate(() => {
+      const { entries } = (window as any).__kmlEarthPro.debug['kml-store']()
+      return entries.filter((e: any) => e.parent && !entries.some((p: any) => p.id === e.parent.id)).length
+    })
+  await page.getByRole('button', { name: 'フォルダ一覧を開く' }).click()
+  await page.getByRole('button', { name: /両方を書き換える/ }).click()
+  await expect.poll(() => names(page), { timeout: 30_000 }).toEqual(expect.arrayContaining(['p after', 'c after']))
+  expect(await orphans()).toBe(0)
+  await page.getByRole('group', { name: 'ツアー' }).getByRole('button', { name: '停止', exact: true }).click()
+  await expect.poll(() => names(page)).toEqual(expect.arrayContaining(['p before', 'c before']))
+  expect(await orphans()).toBe(0)
+})

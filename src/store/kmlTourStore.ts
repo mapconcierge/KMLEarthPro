@@ -209,8 +209,8 @@ export const useKmlTourStore = create<State>((set, get) => {
     const current = useKmlStore.getState().entries.find((e) => e.id === target.currentId)
     if (!current) return
     swapping = true
-    // 再生中に変えた一覧の状態（表示・入っているフォルダ）は、引き継ぐ
-    const entry = { ...next, hidden: current.hidden, folderId: current.folderId, autoFly: false }
+    // 再生中に変えた一覧の状態（表示・入っているフォルダ）と、いまの親（親の差し替えで ID が変わる）は、引き継ぐ
+    const entry = { ...next, hidden: current.hidden, folderId: current.folderId, parent: current.parent, autoFly: false }
     swapEntry(current.id, entry)
     follow(current.id, entry)
     target.currentId = entry.id

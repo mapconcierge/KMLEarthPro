@@ -86,3 +86,14 @@ describe('Change で足した要素', () => {
     expect(out.kml).toContain('5,6 7,8')
   })
 })
+
+describe('SchemaData の Change', () => {
+  it('schemaUrl の同じ組だけを置き換え、ほかの組は残す', () => {
+    const data = (url: string, v: string) => `<SchemaData schemaUrl="${url}"><SimpleData name="n">${v}</SimpleData></SchemaData>`
+    const src = kml(`<Document><Placemark id="p"><ExtendedData>${data('#a', '1')}${data('#b', '2')}</ExtendedData></Placemark></Document>`)
+    const out = applyUpdate(src, `<Change><Placemark targetId="p"><ExtendedData>${data('#a', '9')}</ExtendedData></Placemark></Change>`)
+    expect(out.kml).toContain('>9<')
+    expect(out.kml).toContain('#b')
+    expect(out.kml).toContain('>2<')
+  })
+})

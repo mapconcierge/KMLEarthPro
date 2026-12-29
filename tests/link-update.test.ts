@@ -89,3 +89,23 @@ describe('Update の対象の見分け方', () => {
     expect(ids(updateTargets(list.slice(0, 1), 'https://t.test/d.kml', {}))).toEqual(['a'])
   })
 })
+
+describe('minRefreshPeriod', () => {
+  it('表示範囲の変化による再取得も、下限より早くしない', async () => {
+    let n = 0
+    vi.stubGlobal('fetch', async () => {
+      n++
+      return new Response(kml('<NetworkLinkControl><minRefreshPeriod>60</minRefreshPeriod></NetworkLinkControl><Document/>'))
+    })
+    useKmlStore.setState({ entries: [], links: {}, view: null })
+    stop = startNetworkLinks()
+    const root = kml(`<Document><NetworkLink><Link><href>${BASE}v.kml</href><viewRefreshMode>onStop</viewRefreshMode><viewRefreshTime>0</viewRefreshTime></Link></NetworkLink></Document>`)
+    const view = (west: number) => ({ west, south: 0, east: west + 1, north: 1, widthPx: 100, heightPx: 100 })
+    useKmlStore.getState().setView(view(0))
+    useKmlStore.getState().add({ id: 'root', name: 'root', status: 'loaded', doc: parseKml(root) })
+    await vi.waitFor(() => expect(useKmlStore.getState().links['root/0']?.status).toBe('loaded'))
+    useKmlStore.getState().setView(view(10))
+    await new Promise((r) => setTimeout(r, 200))
+    expect(n).toBe(1)
+  })
+})

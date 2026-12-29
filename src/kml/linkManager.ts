@@ -50,6 +50,9 @@ interface Controller {
   abort?: AbortController
   /** NetworkLinkControl の cookie。次の取得の URL に付ける */
   cookie?: string
+  /** NetworkLinkControl の minRefreshPeriod（秒）と、最後に取得した時刻。表示範囲の変化による再取得にも守らせる */
+  minPeriod?: number
+  fetchedAt?: number
   /** 現在の派生エントリ（更新のたびに作り替える） */
   derivedId?: string
   /** 領域の外へ出たので中止した（取得の失敗として扱わない） */
@@ -387,6 +390,8 @@ async function load(c: Controller, first: boolean): Promise<void> {
     }
     useKmlStore.getState().setLink(key(), { status: 'loaded', fetchedAt: Date.now(), derivedId: c.derivedId })
     c.cookie = control?.cookie ?? c.cookie
+    c.minPeriod = control?.minRefreshPeriod ?? c.minPeriod
+    c.fetchedAt = Date.now()
     for (const u of control?.updates ?? []) {
       const to = resolveHref(u.targetHref, derived.base ?? {}, derived.files, globalThis.location?.protocol)
       if (to.kind === 'unresolved') console.warn(`[Update] ${u.targetHref}: ${to.reason}`)
@@ -476,7 +481,9 @@ export function startNetworkLinks(): () => void {
         if (key === c.lastViewKey) continue
         clearTimeout(c.viewTimer)
         const sec = link?.viewRefreshTime !== undefined && link.viewRefreshTime >= 0 ? link.viewRefreshTime : 4
-        c.viewTimer = setTimeout(() => void load(c, false), sec * 1000)
+        // サーバーの minRefreshPeriod より早くは取り直さない
+        const wait = c.minPeriod && c.fetchedAt ? c.fetchedAt + c.minPeriod * 1000 - Date.now() : 0
+        c.viewTimer = setTimeout(() => void load(c, false), Math.max(sec * 1000, wait))
       }
     }
   }

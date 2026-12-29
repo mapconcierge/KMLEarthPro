@@ -66,6 +66,7 @@ const WHOLE = new Set(['description', 'MultiGeometry'])
 function keyOf(el: Element): string {
   if (el.localName === 'Data' || el.localName === 'SimpleData') return `${el.localName}:${el.getAttribute('name')}`
   if (el.localName === 'Pair') return `Pair:${textOf(el, 'key')}`
+  if (el.localName === 'SchemaData') return `SchemaData:${el.getAttribute('schemaUrl')}`
   // gx:altitudeMode と altitudeMode は、同じ指定の場所
   return el.localName
 }

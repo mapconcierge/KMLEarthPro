@@ -86,3 +86,16 @@ for (const engine of ENGINES) {
     await expect(player).toBeVisible()
   })
 }
+
+test('別の文書を書き換えるツアーは、ツアーのある文書の名前空間で読む', async ({ page }) => {
+  const doc = (body: string, ns = '') => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"${ns}><Document>${body}</Document></kml>`
+  await page.route(`${BASE}**`, (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: doc('<name>target</name><Placemark id="p"><name>before</name><Point><coordinates>139,35</coordinates></Point></Placemark>') }))
+  await page.goto('./')
+  await page.waitForFunction(() => (window as any).__kmlEarthPro?.camera.getState().access['2d-maplibre']?.get(), null, { timeout: 90_000 })
+  const tour = `<name>tour</name><NetworkLink><Link><href>${BASE}t.kml</href></Link></NetworkLink><gx:Tour><name>別の文書を書き換える</name><gx:Playlist><gx:AnimatedUpdate><Update><targetHref>${BASE}t.kml</targetHref><Change><Placemark targetId="p"><name>after</name><atom:author><atom:name>x</atom:name></atom:author></Placemark></Change></Update></gx:AnimatedUpdate><gx:Wait><gx:duration>20</gx:duration></gx:Wait></gx:Playlist></gx:Tour>`
+  await dropText(page, 'ns.kml', doc(tour, ' xmlns:atom="http://www.w3.org/2005/Atom"'))
+  await expect.poll(() => names(page), { timeout: 30_000 }).toContain('before')
+  await page.getByRole('button', { name: 'フォルダ一覧を開く' }).click()
+  await page.getByRole('button', { name: /別の文書を書き換える/ }).click()
+  await expect.poll(() => names(page), { timeout: 30_000 }).toContain('after')
+})

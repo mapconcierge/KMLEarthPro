@@ -76,7 +76,7 @@ const audios = new Map<number, HTMLAudioElement>()
 interface UpdateTarget {
   original: KmlEntry
   currentId: string
-  ops: { at: number; changes: string }[]
+  ops: { at: number; changes: string; namespaces?: Record<string, string> }[]
   /** 適用済みの数と、その結果の KML */
   applied: number
   kml: string
@@ -115,7 +115,8 @@ function prepareUpdates(timeline: Timeline, sourceId: string | null | undefined)
     }
     let target = targets.find((x) => x.original.id === entry.id)
     if (!target) targets.push((target = { original: entry, currentId: entry.id, ops: [], applied: 0, kml: '' }))
-    target.ops.push({ at: u.at, changes: u.changes })
+    // 中身の名前空間の接頭辞は、ツアーのある文書で宣言されている
+    target.ops.push({ at: u.at, changes: u.changes, namespaces: source?.doc?.namespaces })
   }
 }
 
@@ -232,7 +233,7 @@ export const useKmlTourStore = create<State>((set, get) => {
       const doc0 = target.original.doc!
       let kml = target.kml || serializeKml(doc0)
       for (const op of target.ops.slice(target.applied, count)) {
-        const result = applyUpdate(kml, op.changes, doc0.namespaces)
+        const result = applyUpdate(kml, op.changes, { ...doc0.namespaces, ...op.namespaces })
         for (const issue of result.issues) console.warn(`[Tour] ${issue}`)
         kml = result.kml
       }

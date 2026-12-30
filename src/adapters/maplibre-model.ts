@@ -102,6 +102,12 @@ export function createMapLibreModels(map: MlMap): ModelRenderer {
   }
 
   let wanted: ModelInstance[] = []
+  // isStyleLoaded() はタイルの読み込みも待つので、使わない（タイルが返らないと、モデルが出ないままになる）
+  let styled = false
+  map.once('style.load', () => {
+    styled = true
+    apply()
+  })
   const apply = () => {
     if (!THREE || !map.style) return
     for (const id of [...items.keys()]) if (!wanted.some((w) => w.id === id && w.url === items.get(id)!.instance.url)) remove(id)
@@ -126,8 +132,7 @@ export function createMapLibreModels(map: MlMap): ModelRenderer {
       lib ??= import('./three-lib')
       void lib.then((m) => {
         THREE = m
-        if (map.isStyleLoaded() || map.getLayer(LAYER_ID)) apply()
-        else map.once('idle', apply)
+        if (styled) apply() // まだなら、下の style.load で反映する
       })
     },
   }

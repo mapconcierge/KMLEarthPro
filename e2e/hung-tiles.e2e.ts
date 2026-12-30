@@ -41,6 +41,6 @@ test('タイルが返ってこなくても、3D モデルのレイヤーを足�
   await page.locator('.map-view').waitFor()
   await dropBytes(page, 'model.kmz', Buffer.from(MODEL))
   await expect
-    .poll(() => page.evaluate(() => !!(window as any).__kmlEarthPro.debug['maplibre-map']?.()?.getLayer('kml-models')), { timeout: 30_000 })
+    .poll(() => page.evaluate(() => !!(window as any).__kmlEarthPro.debug['maplibre-map']?.()?.getLayer('kml-models')), { timeout: 60_000 })
     .toBe(true)
 })

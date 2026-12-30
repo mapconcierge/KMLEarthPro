@@ -32,8 +32,9 @@ const tileXY = (lng: number, lat: number, z: number) => {
   return { x, y }
 }
 
-/** 応答の無い取得を打ち切るまでの時間。待ち続けると、高さを待つ描画（3D モデルなど）が出ないままになる */
-const FETCH_TIMEOUT_MS = 8000
+/** 応答の無い取得を打ち切るまでの時間。待ち続けると、高さを待つ描画（3D モデルなど）が出ないままになる。
+ * 遅い回線の応答は受け取れるように、長めにする（短いと、ジオイド高や地表の高さが取れず、高度がずれる） */
+const FETCH_TIMEOUT_MS = 30_000
 const timeout = () => ({ signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
 
 async function decode(url: string): Promise<Pixels | null> {

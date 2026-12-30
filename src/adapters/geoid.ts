@@ -32,9 +32,13 @@ const tileXY = (lng: number, lat: number, z: number) => {
   return { x, y }
 }
 
+/** 応答の無い取得を打ち切るまでの時間。待ち続けると、高さを待つ描画（3D モデルなど）が出ないままになる */
+const FETCH_TIMEOUT_MS = 8000
+const timeout = () => ({ signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+
 async function decode(url: string): Promise<Pixels | null> {
   try {
-    const res = await fetch(url)
+    const res = await fetch(url, timeout())
     if (!res.ok) return null
     const bmp = await createImageBitmap(await res.blob())
     const c = new OffscreenCanvas(bmp.width, bmp.height)
@@ -51,10 +55,13 @@ async function decode(url: string): Promise<Pixels | null> {
 const elev = (p: Pixels, i: number) => p.data[i] * 256 + p.data[i + 1] + p.data[i + 2] / 256 - 32768
 
 async function orthoUrl(z: number, x: number, y: number): Promise<string | null> {
-  orthoTemplate ??= fetch(MAPTERHORN_TILEJSON)
+  orthoTemplate ??= fetch(MAPTERHORN_TILEJSON, timeout())
     .then((r) => r.json() as Promise<{ tiles?: string[] }>)
     .then((j) => j.tiles?.[0] ?? null)
-    .catch(() => null)
+    .catch(() => {
+      orthoTemplate = undefined // 次の機会にやり直す
+      return null
+    })
   const t = await orthoTemplate
   return t ? t.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)) : null
 }

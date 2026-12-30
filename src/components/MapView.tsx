@@ -134,7 +134,8 @@ export default function MapView() {
 
     const detachModels = attachModels(createMapLibreModels(map))
 
-    map.on('load', () => {
+    // 'load' は最初の画面のタイルがそろうまで発火しない。タイルが返らなくても使えるよう、スタイルの定義が読めた時点で準備する
+    map.once('style.load', () => {
       baseLayers = captureBaseLayers(map)
       applyBasemap() // 読み込み前にチェックが外されていた場合
       // EOxCloudless 2025: スタイルの最下層に敷く（OpenFreeMap のレイヤーは、この上。ベースマップの切り替えの対象にはしない）
@@ -370,7 +371,7 @@ export default function MapView() {
         )
       })
     }
-    // isStyleLoaded() はタイル読み込み中に false を返し続けるため、初回の load を基準にする。
+    // isStyleLoaded() と 'load' はタイルの読み込みを待つので、初回の style.load を基準にする。
     // （未ロードのまま return すると、次に store が変わるまで KML が描かれず飛行もしない）
     let ready = false
     // Region（Lod）による表示切替: 表示範囲が変わるたびに、見える Placemark だけを地図のソースへ入れ直す。
@@ -476,7 +477,7 @@ export default function MapView() {
         }
       }
     }
-    map.on('load', () => {
+    map.once('style.load', () => {
       // 初期カメラは、表示領域の高さが確定したこの時点の値で置き直す（コンストラクタの時点では未確定のことがある）
       if (map.getZoom() === initial.zoom) {
         const v = poseToCenterZoom(INITIAL_POSE, map.getContainer().clientHeight)

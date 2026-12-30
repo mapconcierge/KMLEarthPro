@@ -43,6 +43,17 @@ describe('読み込んだ文書への移動の持ち越し', () => {
     expect(isFlyPending('b')).toBe(true)
   })
 
+  it('親を隠すと、配下の文書への移動も取り消す。隠した親の下に読み込んでも対象にしない', () => {
+    const child = entry('c', { parent: { id: 'p', path: '0' } } as Partial<KmlEntry>)
+    put(entry('p', { autoFly: false }), child)
+    expect(isFlyPending('c')).toBe(true)
+    put(entry('p', { autoFly: false, hidden: true }), child)
+    expect(isFlyPending('c')).toBe(false)
+    put(entry('p', { autoFly: false, hidden: true }))
+    put(entry('p', { autoFly: false, hidden: true }), child)
+    expect(isFlyPending('c')).toBe(false)
+  })
+
   it('新しい文書に着いたら、前の文書への移動は持ち越さない', () => {
     put(entry('a'))
     put(entry('a'), entry('b'))

@@ -1,6 +1,6 @@
 import { CAMERA_SHORTCUTS, isEditableTarget } from './cameraShortcuts'
 import { useEngineStore, type Engine } from './engineStore'
-import { useKmlStore, userFly, type KmlEntry } from './kmlStore'
+import { isEntryHidden, useKmlStore, userFly, type KmlEntry } from './kmlStore'
 
 /**
  * 読み込んだ文書への視点移動のうち、まだ着いていないもの。移動の前や途中でエンジンを切り替えても失われないよう、
@@ -9,18 +9,19 @@ import { useKmlStore, userFly, type KmlEntry } from './kmlStore'
 const waiting = new Map<string, string>() // エントリの id → 系統（編集で id が変わっても追う）
 
 const lineageOf = (e: KmlEntry) => e.lineage ?? e.id
-const ready = (e: KmlEntry) => e.status === 'loaded' && !!e.doc && e.autoFly !== false && !e.hidden
+const ready = (e: KmlEntry) => e.status === 'loaded' && !!e.doc && e.autoFly !== false
 
 useKmlStore.subscribe((state, prev) => {
   if (state.entries === prev.entries) return
   for (const [id, lineage] of [...waiting]) {
     const now = state.entries.find((e) => e.id === id) ?? state.entries.find((e) => lineageOf(e) === lineage)
-    if (now?.id === id && !now.hidden) continue
+    const shown = now && !isEntryHidden(state.entries, now.id) // 親を隠した文書（NetworkLink の先）も取り消す
+    if (shown && now.id === id) continue
     waiting.delete(id)
-    if (now && !now.hidden) waiting.set(now.id, lineage)
+    if (shown) waiting.set(now.id, lineage)
   }
   const before = new Set(prev.entries.filter(ready).map((e) => e.id))
-  for (const e of state.entries) if (ready(e) && !before.has(e.id)) waiting.set(e.id, lineageOf(e))
+  for (const e of state.entries) if (ready(e) && !before.has(e.id) && !isEntryHidden(state.entries, e.id)) waiting.set(e.id, lineageOf(e))
 })
 
 export const isFlyPending = (id: string) => waiting.has(id)

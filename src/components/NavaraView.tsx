@@ -4,6 +4,7 @@ import ThreeView, { geodeticToVector3, TERRARIUM_ELEVATION_DECODER, type Source 
 import { DefaultPlugin, type DefaultDescriptions } from '@navaramap/three-default-plugin'
 import { daylightDate } from '../adapters/daylight'
 import { addKmlToNavara, addNavaraHighlight, flyToNavaraView, removeKmlFromNavara, setNavaraVisibleKeys, type NavaraKml } from '../adapters/navara-kml'
+import { lateIconRedraw } from '../adapters/icon-wait'
 import { navaraRegionView } from '../adapters/navara-view'
 import { geoidHeight } from '../adapters/geoid'
 import { attachModels } from '../adapters/model-controller'
@@ -452,6 +453,19 @@ export default function NavaraView({ visible }: Props) {
         viewTimer = setTimeout(onMoved, 400)
       })
       const redrawn = new Set<string>()
+      // 遅れて届いたアイコンは、その文書を外して描き直す（視点は動かさない）
+      const lateIcons = lateIconRedraw(
+        (id) => {
+          const k = rendered[id]
+          if (!k || k === pending) return false // 描いている途中（描き終えたら flush する）
+          removeKmlFromNavara(view, k)
+          delete rendered[id]
+          delete lastKeys[id]
+          redrawn.add(id)
+          return true
+        },
+        () => syncKml(),
+      )
       const syncKml = () => {
         const entries = visibleEntries(useKmlStore.getState().entries)
         for (const e of entries) {
@@ -470,7 +484,7 @@ export default function NavaraView({ visible }: Props) {
               })
             : Promise.resolve(e.doc)
           )
-            .then((doc) => addKmlToNavara(view, doc!, e.resources, e.base?.url))
+            .then((doc) => addKmlToNavara(view, doc!, e.resources, e.base?.url, lateIcons.for(e.id)))
             .then((k) => {
               if (!visibleEntries(useKmlStore.getState().entries).some((x) => x.id === e.id)) {
                 removeKmlFromNavara(view, k)
@@ -479,7 +493,8 @@ export default function NavaraView({ visible }: Props) {
               }
               rendered[e.id] = k
               applyRegions()
-              if (!redrawn.delete(e.id) && isFlyPending(e.id)) flyToKml(e.id) // 地形の切り替えによる描き直しでは、視点を動かさない
+              if (!redrawn.delete(e.id) && isFlyPending(e.id)) flyToKml(e.id) // 地形の切り替えやアイコンの到着による描き直しでは、視点を動かさない
+              lateIcons.flush()
             })
             .catch((err: unknown) => {
               delete rendered[e.id]

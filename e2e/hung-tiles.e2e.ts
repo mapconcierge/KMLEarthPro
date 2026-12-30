@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate'
 import { readFileSync } from 'node:fs'
+import { test as defaults } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { countColors, dropBytes, dropText, poseOf, type Corners } from './helpers'
 
@@ -12,12 +13,14 @@ const MODEL = zipSync({
 })
 const BOX_A: Corners = [[139.76, 35.684], [139.766, 35.684], [139.766, 35.68], [139.76, 35.68]]
 
-// 背景地図・地形のタイルと、高さを読む DEM タイル
-const HUNG = /tiles\.openfreemap\.org\/(planet|natural_earth)\/|tiles\.mapterhorn\.com\/\d|terrain\.reearth\.land\/mapterhorn/
+// 背景地図（既定の EOxCloudless を含む）・地形のタイルと、高さを読む DEM タイル
+const HUNG = /tiles\.openfreemap\.org\/(planet|natural_earth)\/|tiles\.mapterhorn\.com\/\d|terrain\.reearth\.land\/mapterhorn|tiles\.maps\.eox\.at\//
 
 test.use({ serviceWorkers: 'block' }) // タイルの要求を page.route で止めるため
+defaults.use({ serviceWorkers: 'block' })
 
-test('タイルが返ってこなくても、読み込んだ KML へ移動して描く', async ({ page }) => {
+// test は背景を OpenFreeMap にそろえる。defaults は、利用者が最初に見る既定の背景（EOxCloudless）のまま
+for (const [label, run] of [['OpenFreeMap', test], ['既定の EOxCloudless', defaults]] as const) run(`タイルが返ってこなくても、読み込んだ KML へ移動して描く（${label}）`, async ({ page }) => {
   let held = 0
   // 応答も失敗も返さない（回線が詰まった状態）
   await page.context().route(HUNG, () => { held++ })

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useEngineStore } from '../src/store/engineStore'
 import { useKmlStore, type KmlEntry } from '../src/store/kmlStore'
@@ -40,6 +41,26 @@ describe('読み込んだ文書への移動の持ち越し', () => {
     resumePendingFly('3d-navara')
     expect(flyer.mock.calls.map((c) => c[0])).toEqual(['b'])
     expect(isFlyPending('b')).toBe(true)
+  })
+
+  it('新しい文書に着いたら、前の文書への移動は持ち越さない', () => {
+    put(entry('a'))
+    put(entry('a'), entry('b'))
+    flyArrived('b', '2d-maplibre')
+    expect([isFlyPending('a'), isFlyPending('b')]).toEqual([false, false])
+  })
+
+  it('入力欄での文字入力では取り消さず、カメラのキー操作で取り消す', () => {
+    const input = document.body.appendChild(document.createElement('input'))
+    const press = (target: Element, code: string) => target.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }))
+    put(entry('a'))
+    press(input, 'KeyN')
+    press(document.body, 'KeyT')
+    press(document.body, 'ArrowUp') // 地図の外の矢印キー（一覧のスクロールなど）
+    expect(isFlyPending('a')).toBe(true)
+    press(document.body, 'KeyN')
+    expect(isFlyPending('a')).toBe(false)
+    input.remove()
   })
 
   it('利用者が別の場所へ移動すると取り消す', () => {

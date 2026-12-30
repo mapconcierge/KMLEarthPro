@@ -1,3 +1,4 @@
+import { CAMERA_SHORTCUTS, isEditableTarget } from './cameraShortcuts'
 import { useEngineStore, type Engine } from './engineStore'
 import { useKmlStore, userFly, type KmlEntry } from './kmlStore'
 
@@ -24,9 +25,16 @@ useKmlStore.subscribe((state, prev) => {
 
 export const isFlyPending = (id: string) => waiting.has(id)
 
-/** エンジンが目的地に着いた。表示していないエンジンの移動は、利用者に見えていないので数えない */
+/**
+ * エンジンが目的地に着いた。表示していないエンジンの移動は、利用者に見えていないので数えない。
+ * それより前に読み込んだ文書への移動は、この移動に追い越されたので、持ち越さない
+ */
 export function flyArrived(id: string, engine: Engine): void {
-  if (useEngineStore.getState().engine === engine) waiting.delete(id)
+  if (useEngineStore.getState().engine !== engine || !waiting.has(id)) return
+  for (const older of [...waiting.keys()]) {
+    waiting.delete(older)
+    if (older === id) break
+  }
 }
 
 /** 利用者がカメラを動かした、または別の場所へ移動した。持ち越さない */
@@ -41,10 +49,19 @@ export function resumePendingFly(engine: Engine): void {
   waiting.set(...last) // 呼んだ flyer は「別の場所への移動」として取り消すので、戻しておく
 }
 
-// 地図・下部の北／直下ボタン・キー操作は、利用者がカメラを動かす操作
+// 地図の上のキーで、カメラを動かすもの（各エンジンの矢印キー・拡大縮小）
+const MAP_KEYS = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Equal|Minus|NumpadAdd|NumpadSubtract)$/
+const inMap = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('.map-area')
+
+function movesCamera(e: KeyboardEvent): boolean {
+  if (isEditableTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return false // 文字の入力やブラウザの操作
+  return (!e.shiftKey && !!CAMERA_SHORTCUTS[e.code]) || (MAP_KEYS.test(e.code) && inMap(e.target))
+}
+
+// 地図・下部の北／直下ボタン・カメラのキー操作は、利用者がカメラを動かす操作
 const onInput = (e: Event) => {
   if (e.type === 'keydown') {
-    if (!['Tab', 'Enter', ' ', 'Shift', 'Control', 'Alt', 'Meta'].includes((e as KeyboardEvent).key)) cancelPendingFly()
-  } else if ((e.target as Element | null)?.closest?.('.map-area, .status-bar')) cancelPendingFly()
+    if (movesCamera(e as KeyboardEvent)) cancelPendingFly()
+  } else if (inMap(e.target) || (e.target as Element | null)?.closest?.('.status-bar')) cancelPendingFly()
 }
 for (const type of ['pointerdown', 'wheel', 'keydown']) globalThis.window?.addEventListener(type, onInput, { capture: true, passive: true })

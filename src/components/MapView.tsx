@@ -32,6 +32,7 @@ import { isGeometryEditing } from '../store/geometryEdit'
 import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import { jumpDuration, useSettings } from '../store/settingsStore'
+import { flyArrived, isFlyPending } from '../store/pendingFly'
 import { isImperial } from '../kml/format'
 import './MapView.css'
 import { gridDrawer } from '../adapters/grid-layer'
@@ -347,6 +348,13 @@ export default function MapView() {
       }
       void target().then((first) => {
         map.flyTo({ ...first, duration })
+        // 途中で止められた場合（エンジン切替のカメラ合わせなど）は、着いたことにしない
+        const arrived = () => {
+          const c = map.getCenter()
+          if (Math.abs(c.lng - first.center[0]) < 1e-3 && Math.abs(c.lat - first.center[1]) < 1e-3 && Math.abs(map.getZoom() - first.zoom) < 0.1) flyArrived(id, '2d-maplibre')
+        }
+        if (map.isMoving()) void map.once('moveend', arrived)
+        else arrived()
         map.once('moveend', () =>
           map.once('idle', () => {
             void target().then((refined) => {
@@ -454,7 +462,7 @@ export default function MapView() {
             delete lastKeys[entryId]
             applyRegions()
             applyHighlight()
-            if (e.autoFly !== false) flyToKml(entryId, undefined, 1500)
+            if (isFlyPending(entryId)) flyToKml(entryId, undefined, 1500)
           })
         }
       }

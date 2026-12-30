@@ -10,6 +10,7 @@ import { resolveIconHref } from '../kml/style'
 import { buildTimeline, frameAt, poseKey, viewKey, type Key, type Step, type Timeline } from '../kml/tour'
 import { childrenOf, type AbstractView, type Feature, type Tour, type TourItem } from '../kml/types'
 import { useCameraStore } from './cameraStore'
+import { cancelPendingFly } from './pendingFly'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
 import { useEngineStore } from './engineStore'
 import { useKmlStore, type KmlEntry } from './kmlStore'
@@ -381,6 +382,7 @@ export const useKmlTourStore = create<State>((set, get) => {
     toggleRepeat: () => set({ repeat: !get().repeat }),
 
     play: async (entryId, path) => {
+      cancelPendingFly()
       let entry = useKmlStore.getState().entries.find((e) => e.id === entryId)
       let f = entry?.doc && featureAtPath(entry.doc, path)
       if (f?.kind !== 'Tour') return
@@ -432,6 +434,7 @@ export const useKmlTourStore = create<State>((set, get) => {
 
 /** 視点へ移る（エディタの「この視点へ移動」）。再生と同じ高度の解釈にする */
 export async function goToView(view: AbstractView): Promise<void> {
+  cancelPendingFly()
   useKmlTourStore.getState().stop()
   cancelVisit()
   cancelCameraAnimation()

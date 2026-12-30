@@ -167,6 +167,9 @@ interface KmlState {
   registerFlyer: (engine: Engine, fn: Flyer | null) => void
 }
 
+/** 利用者の操作で別の場所へ移動するときに呼ぶ（pendingFly が、持ち越し中の移動を取り消す） */
+export const userFly = { onStart: () => {} }
+
 export const useKmlStore = create<KmlState>((set) => ({
   entries: [],
   folders: [],
@@ -262,14 +265,9 @@ export const useKmlStore = create<KmlState>((set) => ({
       }
     }),
   registerFlyer: (engine, fn) =>
-    set((s) => ({ flyers: { ...s.flyers, [engine]: fn ?? undefined } })),
+    set((s) => ({ flyers: { ...s.flyers, [engine]: fn ? ((id, path) => { userFly.onStart(); fn(id, path) }) as Flyer : undefined } })),
 }))
 
-/**
- * 読み込み済みの文書の id。3D のエンジンを初めて開くときに控える。これらは、ほかのエンジンで表示済みなので、
- * 描くときに視点へ飛ばない（引き継いだカメラを保つ）
- */
-export const loadedEntryIds = () => new Set(useKmlStore.getState().entries.filter((e) => e.status === 'loaded').map((e) => e.id))
 
 // 開発時（DEV）だけ、E2E が読み込んだ文書の数などを確かめる窓口
 registerDebug('kml-store', () => useKmlStore.getState())

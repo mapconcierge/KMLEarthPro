@@ -1,3 +1,4 @@
+import { flyArrived, isFlyPending } from '../store/pendingFly'
 import { useEffect, useRef, useState } from 'react'
 import ThreeView, { geodeticToVector3, TERRARIUM_ELEVATION_DECODER, type Source } from '@navaramap/three'
 import { DefaultPlugin, type DefaultDescriptions } from '@navaramap/three-default-plugin'
@@ -23,7 +24,7 @@ import { IMAGERY_MAX_ZOOM, IMAGERY_TILES, IMAGERY_URL } from '../adapters/mapter
 import { EOX_MAX_ZOOM, EOX_TILES, EOX_URL } from '../adapters/eox-cloudless'
 import { unprojectByNewton } from '../kml/unproject'
 import { isGeometryEditing } from '../store/geometryEdit'
-import { loadedEntryIds, useKmlStore, visibleEntries } from '../store/kmlStore'
+import { useKmlStore, visibleEntries } from '../store/kmlStore'
 import { FLY_DURATION_MS, placeToPose, usePlaceStore } from '../store/placeStore'
 import { exaggerate, jumpDuration, useSettings } from '../store/settingsStore'
 import './NavaraView.css'
@@ -94,7 +95,6 @@ export default function NavaraView({ visible }: Props) {
     }
 
     initStartedRef.current = true
-    const carried = loadedEntryIds() // 開いた時点で読み込み済みの文書へは、飛ばない（引き継いだカメラを保つ）
     setInitState('loading')
 
     const init = async () => {
@@ -379,7 +379,8 @@ export default function NavaraView({ visible }: Props) {
         const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
         const box = containerRef.current
         const target = doc && resolveFlyView(doc, path, box ? box.clientWidth / Math.max(box.clientHeight, 1) : undefined)
-        if (target) void flyToNavaraView(view, target, jumpDuration(FLY_DURATION_MS / 2), sampleTerrain)
+        // 割り込まれた移動は false で解決する（着いたことにしない）
+        if (target) void flyToNavaraView(view, target, jumpDuration(FLY_DURATION_MS / 2), sampleTerrain).then((ok) => ok !== false && flyArrived(id, '3d-navara'))
       }
       // Region（Lod）による表示切替と、他のコンポーネント（NetworkLink）へ表示範囲を渡す。
       // 3D では表示範囲が近似（navaraRegionView）。Navara を表示しているときだけ公開する
@@ -478,7 +479,7 @@ export default function NavaraView({ visible }: Props) {
               }
               rendered[e.id] = k
               applyRegions()
-              if (e.autoFly !== false && !redrawn.delete(e.id) && !carried.has(e.id)) flyToKml(e.id) // 地形の切り替えによる描き直しでは、視点を動かさない
+              if (!redrawn.delete(e.id) && isFlyPending(e.id)) flyToKml(e.id) // 地形の切り替えによる描き直しでは、視点を動かさない
             })
             .catch((err: unknown) => {
               delete rendered[e.id]

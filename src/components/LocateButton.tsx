@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react'
 import { useEngineStore } from '../store/engineStore'
-import { usePlaceStore } from '../store/placeStore'
+import { usePlaceStore, type Place } from '../store/placeStore'
+import { placeGround } from '../store/tourVisit'
 import { GEOLOCATION_OPTIONS, locateError, placeFromPosition } from '../store/locate'
 import { t } from '../i18n'
 import './LocateButton.css'
 
 /** 失敗の知らせを出しておく時間 */
 const MESSAGE_MS = 8000
+/** 現在地の地表の高さを待つ時間。利用者が待っている操作なので、遅い回線も考えて長めにする */
+const GROUND_TIMEOUT_MS = 8000
+
+/** 地表の高さを調べてから飛ぶ（楕円体高 0 m を地面とみなすと、高地ではカメラが地面より下になる） */
+async function flyTo(place: Place) {
+  // 高さを待つ間にエンジンが切り替わったら、そのエンジンで調べ直す（起伏の強調の基準が違う）
+  let engine
+  let ground
+  do {
+    engine = useEngineStore.getState().engine
+    ground = (await placeGround(place, engine, GROUND_TIMEOUT_MS)).height
+  } while (useEngineStore.getState().engine !== engine)
+  usePlaceStore.getState().fliers[engine]?.({ ...place, ground })
+}
 
 /** 地図の右上の「現在地」。Geolocation API で現在地を 1 回取得して、表示中のエンジンでそこへ飛ぶ */
 export default function LocateButton() {
@@ -30,12 +45,10 @@ export default function LocateButton() {
     setBusy(true)
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setBusy(false)
         const places = usePlaceStore.getState()
         places.setTouring(false) // 巡回中なら止める（次の都市へ移ってしまうため）
         places.setCurrentId(null)
-        // 取得を待つ間にエンジンが切り替わることがあるので、届いた時点のエンジンで飛ぶ
-        places.fliers[useEngineStore.getState().engine]?.(placeFromPosition(position.coords))
+        void flyTo(placeFromPosition(position.coords)).finally(() => setBusy(false))
       },
       (error) => {
         setBusy(false)

@@ -7,6 +7,7 @@ import { polygonOutlines } from './polygon-outlines'
 import { compensatePolygonOpacity } from './navara-opacity'
 import { addGroundOverlaysToNavara, removeNavaraOverlays, type NavaraOverlay } from './navara-overlay'
 import { prepareIcons } from './kml-icons'
+import { waitIcon } from './icon-wait'
 import { KML_ICON_BASE_PX } from '../kml/style'
 import { resolveAbsoluteView, type ElevationSampler } from '../kml/camera'
 import type { AbstractView, KmlDocument } from '../kml/types'
@@ -19,12 +20,22 @@ import type { AbstractView, KmlDocument } from '../kml/types'
 // CSS から unicode-range 分割の FontFamily を作って登録し、使う文字を含む face だけ取得させる。
 export const FONT_FAMILY = 'KmlLabelFont'
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Noto+Sans&family=Noto+Sans+JP'
-const fontReady = new WeakMap<object, Promise<void>>()
+const fontReady = new WeakMap<object, Promise<boolean>>()
 
-export async function ensureFont(view: View): Promise<void> {
+/** ラベル用のフォントを登録する。取れなければ false（ラベルが出ないだけ。次の機会に取り直す） */
+export function ensureFont(view: View): Promise<boolean> {
   let p = fontReady.get(view)
   if (!p) {
-    p = fetchFontFamilyFromCss(FONT_FAMILY, FONT_CSS).then((f) => void view.addFontFamily(f))
+    p = fetchFontFamilyFromCss(FONT_FAMILY, FONT_CSS)
+      .then((f) => {
+        view.addFontFamily(f)
+        return true
+      })
+      .catch((e: unknown) => {
+        console.warn('[Navara] font load failed:', e)
+        fontReady.delete(view)
+        return false
+      })
     fontReady.set(view, p)
   }
   return p
@@ -78,20 +89,20 @@ export async function addKmlToNavara(
   doc: KmlDocument,
   resources?: Record<string, string>,
   baseUrl?: string,
-  onLateIcon?: () => void,
+  onLate?: () => void,
   /**
    * アイコン付きの点のラベルを、アイコンより後から足す。遅れて届いたアイコンで描き直すときに使う。
    * 文字の字形が用意済みだと文字が先に描かれ、後から入る画像の裏に回るため
    */
   labelsLast = false,
 ): Promise<NavaraKml> {
-  // フォント取得に失敗してもラベルが出ないだけで、点・線・面は描く
-  await ensureFont(view).catch((e: unknown) => console.warn('[Navara] font load failed:', e))
+  // フォントが取れなくても、点・線・面は描く。返らないときは少し待って描き、あとから届いたら描き直す
+  await waitIcon(ensureFont(view), (ok) => ok && onLate?.())
   // GroundOverlay（地図画像）は、描画順が追加順なので、ベクターより先に足す（点・線・面の下に敷く）
   const overlays = await addGroundOverlaysToNavara(view, doc, resources, baseUrl)
   const fc = kmlToGeoJson(doc, resources, { altitude: true, baseUrl })
   fc.features.push(...polygonOutlines(fc))
-  const groups = await prepareIcons(fc, onLateIcon)
+  const groups = await prepareIcons(fc, onLate)
 
   // Navara の billboard / text の center（アンカー）はレイヤ単位で、フィーチャごとには変えられない。
   // そこで、hotSpot とラベル位置が同じアイコン点（iconGroup）ごとにソースとレイヤを分ける。

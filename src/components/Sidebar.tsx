@@ -26,6 +26,7 @@ import SearchBox from './SearchBox'
 import './Sidebar.css'
 import { t } from '../i18n'
 
+const RELEASES_URL = 'https://github.com/mapconcierge/KMLEarthPro/releases'
 const TOUR_GROUPS = groupByCountry(FAVORITE_PLACES)
 
 const ENGINES: { id: Engine; label: string; badge: string; version: string }[] = [
@@ -181,7 +182,9 @@ export default function Sidebar() {
         <div>
           <div className="app-title-row">
             <h1 className="app-title">KML Earth Pro</h1>
-            <span className="app-version">v{__APP_VERSION__}</span>
+            <a className="app-version" href={RELEASES_URL} target="_blank" rel="noopener noreferrer" title={t('リリース一覧（GitHub）を開く')}>
+              v{__APP_VERSION__}
+            </a>
           </div>
           <p className="app-subtitle">Digital Earth Browser</p>
         </div>

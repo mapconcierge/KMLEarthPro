@@ -173,6 +173,12 @@ export const EN: Record<string, string> = {
   // 範囲の記号
   '〜': '–', '{0} 〜 {1}': '{0} – {1}',
 
+  // 現在地とバージョン表記
+  'リリース一覧（GitHub）を開く': 'Open the list of releases (GitHub)', '現在地': 'Current location', '現在地へ移動': 'Go to my location',
+  'このブラウザーは現在地の取得に対応していません': 'This browser cannot get your location',
+  '位置情報の利用が許可されていません。ブラウザーの設定を確認してください': 'Location access is not allowed. Check your browser settings.',
+  '現在地の取得が時間切れになりました。もう一度お試しください': 'Getting your location timed out. Please try again.',
+  '現在地を取得できませんでした': 'Could not get your location',
   // 観光ツアー
   'パリ': 'Paris', 'フランス': 'France', 'ロンドン': 'London', 'イギリス': 'United Kingdom', 'ニューヨーク': 'New York', 'アメリカ': 'United States', 'シンガポール': 'Singapore', 'ドバイ': 'Dubai', 'アラブ首長国連邦': 'United Arab Emirates', '東京': 'Tokyo', '日本': 'Japan', 'シドニー': 'Sydney', 'オーストラリア': 'Australia', 'バルセロナ': 'Barcelona', 'スペイン': 'Spain', 'ローマ': 'Rome', 'イタリア': 'Italy', 'トロント': 'Toronto', 'カナダ': 'Canada', 'メキシコシティ': 'Mexico City', 'メキシコ': 'Mexico', 'ベルリン': 'Berlin', 'ドイツ': 'Germany', '香港': 'Hong Kong', '中国': 'China', 'リオデジャネイロ': 'Rio de Janeiro', 'ブラジル': 'Brazil', 'カイロ': 'Cairo', 'エジプト': 'Egypt', 'バンコク': 'Bangkok', 'タイ': 'Thailand', 'イスタンブール': 'Istanbul', 'トルコ': 'Turkey', 'ソウル': 'Seoul', '韓国': 'South Korea', '大阪': 'Osaka', 'アムステルダム': 'Amsterdam', 'オランダ': 'Netherlands', 'オークランド': 'Auckland', 'ニュージーランド': 'New Zealand', 'ブエノスアイレス': 'Buenos Aires', 'アルゼンチン': 'Argentina', '札幌': 'Sapporo', 'クアラルンプール': 'Kuala Lumpur', 'マレーシア': 'Malaysia', 'ケープタウン': 'Cape Town', '南アフリカ': 'South Africa', 'シカゴ': 'Chicago', '上海': 'Shanghai', 'ウィーン': 'Vienna', 'オーストリア': 'Austria', '横浜': 'Yokohama', 'ムンバイ': 'Mumbai', 'インド': 'India', 'コペンハーゲン': 'Copenhagen', 'デンマーク': 'Denmark', 'プラハ': 'Prague', 'チェコ': 'Czechia', 'アテネ': 'Athens', 'ギリシャ': 'Greece', '名古屋': 'Nagoya', 'サンフランシスコ': 'San Francisco', 'ミラノ': 'Milan', '台北': 'Taipei', '台湾': 'Taiwan', '京都': 'Kyoto', 'サンティアゴ': 'Santiago', 'チリ': 'Chile', '富士山': 'Mount Fuji',
   '（中継サーバーを通しても取得できませんでした。中継サーバーの URL と動作を確認してください）': ' (Could not be fetched even through the relay server. Check its URL and whether it is running.)',

@@ -3,7 +3,7 @@ import { easeInOutCubic } from '../kml/camera-reset'
 import { useCameraStore } from './cameraStore'
 import { cancelPendingFly } from './pendingFly'
 import { cancelCameraAnimation, withTimeout } from './cameraShortcuts'
-import { useEngineStore } from './engineStore'
+import { useEngineStore, type Engine } from './engineStore'
 import { useKmlTourStore } from './kmlTourStore'
 import { useLayerStore } from './layerStore'
 import { FLY_DURATION_MS, tourPose, usePlaceStore, type Place } from './placeStore'
@@ -57,6 +57,18 @@ function watchInterruptions(): () => void {
 let unwatch: (() => void) | null = null
 
 /**
+ * 注視点の地表の楕円体高。地形を表示していれば DEM から直接読む。取れなければ地図エンジンに聞くが、
+ * 読み込み前は 0 が返るので、代用の値（fromDem が false）は、到着後に引き直す
+ */
+export async function placeGround(place: Place, engine: Engine, timeoutMs = GROUND_TIMEOUT_MS): Promise<{ height: number; fromDem: boolean }> {
+  const dem = useLayerStore.getState().terrain ? await withTimeout(terrainHeight(place.lng, place.lat), timeoutMs) : null
+  if (dem !== null && dem !== undefined) return { height: await drawnGround(place.lng, place.lat, dem), fromDem: true }
+  const a = useCameraStore.getState().access[engine]
+  const query = a?.surfaceHeight ?? a?.groundHeight
+  return { height: query ? ((await withTimeout(query(place.lng, place.lat), timeoutMs)) ?? 0) : 0, fromDem: false }
+}
+
+/**
  * 観光ツアーの都市を訪れる: 南側から北を見る位置へ飛び、少し静止してから、注視点を中心に半周し、
  * 距離を半分に縮めて北側から南を見る。最後まで行ったら true、途中でやめたら false
  */
@@ -74,15 +86,7 @@ export async function visitPlace(place: Place): Promise<boolean> {
   unwatch = watchInterruptions()
   const alive = () => id === visit && useEngineStore.getState().engine === engine
   const access = () => useCameraStore.getState().access[engine]
-  // 注視点の地表の高さ。地形を表示していれば DEM から直接読む。取れなければ地図エンジンに聞くが、
-  // 読み込み前は 0 が返るので、代用の値（fromDem が false）は、到着後に引き直す
-  const surfaceHeight = async (): Promise<{ height: number; fromDem: boolean }> => {
-    const dem = useLayerStore.getState().terrain ? await withTimeout(terrainHeight(place.lng, place.lat), GROUND_TIMEOUT_MS) : null
-    if (dem !== null && dem !== undefined) return { height: await drawnGround(place.lng, place.lat, dem), fromDem: true }
-    const a = access()
-    const query = a?.surfaceHeight ?? a?.groundHeight
-    return { height: query ? ((await withTimeout(query(place.lng, place.lat), GROUND_TIMEOUT_MS)) ?? 0) : 0, fromDem: false }
-  }
+  const surfaceHeight = () => placeGround(place, engine)
 
   const first = await surfaceHeight()
   if (!alive()) return false

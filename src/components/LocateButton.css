@@ -1,0 +1,50 @@
+.locate {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  /* KML の ScreenOverlay（z-index 4）より下。右上に置かれた画像を隠さない（画像はクリックを通すので、ボタンは押せる） */
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.locate-below-controls {
+  top: 148px;
+}
+.locate-button {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #fff;
+  color: #333;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+}
+.locate-button:hover:not(:disabled) {
+  background: #f2f2f2;
+}
+.locate-button:disabled {
+  color: #aaa;
+  cursor: default;
+}
+.locate-button[aria-busy='true'] svg {
+  animation: locate-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes locate-pulse {
+  to {
+    opacity: 0.2;
+  }
+}
+.locate-message {
+  margin: 0;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: rgba(20, 20, 34, 0.92);
+  color: #eee;
+  font-size: 0.75rem;
+}

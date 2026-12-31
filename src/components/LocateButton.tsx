@@ -11,23 +11,34 @@ import './LocateButton.css'
 const MESSAGE_MS = 8000
 /** 現在地の地表の高さを待つ時間。利用者が待っている操作なので、遅い回線も考えて長めにする */
 const GROUND_TIMEOUT_MS = 8000
+/** 切り替えた直後のエンジンの準備を待つ時間の上限と、確かめる間隔 */
+const ENGINE_WAIT_MS = 60_000
+const ENGINE_POLL_MS = 200
 
 /**
  * 地表の高さを調べてから飛ぶ（楕円体高 0 m を地面とみなすと、高地ではカメラが地面より下になる）。
- * 待つ間に利用者が別の場所へ移動していたら（isCurrent が false）、飛ばない
+ * 待つ間に利用者が別の場所へ移動していたら（isCurrent が false）、飛ばない。飛べないまま時間切れになったら false
  */
-async function flyTo(place: Place, isCurrent: () => boolean) {
-  // 高さを待つ間にエンジンが切り替わったら、そのエンジンで調べ直す（起伏の強調の基準が違う）
-  let engine
-  let ground
-  do {
-    engine = useEngineStore.getState().engine
-    ground = (await placeGround(place, engine, GROUND_TIMEOUT_MS)).height
-  } while (useEngineStore.getState().engine !== engine)
-  if (!isCurrent()) return
-  const places = usePlaceStore.getState()
-  places.setCurrentId(null)
-  places.fliers[engine]?.({ ...place, ground })
+async function flyTo(place: Place, isCurrent: () => boolean): Promise<boolean> {
+  const deadline = Date.now() + ENGINE_WAIT_MS
+  while (Date.now() < deadline) {
+    if (!isCurrent()) return true
+    const engine = useEngineStore.getState().engine
+    // 切り替えた直後のエンジンは、準備ができるまで移動先の登録がない
+    if (!usePlaceStore.getState().fliers[engine]) {
+      await new Promise((resolve) => setTimeout(resolve, ENGINE_POLL_MS))
+      continue
+    }
+    const { height: ground } = await placeGround(place, engine, GROUND_TIMEOUT_MS)
+    // 高さを待つ間にエンジンが切り替わったら、そのエンジンで調べ直す（起伏の強調の基準が違う）
+    if (useEngineStore.getState().engine !== engine) continue
+    if (!isCurrent()) return true
+    const places = usePlaceStore.getState()
+    places.setCurrentId(null)
+    places.fliers[engine]?.({ ...place, ground })
+    return true
+  }
+  return false
 }
 
 /** 地図の右上の「現在地」。Geolocation API で現在地を 1 回取得して、表示中のエンジンでそこへ飛ぶ */
@@ -54,7 +65,11 @@ export default function LocateButton() {
     const isCurrent = watchNewerMove()
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        void flyTo(placeFromPosition(position.coords), isCurrent).finally(() => setBusy(false))
+        void flyTo(placeFromPosition(position.coords), isCurrent)
+          .then((done) => {
+            if (!done) setMessage(t('現在地を取得できませんでした'))
+          })
+          .finally(() => setBusy(false))
       },
       (error) => {
         setBusy(false)

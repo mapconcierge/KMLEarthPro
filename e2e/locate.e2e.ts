@@ -112,3 +112,32 @@ for (const how of ['検索で移動', '地図を操作'] as const) {
     expect(Math.abs((await poseOf(page, '2d-maplibre'))!.lng - HERE.longitude)).toBeGreaterThan(1)
   })
 }
+
+/** 待つ間に初めて開くエンジンへ切り替えても、そのエンジンの準備を待って移動する */
+for (const [label, engine] of ENGINES.slice(1)) {
+  test(`現在地を待つ間に ${label} へ切り替えても、現在地へ移動する`, async ({ page }) => {
+    // 位置の取得が 0.1 秒で返る（切り替え先のエンジンは、まだ準備中）
+    await page.addInitScript((here) => {
+      navigator.geolocation.getCurrentPosition = (success) => void setTimeout(() => success({ coords: here, timestamp: Date.now() } as unknown as GeolocationPosition), 100)
+    }, HERE)
+    await page.goto('')
+    await page.locator('.map-view').waitFor()
+    const button = page.getByRole('button', { name: '現在地へ移動' })
+    await expect(button).toBeEnabled({ timeout: 60_000 })
+    // 地形をオフにすると高さがすぐ分かるので、エンジンの準備より先に移動の番が来る
+    await page.getByRole('checkbox', { name: '地形' }).uncheck()
+    // ボタンを押して、同じ描画の中で切り替える
+    const name = label
+    await page.evaluate((n) => {
+      ;(document.querySelector('.locate-button') as HTMLButtonElement).click()
+      ;[...document.querySelectorAll('button')].find((b) => b.textContent?.includes(n))!.click()
+    }, name)
+    const near = async () => {
+      const p = await poseOf(page, engine)
+      return !!p && Math.abs(p.lng - HERE.longitude) < 0.005 && p.lat < HERE.latitude && p.lat > HERE.latitude - 0.03 && p.height < 3000
+    }
+    await expect.poll(near, { timeout: 90_000 }).toBe(true)
+    await page.waitForTimeout(8000) // あとからカメラの引き継ぎで戻されないこと
+    expect(await near()).toBe(true)
+  })
+}

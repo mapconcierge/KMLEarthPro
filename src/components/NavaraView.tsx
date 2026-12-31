@@ -454,6 +454,7 @@ export default function NavaraView({ visible }: Props) {
       })
       const redrawn = new Set<string>()
       // 遅れて届いたアイコンは、その文書を外して描き直す（視点は動かさない）
+      const iconRedrawn = new Set<string>()
       const lateIcons = lateIconRedraw(
         (id) => {
           const k = rendered[id]
@@ -462,6 +463,7 @@ export default function NavaraView({ visible }: Props) {
           delete rendered[id]
           delete lastKeys[id]
           redrawn.add(id)
+          iconRedrawn.add(id)
           return true
         },
         () => syncKml(),
@@ -484,7 +486,7 @@ export default function NavaraView({ visible }: Props) {
               })
             : Promise.resolve(e.doc)
           )
-            .then((doc) => addKmlToNavara(view, doc!, e.resources, e.base?.url, lateIcons.for(e.id)))
+            .then((doc) => addKmlToNavara(view, doc!, e.resources, e.base?.url, lateIcons.for(e.id), iconRedrawn.delete(e.id)))
             .then((k) => {
               if (!visibleEntries(useKmlStore.getState().entries).some((x) => x.id === e.id)) {
                 removeKmlFromNavara(view, k)

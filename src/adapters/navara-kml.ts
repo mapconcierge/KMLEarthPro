@@ -47,7 +47,12 @@ export interface NavaraKml {
   visibleKeys?: Set<string> | null
   /** GroundOverlay（地図画像）の取っ手。実体は View 共有の 1 つの raster レイヤー（navara-overlay.ts）。Region はタイルのズームで判定する */
   overlays?: NavaraOverlay[]
+  /** 後から足すラベルの予約（removeKmlFromNavara で取り消す） */
+  labelTimer?: ReturnType<typeof setTimeout>
 }
+
+/** アイコンを先に描いてから、ラベルを足すまでの時間 */
+const LATE_LABEL_MS = 2000
 
 /**
  * Region（Lod）による表示切替を適用する。見える Placemark の kmlPath の集合（null で全表示）を渡すと、
@@ -74,6 +79,11 @@ export async function addKmlToNavara(
   resources?: Record<string, string>,
   baseUrl?: string,
   onLateIcon?: () => void,
+  /**
+   * アイコン付きの点のラベルを、アイコンより後から足す。遅れて届いたアイコンで描き直すときに使う。
+   * 文字の字形が用意済みだと文字が先に描かれ、後から入る画像の裏に回るため
+   */
+  labelsLast = false,
 ): Promise<NavaraKml> {
   // フォント取得に失敗してもラベルが出ないだけで、点・線・面は描く
   await ensureFont(view).catch((e: unknown) => console.warn('[Navara] font load failed:', e))
@@ -130,6 +140,7 @@ export async function addKmlToNavara(
     lineHeight: Math.max(belowPx, 1) / (LABEL_SIZE_PX * LINE_HEIGHT_PX_PER_SIZE),
   })
 
+  const lateLabels: (() => void)[] = []
   // 地表に貼る（ground）か、高度どおりに浮かせる（elevated）か
   for (const kind of ['ground', 'elevated'] as const) {
     const clamp = kind === 'ground'
@@ -144,7 +155,10 @@ export async function addKmlToNavara(
     })
     // アイコン付きの点（グループごと）
     for (const g of groups.values()) {
-      addPart(featuresOf((k) => k === g.key, kind), {
+      const data = featuresOf((k) => k === g.key, kind)
+      const text = { ...labelMaterial(g.belowPx + LABEL_GAP_PX), clampToGround: clamp }
+      if (labelsLast) lateLabels.push(() => addPart(data, { text }))
+      addPart(data, {
         billboard: {
           clampToGround: clamp,
           sizeInMeters: false,
@@ -156,7 +170,7 @@ export async function addKmlToNavara(
         },
         // 同じ点は円（point）も生成されるが、評価で隠す。ラベルはアイコン下端の直下
         point: { clampToGround: clamp, sizeInMeters: false, depthTest: false, size: 12, color: new Color().setStyle('#ffd400') },
-        text: { ...labelMaterial(g.belowPx + LABEL_GAP_PX), clampToGround: clamp },
+        ...(labelsLast ? {} : { text }),
       })
     }
   }
@@ -222,6 +236,7 @@ export async function addKmlToNavara(
       }
     })
 
+  if (lateLabels.length) result.labelTimer = setTimeout(() => lateLabels.forEach((add) => add()), LATE_LABEL_MS)
   return result
 }
 
@@ -246,6 +261,7 @@ export function addNavaraHighlight(view: View, doc: KmlDocument, keys: string[])
 }
 
 export function removeKmlFromNavara(view: View, k: NavaraKml): void {
+  clearTimeout(k.labelTimer)
   // レイヤーが参照している間はソースを消せないので順序を守る
   for (const part of k.parts) {
     view.deleteLayerById(part.layerId)

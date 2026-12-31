@@ -11,6 +11,7 @@ import { registerDebug } from '../debug'
 import { captureBaseLayers, setBasemapVisible, type BaseLayers } from '../adapters/maplibre-basemap'
 import { createElevatedLayer } from '../adapters/maplibre-elevated'
 import { addKmlToMap, kmlLayerIds, removeKmlFromMap, setKmlHighlight, setKmlVisibleKeys } from '../adapters/maplibre-kml'
+import { lateIconRedraw } from '../adapters/icon-wait'
 import { geoidHeight, geoidHeightCached, terrainHeight } from '../adapters/geoid'
 import { centerZoomToPose, poseToCenterZoom, resolveAbsoluteView, VERTICAL_FOV_DEG, viewToCenterZoom } from '../kml/camera'
 import { parseFeaturePath, placemarkKeys, resolveFlyView, type FeaturePath } from '../kml/target'
@@ -441,6 +442,19 @@ export default function MapView() {
         setKmlHighlight(map, id, doc && selection?.id === id ? placemarkKeys(doc, selection.path) : [])
       }
     }
+    // 遅れて届いたアイコンは、その文書を外して描き直す
+    const lateIcons = lateIconRedraw(
+      (id) => {
+        if (!fullData[id]) return false // 描いている途中（描き終えたら flush する）
+        removeKmlFromMap(map, id)
+        elevated.remove(id)
+        delete rendered[id]
+        delete fullData[id]
+        delete lastKeys[id]
+        return true
+      },
+      () => syncKml(),
+    )
     const syncKml = () => {
       if (!ready) return
       const entries = visibleEntries(useKmlStore.getState().entries)
@@ -449,8 +463,9 @@ export default function MapView() {
           // アイコン読み込み中の重複登録を防ぐため先に印を付ける
           rendered[e.id] = true
           const entryId = e.id
-          void elevated.set(entryId, e.doc, e.resources, e.base?.url)
-          void addKmlToMap(map, entryId, e.doc, e.resources, e.base?.url).then((fc) => {
+          const onLateIcon = lateIcons.for(entryId)
+          void elevated.set(entryId, e.doc, e.resources, e.base?.url, onLateIcon)
+          void addKmlToMap(map, entryId, e.doc, e.resources, e.base?.url, onLateIcon).then((fc) => {
             // 読み込み中に削除されていたら後始末する
             if (!visibleEntries(useKmlStore.getState().entries).some((x) => x.id === entryId)) {
               removeKmlFromMap(map, entryId)
@@ -464,6 +479,7 @@ export default function MapView() {
             applyRegions()
             applyHighlight()
             if (isFlyPending(entryId)) flyToKml(entryId, undefined, 1500)
+            lateIcons.flush()
           })
         }
       }

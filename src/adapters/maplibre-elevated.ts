@@ -153,7 +153,7 @@ export function createElevatedLayer(map: MlMap, container: HTMLElement, deps: El
 
   return {
     /** 文書の高度つきの地物を、重ねる層へ（既存の分は置き換える）。アイコン画像の読み込みを待つので非同期 */
-    async set(entryId: string, doc: KmlDocument, resources?: Record<string, string>, baseUrl?: string): Promise<void> {
+    async set(entryId: string, doc: KmlDocument, resources?: Record<string, string>, baseUrl?: string, onLateIcon?: () => void): Promise<void> {
       const entry = entries.get(entryId) ?? { version: 0, nodes: [], keys: null }
       const version = ++entry.version
       entries.set(entryId, entry)
@@ -165,7 +165,7 @@ export function createElevatedLayer(map: MlMap, container: HTMLElement, deps: El
         .filter((it) => it.kind === 'point')
         .map((it) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [it.rings[0][0][0], it.rings[0][0][1]] }, properties: featureProps(it.name, it.style, resources, it.key, baseUrl) }))
       const fc: FeatureCollection = { type: 'FeatureCollection', features: pointFeatures }
-      const groups = await prepareIcons(fc)
+      const groups = await prepareIcons(fc, onLateIcon)
       if (version !== entry.version) return // 読み込み中に、置き換え・削除された
       const pointOf = new Map(items.filter((it) => it.kind === 'point').map((it, i) => [it, pointFeatures[i]]))
       const render = () => {

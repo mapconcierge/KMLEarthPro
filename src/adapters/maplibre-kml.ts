@@ -2,6 +2,7 @@ import type { FeatureCollection, Feature as GjFeature, Geometry as GjGeometry } 
 import type { FilterSpecification, Map as MlMap } from 'maplibre-gl'
 import { resolveIconHref, resolveStyle, upgradeInsecureUrl } from '../kml/style'
 import { prepareIcons } from './kml-icons'
+import { waitIcon } from './icon-wait'
 import { elevatedFeatures, isResolved } from './altitude-geojson'
 import { isClamp } from '../kml/altitude-mode'
 import { collectElevated, heightAboveGround, type ElevatedItem } from '../kml/elevated'
@@ -208,6 +209,7 @@ export const kmlLayerIds = (id: string) => layerIdsByDoc.get(id) ?? []
 /**
  * 文書を地図へ追加する（アイコン画像の読み込みを待つので非同期）。
  * style が未ロードなら呼び出し側が load 後に呼ぶこと。
+ * 返らないアイコンは少し待って円で描く。あとから届いたら onLateIcon を呼ぶ（呼び出し側が描き直す）。
  *
  * アイコン付きの点は、hotSpot とラベル位置が同じもの（iconGroup）ごとにレイヤを分ける。
  * MapLibre の icon-offset / text-offset は配列のため、GeoJSON のプロパティに持たせて
@@ -219,14 +221,15 @@ export async function addKmlToMap(
   doc: KmlDocument,
   resources?: Record<string, string>,
   baseUrl?: string,
+  onLateIcon?: () => void,
 ): Promise<FeatureCollection> {
   const fc = kmlToGeoJson(doc, resources, { baseUrl, drop3d: true })
-  const groups = await prepareIcons(fc)
+  const groups = await prepareIcons(fc, onLateIcon)
   // MapLibre 側の画像も読み込む。取れなければ円で代用する
   const iconIdByHref = new Map(
     await Promise.all(
       [...new Set(fc.features.map((f) => (f.properties as { iconHref: string }).iconHref).filter(Boolean))].map(
-        async (h) => [h, await loadIcon(map, h)] as const,
+        async (h) => [h, await waitIcon(loadIcon(map, h), (iconId) => iconId && onLateIcon?.())] as const,
       ),
     ),
   )

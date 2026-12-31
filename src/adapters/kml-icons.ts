@@ -2,6 +2,7 @@ import type { FeatureCollection } from 'geojson'
 import { hotSpotFraction, iconPlacement, loadIconSize } from '../kml/icon'
 import type { HotSpot } from '../kml/types'
 import { needsTint, tintIcon } from './icon-tint'
+import { waitIcon } from './icon-wait'
 
 /** 同じ配置（画像中心のずらし量・ラベル位置）を持つアイコン点のまとまり */
 export interface IconGroup {
@@ -35,9 +36,10 @@ interface IconProps {
  * アイコン付きの点について、画像サイズを取得して配置（hotSpot・ラベル位置）を決め、
  * 各フィーチャのプロパティへ iconGroup / iconSizeRatio を書き込む（fc を破壊的に更新する）。
  * 画像サイズが取れない点は iconHref を空にして、呼び出し側が円で描くようにする。
+ * 画像が待っても届かない点も円で描き、あとから届いたら onLate を呼ぶ（呼び出し側が描き直す）。
  * MapLibre / Navara で共通に使う。
  */
-export async function prepareIcons(fc: FeatureCollection): Promise<Map<string, IconGroup>> {
+export async function prepareIcons(fc: FeatureCollection, onLate?: () => void): Promise<Map<string, IconGroup>> {
   const groups = new Map<string, IconGroup>()
   // アイコンは点だけのもの。線・面の Placemark も Style の IconStyle（Google Earth の既定の押しピン）を持つが、
   // それで iconGroup を付けると、面や線が「アイコン付きの点」のレイヤへ振り分けられて描かれなくなる（Issue #14）
@@ -49,7 +51,9 @@ export async function prepareIcons(fc: FeatureCollection): Promise<Map<string, I
     fc.features.map(async (f) => {
       const p = f.properties as IconProps
       if (p.iconHref && p.iconColor && needsTint(p.iconColor, p.iconOpacity ?? 1)) {
-        p.iconHref = (await tintIcon(p.iconHref, p.iconColor, p.iconOpacity ?? 1)) ?? p.iconHref
+        // undefined は「まだ届かない」（円で描く）、null は「着色できない」（元画像のまま）
+        const tinted = await waitIcon(tintIcon(p.iconHref, p.iconColor, p.iconOpacity ?? 1), onLate)
+        p.iconHref = tinted === undefined ? '' : (tinted ?? p.iconHref)
       }
     }),
   )
@@ -58,7 +62,8 @@ export async function prepareIcons(fc: FeatureCollection): Promise<Map<string, I
     const h = (f.properties as IconProps).iconHref
     if (h) hrefs.add(h)
   }
-  const sizes = new Map(await Promise.all([...hrefs].map(async (h) => [h, await loadIconSize(h)] as const)))
+  const late = (size: unknown) => size && onLate?.()
+  const sizes = new Map(await Promise.all([...hrefs].map(async (h) => [h, await waitIcon(loadIconSize(h), late)] as const)))
 
   for (const f of fc.features) {
     const p = f.properties as IconProps

@@ -73,6 +73,7 @@ export async function addKmlToNavara(
   doc: KmlDocument,
   resources?: Record<string, string>,
   baseUrl?: string,
+  onLateIcon?: () => void,
 ): Promise<NavaraKml> {
   // フォント取得に失敗してもラベルが出ないだけで、点・線・面は描く
   await ensureFont(view).catch((e: unknown) => console.warn('[Navara] font load failed:', e))
@@ -80,7 +81,7 @@ export async function addKmlToNavara(
   const overlays = await addGroundOverlaysToNavara(view, doc, resources, baseUrl)
   const fc = kmlToGeoJson(doc, resources, { altitude: true, baseUrl })
   fc.features.push(...polygonOutlines(fc))
-  const groups = await prepareIcons(fc)
+  const groups = await prepareIcons(fc, onLateIcon)
 
   // Navara の billboard / text の center（アンカー）はレイヤ単位で、フィーチャごとには変えられない。
   // そこで、hotSpot とラベル位置が同じアイコン点（iconGroup）ごとにソースとレイヤを分ける。

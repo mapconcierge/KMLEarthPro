@@ -5,7 +5,7 @@ import { dropText, poseOf } from './helpers'
 /** KML が参照する外部アイコン画像が返ってこなくても描き、あとから届いたらアイコンに描き直すこと */
 const ICON = 'https://icons.example.test/pin.png'
 const kml = (color?: string) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>icons</name>
-<Placemark><name>p</name><Style><IconStyle>${color ? `<color>${color}</color>` : ''}<scale>2</scale><Icon><href>${ICON}</href></Icon></IconStyle></Style>
+<Placemark><name>LABELTEXT</name><Style><IconStyle>${color ? `<color>${color}</color>` : ''}<scale>2</scale><Icon><href>${ICON}</href></Icon></IconStyle></Style>
 <Point><coordinates>139.763,35.682</coordinates></Point></Placemark></Document></kml>`
 
 /** 単色の 64px の PNG */
@@ -57,6 +57,37 @@ const redPixels = async (page: Page) => {
   }, shot)
 }
 
+/** アイコン（赤い範囲）の中にある白い画素の数（手前に出たラベルの文字） */
+const labelPixelsOnIcon = async (page: Page) => {
+  const shot = (await page.screenshot()).toString('base64')
+  return page.evaluate(async (shot) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + shot
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    const g = c.getContext('2d')!
+    g.drawImage(img, 0, 0)
+    const d = g.getImageData(400, 100, img.width - 500, img.height - 200).data
+    const w = img.width - 500
+    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1
+    for (let i = 0; i < d.length; i += 4) {
+      if (!(d[i] > 180 && d[i + 1] < 120 && d[i + 2] < 120)) continue
+      const x = (i / 4) % w, y = Math.floor(i / 4 / w)
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y)
+    }
+    let n = 0
+    // 縁の背景（薄い灰色）を数えないよう、内側だけを見る
+    for (let y = y0 + 5; y < y1 - 4; y++)
+      for (let x = x0 + 5; x < x1 - 4; x++) {
+        const i = (y * w + x) * 4
+        if (d[i] > 190 && d[i + 1] > 190 && d[i + 2] > 190) n++
+      }
+    return n
+  }, shot)
+}
+
 const maplibreLayers = (page: Page) =>
   page.evaluate(() => ((window as any).__kmlEarthPro.debug['maplibre-map']?.()?.getStyle().layers as { id: string }[]).map((l) => l.id).filter((id) => id.startsWith('kml-')))
 
@@ -91,6 +122,8 @@ for (const [label, color, fill] of [['そのまま', undefined, '#ff0000'], ['�
 
     await icon.release(await png(page, fill))
     await expect.poll(() => redPixels(page), { timeout: 60_000 }).toBeGreaterThan(400)
+    // ラベルがアイコンの裏に回らないこと
+    await expect.poll(() => labelPixelsOnIcon(page), { timeout: 30_000 }).toBeGreaterThan(30)
   })
 }
 

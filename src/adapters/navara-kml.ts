@@ -77,6 +77,8 @@ export function setNavaraVisibleKeys(k: NavaraKml, keys: Set<string> | null): vo
 const LABEL_SIZE_PX = 18
 const LABEL_GAP_PX = 3
 const POINT_RADIUS_PX = 6
+/** アイコンの当たり判定の円の不透明度。0 だと拾えないので、見えない程度の値にする */
+const ICON_HIT_OPACITY = 0.01
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
 const numv = (v: unknown, d: number) => (typeof v === 'number' ? v : d)
 
@@ -173,8 +175,8 @@ export async function addKmlToNavara(
           declutter: false,
           transparent: true,
         },
-        // 同じ点は円（point）も生成されるが、評価で隠す。ラベルはアイコン下端の直下
-        point: { clampToGround: clamp, sizeInMeters: false, depthTest: false, size: 12, color: new Color().setStyle('#ffd400') },
+        // 同じ点の円（point）は当たり判定に使う。ラベルはアイコン下端の直下
+        point: { clampToGround: clamp, transparent: true, sizeInMeters: false, depthTest: false, size: 12, color: new Color().setStyle('#ffd400') },
         ...(labelsLast ? {} : { text }),
       })
     }
@@ -212,9 +214,14 @@ export async function addKmlToNavara(
             ...(typeof props.lineHeight === 'number' ? { height: props.lineHeight } : {}),
           }
         case 'point': {
-          // アイコン画像のある点は billboard 側で描くので円は隠す
+          // アイコン画像のある点は billboard 側で描く。画像の透けた画素はクリックで拾えないので、
+          // 座標の位置に、見えないほど薄い円を置いて当たり判定にする（カメラのアイコンのレンズなど）
           const hasIcon = str(props.iconHref, '') !== ''
-          return { color: new Color().setStyle(str(props.pointColor, '#ffd400')), opacity: numv(props.pointOpacity, 1), show: !hasIcon && inRegion }
+          return {
+            color: new Color().setStyle(str(props.pointColor, '#ffd400')),
+            opacity: hasIcon ? ICON_HIT_OPACITY : numv(props.pointOpacity, 1),
+            show: inRegion,
+          }
         }
         case 'billboard': {
           const href = str(props.iconHref, '')

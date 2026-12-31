@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useEngineStore } from '../store/engineStore'
 import { usePlaceStore, type Place } from '../store/placeStore'
+import { watchNewerMove } from '../store/pendingFly'
 import { placeGround } from '../store/tourVisit'
 import { GEOLOCATION_OPTIONS, locateError, placeFromPosition } from '../store/locate'
 import { t } from '../i18n'
@@ -11,8 +12,11 @@ const MESSAGE_MS = 8000
 /** 現在地の地表の高さを待つ時間。利用者が待っている操作なので、遅い回線も考えて長めにする */
 const GROUND_TIMEOUT_MS = 8000
 
-/** 地表の高さを調べてから飛ぶ（楕円体高 0 m を地面とみなすと、高地ではカメラが地面より下になる） */
-async function flyTo(place: Place) {
+/**
+ * 地表の高さを調べてから飛ぶ（楕円体高 0 m を地面とみなすと、高地ではカメラが地面より下になる）。
+ * 待つ間に利用者が別の場所へ移動していたら（isCurrent が false）、飛ばない
+ */
+async function flyTo(place: Place, isCurrent: () => boolean) {
   // 高さを待つ間にエンジンが切り替わったら、そのエンジンで調べ直す（起伏の強調の基準が違う）
   let engine
   let ground
@@ -20,7 +24,10 @@ async function flyTo(place: Place) {
     engine = useEngineStore.getState().engine
     ground = (await placeGround(place, engine, GROUND_TIMEOUT_MS)).height
   } while (useEngineStore.getState().engine !== engine)
-  usePlaceStore.getState().fliers[engine]?.({ ...place, ground })
+  if (!isCurrent()) return
+  const places = usePlaceStore.getState()
+  places.setCurrentId(null)
+  places.fliers[engine]?.({ ...place, ground })
 }
 
 /** 地図の右上の「現在地」。Geolocation API で現在地を 1 回取得して、表示中のエンジンでそこへ飛ぶ */
@@ -43,12 +50,11 @@ export default function LocateButton() {
       return
     }
     setBusy(true)
+    usePlaceStore.getState().setTouring(false) // 巡回中なら止める（待つ間や移動のあとに、次の都市へ移ってしまうため）
+    const isCurrent = watchNewerMove()
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        const places = usePlaceStore.getState()
-        places.setTouring(false) // 巡回中なら止める（次の都市へ移ってしまうため）
-        places.setCurrentId(null)
-        void flyTo(placeFromPosition(position.coords)).finally(() => setBusy(false))
+        void flyTo(placeFromPosition(position.coords), isCurrent).finally(() => setBusy(false))
       },
       (error) => {
         setBusy(false)

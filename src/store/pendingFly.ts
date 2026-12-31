@@ -38,8 +38,20 @@ export function flyArrived(id: string, engine: Engine): void {
   }
 }
 
+/** 利用者がカメラを動かした、または別の場所へ移動した回数 */
+let moves = 0
+
 /** 利用者がカメラを動かした、または別の場所へ移動した。持ち越さない */
-export const cancelPendingFly = () => waiting.clear()
+export const cancelPendingFly = () => {
+  moves++
+  waiting.clear()
+}
+
+/** 呼んだ時点から、利用者のカメラ操作や別の移動がないかを返す関数を作る（待ってから飛ぶ処理が、新しい移動を上書きしないため） */
+export function watchNewerMove(): () => boolean {
+  const start = moves
+  return () => moves === start
+}
 userFly.onStart = cancelPendingFly
 
 /** エンジン切替でカメラを引き継いだあとに、着いていない移動をやり直す（描画の準備がまだなら、描いたときに飛ぶ） */

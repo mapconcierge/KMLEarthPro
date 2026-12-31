@@ -28,6 +28,7 @@ import { releaseImage, useOverlayDraft, type OverlayImage, type OverlayTarget } 
 import { usePhotoDraft, type PhotoDraft, type PhotoTarget } from '../store/photoDraftStore'
 import { aimAtPoint, changeShape, defaultFarM, defaultPhotoGeo, geoFromPhotoOverlay, newPhotoOverlay, volumeForShape } from './photo-overlay'
 import { pyramidTopHref } from './photo-geometry'
+import { pyramidOf } from './photo-pyramid'
 import type { PhotoShape, Placemark } from './types'
 import { transplantFeature, type Transplanted } from './transplant'
 import type { Folder } from './types'
@@ -838,7 +839,8 @@ export async function startPhotoEdit(entryId: string, path: FeaturePath): Promis
   const geo = geoFromPhotoOverlay(f, anchor.widthDeg)
   if (!geo) return false
   const url = f.href ? resolveIconHref(pyramidTopHref(f.href), entry!.resources, entry!.base?.url) : undefined
-  const size = url ? await loadIconSize(url) : null
+  // ImagePyramid の写真の大きさは原寸（レベル 0 のタイルは、余白を含むので、縦横比に使えない）
+  const size = pyramidOf(f.imagePyramid, f.href) ?? (url ? await loadIconSize(url) : null)
   usePlacemarkDraft.getState().cancel()
   usePathDraft.getState().cancel()
   useOverlayDraft.getState().cancel()

@@ -4,8 +4,10 @@ import { fitVolumeToAspect } from '../kml/photo-geometry'
 import { bearingTo, defaultFarM, destination, distanceM, newPhotoOverlay, wrap180, type PhotoGeo } from '../kml/photo-overlay'
 import { useCameraStore } from '../store/cameraStore'
 import { useEngineStore } from '../store/engineStore'
-import { usePhotoDraft } from '../store/photoDraftStore'
-import { PhotoView } from './PhotoViewer'
+import { usePhotoDraft, type PhotoDraft } from '../store/photoDraftStore'
+import { photoSources, PhotoView } from './PhotoViewer'
+import { featureAtPath } from '../kml/target'
+import { useKmlStore } from '../store/kmlStore'
 import { t } from '../i18n'
 
 type Pt = [number, number] | null
@@ -37,6 +39,23 @@ interface Drag {
   startHit: [number, number] | null
   offset: [number, number]
   moved: boolean
+}
+
+/** 下書きのプレビュー。編集中の写真が ImagePyramid のままなら、文書の値でタイルを読む */
+function Preview({ draft }: { draft: PhotoDraft }) {
+  const image = draft.image!
+  const entry = useKmlStore((s) => (draft.target.kind === 'edit' ? s.entries.find((e) => e.id === (draft.target as { entryId: string }).entryId) : undefined))
+  const original = image.kind === 'existing' && draft.target.kind === 'edit' && entry?.doc ? featureAtPath(entry.doc, draft.target.path) : undefined
+  const pyramid = original?.kind === 'PhotoOverlay' && original.imagePyramid ? original : undefined
+  const photo = newPhotoOverlay({ name: draft.name, description: '', href: pyramid?.href ?? image.url, geo: draft.geo })
+  return (
+    <PhotoView
+      photo={{ ...photo, imagePyramid: pyramid?.imagePyramid }}
+      url={image.url}
+      tileUrl={pyramid && photoSources(pyramid.href, entry!).tileUrl}
+      close={() => usePhotoDraft.getState().patch({ preview: false })}
+    />
+  )
 }
 
 /**
@@ -258,13 +277,7 @@ export default function PhotoDraftLayer() {
           ◎
         </div>
       )}
-      {draft.preview && draft.image && (
-        <PhotoView
-          photo={newPhotoOverlay({ name: draft.name, description: '', href: draft.image.url, geo: draft.geo })}
-          url={draft.image.url}
-          close={() => usePhotoDraft.getState().patch({ preview: false })}
-        />
-      )}
+      {draft.preview && draft.image && <Preview draft={draft} />}
     </div>
   )
 }

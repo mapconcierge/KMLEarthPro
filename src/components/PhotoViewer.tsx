@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { registerDebug } from '../debug'
 import { clamp, dragStep, PANO_FOV_MAX, PANO_FOV_MIN, pyramidTopHref, rectAspect, resolveVolume, centerAzimuth, centerElevation, type FullVolume } from '../kml/photo-geometry'
 import { fitTexture, PanoRenderer } from '../kml/photo-pano-gl'
+import { pyramidOf, tileHref, type Pyramid } from '../kml/photo-pyramid'
+import { composePyramid, PanoTiles, type TileUrl } from '../kml/photo-tiles'
 import { resolveIconHref, upgradeInsecureUrl } from '../kml/style'
 import { featureAtPath } from '../kml/target'
 import type { PhotoOverlay } from '../kml/types'
 import { useEngineStore } from '../store/engineStore'
-import { useKmlStore } from '../store/kmlStore'
+import { useKmlStore, type KmlEntry } from '../store/kmlStore'
 import './PhotoViewer.css'
 import { t } from '../i18n'
 
@@ -46,12 +48,28 @@ export default function PhotoViewer() {
   }, [open])
 
   if (!open || !photo || !entry) return null
-  const href = photo.href ? resolveIconHref(pyramidTopHref(photo.href), entry.resources, entry.base?.url) : undefined
-  return <PhotoView photo={photo} url={href ? upgradeInsecureUrl(href, globalThis.location?.protocol) : undefined} close={close} />
+  return <PhotoView photo={photo} {...photoSources(photo.href, entry)} close={close} />
 }
 
-/** 写真の表示（矩形は重ねて・全周は見回す）。選んだ PhotoOverlay のビューアーと、作成ツールのプレビューが、共用する。url は、解決済みの画像の URL */
-export function PhotoView({ photo, url, close }: { photo: PhotoOverlay; url: string | undefined; close: () => void }) {
+/** 文書の中の href から、画像の URL と、タイルの URL を引く関数を作る */
+export function photoSources(href: string | undefined, entry: Pick<KmlEntry, 'resources' | 'base'>): { url: string | undefined; tileUrl: TileUrl | undefined } {
+  const resolve = (h: string) => {
+    const url = resolveIconHref(h, entry.resources, entry.base?.url)
+    return url ? upgradeInsecureUrl(url, globalThis.location?.protocol) : undefined
+  }
+  return { url: href ? resolve(pyramidTopHref(href)) : undefined, tileUrl: href ? (tile) => resolve(tileHref(href, tile)) : undefined }
+}
+
+/** ImagePyramid の写真。タイルの番号から URL を引く */
+type Tiled = { pyramid: Pyramid; url: TileUrl }
+
+/**
+ * 写真の表示（矩形は重ねて・全周は見回す）。選んだ PhotoOverlay のビューアーと、作成ツールのプレビューが、共用する。
+ * url は、解決済みの画像の URL。ImagePyramid の写真は、tileUrl でタイルを読む
+ */
+export function PhotoView({ photo, url, tileUrl, close }: { photo: PhotoOverlay; url: string | undefined; tileUrl?: TileUrl; close: () => void }) {
+  const pyramid = tileUrl ? pyramidOf(photo.imagePyramid, photo.href) : null
+  const tiled = pyramid && tileUrl ? { pyramid, url: tileUrl } : undefined
   const shape = photo.shape ?? 'rectangle'
   const volume = resolveVolume(shape, photo.viewVolume)
   return (
@@ -59,9 +77,9 @@ export function PhotoView({ photo, url, close }: { photo: PhotoOverlay; url: str
       {!url ? (
         <PhotoMessage photo={photo} close={close} text={t('この写真には、画像（Icon の href）がありません')} />
       ) : shape === 'rectangle' ? (
-        <RectPhoto photo={photo} url={url} volume={volume} close={close} />
+        <RectPhoto photo={photo} url={url} tiled={tiled} volume={volume} close={close} />
       ) : (
-        <PanoPhoto key={`${url}|${shape}|${JSON.stringify(volume)}`} photo={photo} url={url} shape={shape} volume={volume} close={close} />
+        <PanoPhoto key={`${url}|${shape}|${JSON.stringify([volume, tiled?.pyramid])}`} photo={photo} url={url} tiled={tiled} shape={shape} volume={volume} close={close} />
       )}
     </div>
   )
@@ -90,11 +108,34 @@ function PhotoMessage({ photo, close, text }: { photo: PhotoOverlay; close: () =
   )
 }
 
-function RectPhoto({ photo, url, volume, close }: { photo: PhotoOverlay; url: string; volume: FullVolume; close: () => void }) {
+function RectPhoto({ photo, url, tiled, volume, close }: { photo: PhotoOverlay; url: string; tiled: Tiled | undefined; volume: FullVolume; close: () => void }) {
   const [opacity, setOpacity] = useState(1)
   const [failed, setFailed] = useState(false)
   const aspect = rectAspect(volume)
   useEffect(() => setFailed(false), [url])
+  // ImagePyramid は、タイルを 1 枚の canvas にまとめる
+  const composed = useRef<HTMLCanvasElement>(null)
+  const pyramidKey = tiled ? `${url}|${JSON.stringify(tiled.pyramid)}` : ''
+  useEffect(() => {
+    const canvas = composed.current
+    if (!tiled || !canvas) return
+    let alive = true
+    composePyramid(tiled.pyramid, tiled.url, canvas, () => alive).catch(() => alive && setFailed(true))
+    return () => {
+      alive = false
+    }
+    // tiled は描くたびに作り直されるので、中身（pyramidKey）で見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pyramidKey])
+  const style: React.CSSProperties = {
+    // 領域（frame）に収まる最大の大きさ（縦横比は、視体積のもの）
+    aspectRatio: aspect ? String(aspect) : undefined,
+    width: aspect ? `min(100cqw, calc(100cqh * ${aspect}))` : undefined,
+    height: aspect ? 'auto' : undefined,
+    opacity,
+    // rotation は、写真の回転（反時計回りと仮定。Google Earth との一致は未確認）
+    transform: photo.rotation ? `rotate(${-photo.rotation}deg)` : undefined,
+  }
   if (failed) return <PhotoMessage photo={photo} close={close} text={t('写真を読み込めません: {0}', photo.href)} />
   return (
     <div className="photo-viewer-stage">
@@ -105,76 +146,110 @@ function RectPhoto({ photo, url, volume, close }: { photo: PhotoOverlay; url: st
         </label>
       </Header>
       <div className="photo-viewer-frame">
-        <img
-          className="photo-viewer-image"
-          data-testid="photo-image"
-          src={url}
-          alt={photo.name ?? ''}
-          draggable={false}
-          onError={() => setFailed(true)}
-          style={{
-            // 領域（frame）に収まる最大の大きさ（縦横比は、視体積のもの）
-            aspectRatio: aspect ? String(aspect) : undefined,
-            width: aspect ? `min(100cqw, calc(100cqh * ${aspect}))` : undefined,
-            height: aspect ? 'auto' : undefined,
-            opacity,
-            // rotation は、写真の回転（反時計回りと仮定。Google Earth との一致は未確認）
-            transform: photo.rotation ? `rotate(${-photo.rotation}deg)` : undefined,
-          }}
-        />
+        {tiled ? (
+          <canvas ref={composed} className="photo-viewer-image" data-testid="photo-image" role="img" aria-label={photo.name ?? ''} style={style} />
+        ) : (
+          <img className="photo-viewer-image" data-testid="photo-image" src={url} alt={photo.name ?? ''} draggable={false} onError={() => setFailed(true)} style={style} />
+        )}
       </div>
     </div>
   )
 }
 
-function PanoPhoto({ photo, url, shape, volume, close }: { photo: PhotoOverlay; url: string; shape: 'sphere' | 'cylinder'; volume: FullVolume; close: () => void }) {
+function PanoPhoto({ photo, url, tiled, shape, volume, close }: { photo: PhotoOverlay; url: string; tiled: Tiled | undefined; shape: 'sphere' | 'cylinder'; volume: FullVolume; close: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState('')
   const view = useRef({ yaw: centerAzimuth(volume), pitch: centerElevation(volume), fov: 70 })
   const rendererRef = useRef<PanoRenderer | null>(null)
+  const tilesRef = useRef<PanoTiles | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     let disposed = false
     let ro: ResizeObserver | undefined
-    const img = new Image()
-    img.crossOrigin = 'anonymous' // WebGL のテクスチャにするには、CORS が必要（同梱・data・blob は、そのまま読める）
-    img.onload = () => {
-      if (disposed) return
+    let frame = 0
+    const unreadable = () => !disposed && setError(t('写真を読み込めません（外部の画像は、CORS の許可が必要です）: {0}', photo.href))
+    /** レンダラーを作り、見回し・大きさの変化で描き直す。update は、描く前に呼ぶ（タイルの読み込み） */
+    const start = (update: (r: PanoRenderer) => void) => {
+      const r = rendererRef.current!
+      const draw = () => {
+        r.yaw = view.current.yaw
+        r.pitch = view.current.pitch
+        r.fovY = view.current.fov
+        update(r)
+        r.render()
+      }
+      draw()
+      ro = new ResizeObserver(draw)
+      ro.observe(canvas)
+      redraw.current = draw
+    }
+    const create = () => {
       try {
-        const r = new PanoRenderer(canvas, fitTexture(img, PanoRenderer.maxTextureSize()), shape, volume)
-        rendererRef.current = r
-        const draw = () => {
-          r.yaw = view.current.yaw
-          r.pitch = view.current.pitch
-          r.fovY = view.current.fov
-          r.render()
-        }
-        draw()
-        ro = new ResizeObserver(draw)
-        ro.observe(canvas)
-        redraw.current = draw
+        rendererRef.current = new PanoRenderer(canvas, shape)
+        return rendererRef.current
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e))
+        return null
       }
     }
-    img.onerror = () => !disposed && setError(t('写真を読み込めません（外部の画像は、CORS の許可が必要です）: {0}', photo.href))
-    img.src = url
+    /* dispose は WebGL のコンテキストを手放すので、開発時の 2 回実行で同じ canvas に作り直さないように、作るのは 1 拍あとにする */
+    const startTiled = () => {
+      const r = disposed || !tiled ? null : create()
+      if (r && tiled) {
+        // タイルが届くたびの描き直しは、1 フレームに 1 回にまとめる
+        const tiles = new PanoTiles(
+          r,
+          tiled.pyramid,
+          shape,
+          volume,
+          tiled.url,
+          () => {
+            frame ||= requestAnimationFrame(() => {
+              frame = 0
+              r.render()
+            })
+          },
+          unreadable,
+        )
+        tilesRef.current = tiles
+        const dpr = () => window.devicePixelRatio || 1
+        start(() => tiles.update({ ...view.current, width: canvas.clientWidth * dpr(), height: canvas.clientHeight * dpr() }))
+      }
+    }
+    if (tiled) {
+      queueMicrotask(startTiled)
+    } else {
+      const img = new Image()
+      img.crossOrigin = 'anonymous' // WebGL のテクスチャにするには、CORS が必要（同梱・data・blob は、そのまま読める）
+      img.onload = () => {
+        if (disposed) return
+        const r = create()
+        if (!r) return
+        r.addPatch('image', fitTexture(img, PanoRenderer.maxTextureSize()), volume)
+        start(() => undefined)
+      }
+      img.onerror = unreadable
+      img.src = url
+    }
     return () => {
       disposed = true
+      cancelAnimationFrame(frame)
       ro?.disconnect()
+      tilesRef.current?.dispose()
+      tilesRef.current = null
       rendererRef.current?.dispose()
       rendererRef.current = null
       redraw.current = () => undefined
     }
-    // volume・shape・url が変わるときは、key で作り直す
+    // volume・shape・url・tiled が変わるときは、key で作り直す
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const redraw = useRef<() => void>(() => undefined)
 
   // E2E の確認用（開発時だけ）: 見回しの状態
-  useEffect(() => registerDebug('photo-viewer', () => ({ ...view.current, shape })), [shape])
+  useEffect(() => registerDebug('photo-viewer', () => ({ ...view.current, shape, level: tilesRef.current?.level, tiles: tilesRef.current?.count })), [shape])
 
   const drag = useRef<{ x: number; y: number } | null>(null)
   const set = (patch: Partial<typeof view.current>) => {

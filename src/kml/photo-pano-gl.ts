@@ -1,7 +1,7 @@
 import { buildPanoMesh, viewBasis, type FullVolume } from './photo-geometry'
 
 /**
- * 全周写真（球・円筒）を、WebGL で、視点（原点）から見回す。three.js は使わない（小さな 1 つのメッシュと 1 枚のテクスチャだけ）。
+ * 全周写真（球・円筒）を、WebGL で、視点（原点）から見回す。three.js は使わない（小さなメッシュとテクスチャだけ）。
  * 視点の基底（右・上・前）で、各頂点の方向を視点座標へ、透視投影（縦の視野 fovY）する。ブラウザ専用
  */
 const VS = `#version 300 es
@@ -31,12 +31,19 @@ void main() {
   outColor = vec4(c.rgb, c.a * uOpacity);
 }`
 
+interface Patch {
+  vao: WebGLVertexArrayObject
+  buffers: WebGLBuffer[]
+  tex: WebGLTexture
+  count: number
+  level: number
+}
+
 export class PanoRenderer {
   private gl: WebGL2RenderingContext
   private prog: WebGLProgram
-  private vao: WebGLVertexArrayObject
-  private tex: WebGLTexture
-  private count: number
+  /** 貼る面（写真全体の 1 枚、または ImagePyramid のタイルごと）。level の小さい順に重ねて描く */
+  private patches = new Map<string, Patch>()
   private u: Record<string, WebGLUniformLocation | null> = {}
   /** 見回しの向き（度）と、縦の視野（度）。変えたら render() を呼ぶ */
   yaw = 0
@@ -44,12 +51,10 @@ export class PanoRenderer {
   fovY = 70
   private disposed = false
 
-  /** WebGL2 が使えない・テクスチャが作れないときは Error */
+  /** WebGL2 が使えないときは Error */
   constructor(
     private canvas: HTMLCanvasElement,
-    image: TexImageSource & { width: number; height: number },
-    shape: 'sphere' | 'cylinder',
-    volume: FullVolume,
+    private shape: 'sphere' | 'cylinder',
   ) {
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
     if (!gl) throw new Error('この環境では WebGL2 が使えないため、全周写真を表示できません')
@@ -68,28 +73,35 @@ export class PanoRenderer {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`シェーダーのリンクに失敗: ${gl.getProgramInfoLog(prog)}`)
     this.prog = prog
     for (const n of ['uRight', 'uUp', 'uFwd', 'uTan', 'uTex', 'uOpacity']) this.u[n] = gl.getUniformLocation(prog, n)
+  }
 
-    const mesh = buildPanoMesh(shape, volume)
-    this.count = mesh.indices.length
-    this.vao = gl.createVertexArray()!
-    gl.bindVertexArray(this.vao)
+  /** image を、volume の角度の範囲に貼る */
+  addPatch(key: string, image: TexImageSource, volume: FullVolume, level = 0): void {
+    if (this.disposed) return
+    this.removePatch(key)
+    const { gl, prog } = this
+    const mesh = buildPanoMesh(this.shape, volume)
+    const vao = gl.createVertexArray()!
+    gl.bindVertexArray(vao)
     const buf = (data: ArrayBufferView, target: number) => {
       const b = gl.createBuffer()!
       gl.bindBuffer(target, b)
       gl.bufferData(target, data, gl.STATIC_DRAW)
+      return b
     }
-    buf(mesh.positions, gl.ARRAY_BUFFER)
+    const positions = buf(mesh.positions, gl.ARRAY_BUFFER)
     const aPos = gl.getAttribLocation(prog, 'aPos')
     gl.enableVertexAttribArray(aPos)
     gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0)
-    buf(mesh.uvs, gl.ARRAY_BUFFER)
+    const uvs = buf(mesh.uvs, gl.ARRAY_BUFFER)
     const aUv = gl.getAttribLocation(prog, 'aUv')
     gl.enableVertexAttribArray(aUv)
     gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0)
-    buf(mesh.indices, gl.ELEMENT_ARRAY_BUFFER)
+    const indices = buf(mesh.indices, gl.ELEMENT_ARRAY_BUFFER)
+    gl.bindVertexArray(null)
 
-    this.tex = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D, this.tex)
+    const tex = gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false) // 画像の最初の行（上）が v = 0
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
     gl.generateMipmap(gl.TEXTURE_2D)
@@ -97,6 +109,16 @@ export class PanoRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    this.patches.set(key, { vao, buffers: [positions, uvs, indices], tex, count: mesh.indices.length, level })
+  }
+
+  removePatch(key: string): void {
+    const p = this.patches.get(key)
+    if (!p) return
+    this.gl.deleteVertexArray(p.vao)
+    for (const b of p.buffers) this.gl.deleteBuffer(b)
+    this.gl.deleteTexture(p.tex)
+    this.patches.delete(key)
   }
 
   /** GPU が扱えるテクスチャの最大の一辺（px） */
@@ -131,17 +153,18 @@ export class PanoRenderer {
     gl.uniform2f(this.u.uTan, tanY * (w / h), tanY)
     gl.uniform1f(this.u.uOpacity, 1)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.tex)
     gl.uniform1i(this.u.uTex, 0)
-    gl.bindVertexArray(this.vao)
-    gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0)
+    for (const p of [...this.patches.values()].sort((a, b) => a.level - b.level)) {
+      gl.bindTexture(gl.TEXTURE_2D, p.tex)
+      gl.bindVertexArray(p.vao)
+      gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_SHORT, 0)
+    }
   }
 
   dispose(): void {
     this.disposed = true
     const { gl } = this
-    gl.deleteTexture(this.tex)
-    gl.deleteVertexArray(this.vao)
+    for (const key of [...this.patches.keys()]) this.removePatch(key)
     gl.deleteProgram(this.prog)
     gl.getExtension('WEBGL_lose_context')?.loseContext()
   }

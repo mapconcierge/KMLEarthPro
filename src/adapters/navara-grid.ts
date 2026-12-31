@@ -35,7 +35,7 @@ export function navaraGrid(view: View): (grid: Grid | null) => void {
             source,
             polyline: { clampToGround: true, transparent: true, width: GRID_LINE_WIDTH },
             point: { clampToGround: true, size: 0 },
-            text: { font: FONT_FAMILY, clampToGround: true, depthTest: false, sizeInMeters: false, size: 16, declutter: false, center: { x: 0.5, y: 0.5 }, color: new Color().setStyle(GRID_TEXT_COLOR), outlineColor: new Color().setStyle('#000000'), outlineOpacity: 1, outlineWidth: 4 },
+            text: { font: FONT_FAMILY, clampToGround: true, depthTest: false, sizeInMeters: false, size: 16, declutter: false, color: new Color().setStyle(GRID_TEXT_COLOR), outlineColor: new Color().setStyle('#000000'), outlineOpacity: 1, outlineWidth: 4 },
           } as never)
           const style = (e: FeatureEvaluator) =>
             e.evaluate(({ properties, meshGeomType }) => {

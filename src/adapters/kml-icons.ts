@@ -12,7 +12,7 @@ export interface IconGroup {
   offsetY: number
   /** 座標（hotSpot）からアイコン下端までの表示 px。ラベルはこの下に置く */
   belowPx: number
-  /** スプライト上のアンカー（-0.5..0.5、中心が 0・右/上が正）。hotSpot の割合 - 0.5 */
+  /** 画像の上のアンカー（-0.5..0.5、中心が 0・右/上が正）。hotSpot の割合 - 0.5 */
   anchorX: number
   anchorY: number
 }
@@ -30,6 +30,9 @@ interface IconProps {
   iconGroup?: string
   iconSizeRatio?: number
   iconDisplayHeight?: number
+  /** 画像中心を座標からずらす量（表示 px、右・下が正） */
+  iconShiftX?: number
+  iconShiftY?: number
 }
 
 /**
@@ -81,6 +84,8 @@ export async function prepareIcons(fc: FeatureCollection, onLate?: () => void): 
     p.iconGroup = key
     p.iconSizeRatio = pl.sizeRatio
     p.iconDisplayHeight = pl.displayHeight
+    p.iconShiftX = pl.offsetX * pl.sizeRatio
+    p.iconShiftY = pl.offsetY * pl.sizeRatio
     if (!groups.has(key)) {
       const { fx, fy } = hotSpotFraction(hs, size)
       groups.set(key, { key, offsetX: pl.offsetX, offsetY: pl.offsetY, belowPx: pl.belowPx, anchorX: fx - 0.5, anchorY: fy - 0.5 })

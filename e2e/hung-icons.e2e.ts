@@ -5,7 +5,7 @@ import { dropText, poseOf } from './helpers'
 /** KML が参照する外部アイコン画像が返ってこなくても描き、あとから届いたらアイコンに描き直すこと */
 const ICON = 'https://icons.example.test/pin.png'
 const kml = (color?: string) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>icons</name>
-<Placemark><name>LABELTEXT</name><Style><IconStyle>${color ? `<color>${color}</color>` : ''}<scale>2</scale><Icon><href>${ICON}</href></Icon></IconStyle></Style>
+<Placemark><name>LABELTEXT</name><Style><IconStyle>${color ? `<color>${color}</color>` : ''}<scale>2</scale><Icon><href>${ICON}</href></Icon></IconStyle><LabelStyle><color>ffff00ff</color></LabelStyle></Style>
 <Point><coordinates>139.763,35.682</coordinates></Point></Placemark></Document></kml>`
 
 /** 単色の 64px の PNG */
@@ -57,8 +57,8 @@ const redPixels = async (page: Page) => {
   }, shot)
 }
 
-/** アイコン（赤い範囲）の中にある白い画素の数（手前に出たラベルの文字） */
-const labelPixelsOnIcon = async (page: Page) => {
+/** ラベルの画素の数。ラベルは地図に無い色（マゼンタ）にしてある */
+const labelPixels = async (page: Page) => {
   const shot = (await page.screenshot()).toString('base64')
   return page.evaluate(async (shot) => {
     const img = new Image()
@@ -70,20 +70,8 @@ const labelPixelsOnIcon = async (page: Page) => {
     const g = c.getContext('2d')!
     g.drawImage(img, 0, 0)
     const d = g.getImageData(400, 100, img.width - 500, img.height - 200).data
-    const w = img.width - 500
-    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1
-    for (let i = 0; i < d.length; i += 4) {
-      if (!(d[i] > 180 && d[i + 1] < 120 && d[i + 2] < 120)) continue
-      const x = (i / 4) % w, y = Math.floor(i / 4 / w)
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y)
-    }
     let n = 0
-    // 縁の背景（薄い灰色）を数えないよう、内側だけを見る
-    for (let y = y0 + 5; y < y1 - 4; y++)
-      for (let x = x0 + 5; x < x1 - 4; x++) {
-        const i = (y * w + x) * 4
-        if (d[i] > 190 && d[i + 1] > 190 && d[i + 2] > 190) n++
-      }
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 170 && d[i + 2] > 170 && d[i] - d[i + 1] > 60 && d[i + 2] - d[i + 1] > 60) n++
     return n
   }, shot)
 }
@@ -122,8 +110,8 @@ for (const [label, color, fill] of [['そのまま', undefined, '#ff0000'], ['�
 
     await icon.release(await png(page, fill))
     await expect.poll(() => redPixels(page), { timeout: 60_000 }).toBeGreaterThan(400)
-    // ラベルがアイコンの裏に回らないこと
-    await expect.poll(() => labelPixelsOnIcon(page), { timeout: 30_000 }).toBeGreaterThan(30)
+    // 描き直したあともラベルが出ること
+    await expect.poll(() => labelPixels(page), { timeout: 30_000 }).toBeGreaterThan(30)
   })
 }
 
@@ -155,10 +143,10 @@ for (const [label, pattern] of [['定義の CSS', /fonts\.googleapis\.com\/css2/
     await expect.poll(async () => (await poseOf(page, '3d-navara'))?.height ?? Infinity, { timeout: 30_000 }).toBeLessThan(5000)
     await expect.poll(() => redPixels(page), { timeout: 30_000 }).toBeGreaterThan(400)
     expect(held.length, 'フォントの要求を実際に止めている').toBeGreaterThan(0)
-    expect(await labelPixelsOnIcon(page)).toBeLessThan(30)
+    expect(await labelPixels(page)).toBeLessThan(30)
 
     open = true
     for (const r of held) await r.continue().catch(() => {})
-    await expect.poll(() => labelPixelsOnIcon(page), { timeout: 60_000 }).toBeGreaterThan(30)
+    await expect.poll(() => labelPixels(page), { timeout: 60_000 }).toBeGreaterThan(30)
   })
 }

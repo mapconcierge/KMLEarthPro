@@ -77,10 +77,8 @@ export function setNavaraVisibleKeys(k: NavaraKml, keys: Set<string> | null): vo
 const LABEL_SIZE_PX = 18
 const LABEL_GAP_PX = 3
 const POINT_RADIUS_PX = 6
-// lineHeight=1 のとき、空行 1 行が占める高さ ÷ size。Noto Sans JP で size=18 のときの実測から較正した値
-// （Navara 0.1.1 の行高は font の行間を含むため size より大きい）。フォントを変えたら測り直すこと
-const LINE_HEIGHT_PX_PER_SIZE = 2.17
-
+/** アイコンの当たり判定の円の不透明度。0 だと拾えないので、見えない程度の値にする */
+const ICON_HIT_OPACITY = 0.01
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
 const numv = (v: unknown, d: number) => (typeof v === 'number' ? v : d)
 
@@ -104,8 +102,8 @@ export async function addKmlToNavara(
   fc.features.push(...polygonOutlines(fc))
   const groups = await prepareIcons(fc, onLate)
 
-  // Navara の billboard / text の center（アンカー）はレイヤ単位で、フィーチャごとには変えられない。
-  // そこで、hotSpot とラベル位置が同じアイコン点（iconGroup）ごとにソースとレイヤを分ける。
+  // アイコンの位置は、フィーチャごとの offset で合わせる。
+  // ラベルの位置（translate）もレイヤ単位なので、hotSpot とラベル位置が同じアイコン点（iconGroup）ごとにソースとレイヤを分ける。
   // 高度（resolveAltitudes で楕円体高へ直したもの）を持つフィーチャは、地表に貼らない別レイヤにする。
   // 角柱（prism: extrude した面・壁）は、さらに別レイヤ（height / extrudedHeight をフィーチャごとに当てる）
   type P = { iconGroup?: string; elevated?: boolean; prism?: boolean }
@@ -141,14 +139,13 @@ export async function addKmlToNavara(
     outlineWidth: 4,
     opacity: 1,
   }
-  // text の center は 0..1（0.5,0.5 が中央。billboard の -0.5..0.5 とは基準が違う）。
-  // y は 1 を超えても効かない（飽和する）ため、アイコン分だけ下げる手段が center では取れない。
-  // そこで y=1（テキスト上端を座標に合わせ、座標の真下に垂れる）にしたうえで、ラベルの先頭に
-  // 空行を 1 行入れ、lineHeight（行高の倍率）で空行の高さ = アイコン下端までの距離 + すき間にする。
+  // ラベルは上端を座標に合わせ（anchor: top）、アイコン（円）の下端まで画面の px で下げる。
+  // Navara 0.4.0 に center の指定は無く、書いても無視される
   const labelMaterial = (belowPx: number) => ({
     ...textBase,
-    center: { x: 0.5, y: 1 },
-    lineHeight: Math.max(belowPx, 1) / (LABEL_SIZE_PX * LINE_HEIGHT_PX_PER_SIZE),
+    anchor: 'top',
+    translate: { x: 0, y: belowPx },
+    translateAnchor: 'viewport',
   })
 
   const lateLabels: (() => void)[] = []
@@ -177,10 +174,9 @@ export async function addKmlToNavara(
           size: KML_ICON_BASE_PX,
           declutter: false,
           transparent: true,
-          center: { x: g.anchorX, y: g.anchorY },
         },
-        // 同じ点は円（point）も生成されるが、評価で隠す。ラベルはアイコン下端の直下
-        point: { clampToGround: clamp, sizeInMeters: false, depthTest: false, size: 12, color: new Color().setStyle('#ffd400') },
+        // 同じ点の円（point）は当たり判定に使う。ラベルはアイコン下端の直下
+        point: { clampToGround: clamp, transparent: true, sizeInMeters: false, depthTest: false, size: 12, color: new Color().setStyle('#ffd400') },
         ...(labelsLast ? {} : { text }),
       })
     }
@@ -218,24 +214,34 @@ export async function addKmlToNavara(
             ...(typeof props.lineHeight === 'number' ? { height: props.lineHeight } : {}),
           }
         case 'point': {
-          // アイコン画像のある点は billboard 側で描くので円は隠す
+          // アイコン画像のある点は billboard 側で描く。画像の透けた画素はクリックで拾えないので、
+          // 座標の位置に、見えないほど薄い円を置いて当たり判定にする（カメラのアイコンのレンズなど）
           const hasIcon = str(props.iconHref, '') !== ''
-          return { color: new Color().setStyle(str(props.pointColor, '#ffd400')), opacity: numv(props.pointOpacity, 1), show: !hasIcon && inRegion }
+          return {
+            color: new Color().setStyle(str(props.pointColor, '#ffd400')),
+            opacity: hasIcon ? ICON_HIT_OPACITY : numv(props.pointOpacity, 1),
+            show: inRegion,
+          }
         }
         case 'billboard': {
           const href = str(props.iconHref, '')
           return href
             // Navara の billboard の size は「高さ」（幅は画像の縦横比で決まる）。MapLibre と大きさを揃える
-            ? { show: inRegion, image: href, size: numv(props.iconDisplayHeight, KML_ICON_BASE_PX * numv(props.iconScale, 1)) }
+            // offset は画像の中心を座標からずらす画面の px（hotSpot を座標に合わせる）。指定しないと中心が座標に来る
+            ? {
+                show: inRegion,
+                image: href,
+                size: numv(props.iconDisplayHeight, KML_ICON_BASE_PX * numv(props.iconScale, 1)),
+                offset: { x: numv(props.iconShiftX, 0), y: numv(props.iconShiftY, 0) },
+              }
             : { show: false }
         }
         case 'text': {
-          // 先頭の空行で、座標（hotSpot）より下へずらす（labelMaterial のコメント参照）。
-          // 名前の改行は、空行の高さ調整が崩れないよう空白にする
+          // 名前の改行は空白にして 1 行で出す
           const name = str(props.name, '').replace(/\s*[\r\n]+\s*/g, ' ')
           // LabelStyle: 色・不透明度・scale。縁取り色は Navara ではフィーチャ単位に変えられず黒固定
           return {
-            text: name === '' ? '' : `\n${name}`,
+            text: name,
             color: new Color().setStyle(str(props.labelColor, '#ffffff')),
             opacity: numv(props.labelOpacity, 1),
             size: LABEL_SIZE_PX * numv(props.labelScale, 1),

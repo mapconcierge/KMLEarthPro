@@ -139,3 +139,26 @@ test('CesiumJS: アイコンが返らなくても移動し、届いたらアイ�
   await icon.release(await png(page, '#ff0000'))
   await expect.poll(() => redPixels(page), { timeout: 60_000 }).toBeGreaterThan(400)
 })
+
+// Navara のラベル用フォント（Google Fonts）。定義の CSS と、字形のファイルのどちらが返らなくても描くこと
+for (const [label, pattern] of [['定義の CSS', /fonts\.googleapis\.com\/css2/], ['字形のファイル', /fonts\.gstatic\.com\//]] as const) {
+  test(`Navara: ラベルのフォント（${label}）が返らなくても描き、届いたらラベルを出す`, async ({ page }) => {
+    const held: Route[] = []
+    let open = false
+    await page.context().route(pattern, (r) => (open ? r.continue() : void held.push(r)))
+    const icon = await holdIcon(page)
+    await page.goto('')
+    await page.locator('.map-view').waitFor()
+    await icon.release(await png(page, '#ff0000')) // アイコンはすぐ返す
+    await page.getByRole('button', { name: /Navara/ }).click()
+    await dropText(page, 'icons.kml', kml())
+    await expect.poll(async () => (await poseOf(page, '3d-navara'))?.height ?? Infinity, { timeout: 30_000 }).toBeLessThan(5000)
+    await expect.poll(() => redPixels(page), { timeout: 30_000 }).toBeGreaterThan(400)
+    expect(held.length, 'フォントの要求を実際に止めている').toBeGreaterThan(0)
+    expect(await labelPixelsOnIcon(page)).toBeLessThan(30)
+
+    open = true
+    for (const r of held) await r.continue().catch(() => {})
+    await expect.poll(() => labelPixelsOnIcon(page), { timeout: 60_000 }).toBeGreaterThan(30)
+  })
+}

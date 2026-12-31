@@ -8,6 +8,7 @@ import ModelDialog from './components/ModelDialog'
 import ModelDraftLayer from './components/ModelDraftLayer'
 import PhotoViewer from './components/PhotoViewer'
 import Balloon from './components/Balloon'
+import LocateButton from './components/LocateButton'
 import ScreenOverlays from './components/ScreenOverlays'
 import TimeSlider from './components/TimeSlider'
 import TourPlayer from './components/TourPlayer'
@@ -62,6 +63,7 @@ export default function App() {
         {/* Cesium も選択時のみ初期化 */}
         <CesiumView visible={engine === '3d-cesium'} />
         <ScreenOverlays />
+        <LocateButton />
         <PlacemarkDraftLayer />
         <PathDraftLayer />
         <OverlayDraftLayer />

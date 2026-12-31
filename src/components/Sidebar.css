@@ -385,6 +385,12 @@
   font-size: 0.65rem;
   color: #666;
   line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.app-version:hover,
+.app-version:focus-visible {
+  color: #7eb8f7;
 }
 
 .search-results {

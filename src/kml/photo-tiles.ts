@@ -14,11 +14,14 @@ const COMPOSE_MAX = 4096
 
 const keyOf = (t: Tile) => `${t.level}/${t.x}/${t.y}`
 
-/** タイル 1 枚を読み、写真が入っている部分だけを切り出す（余白が、端に黒くにじまないように） */
-function loadTile(p: Pyramid, tile: Tile, url: string): Promise<HTMLCanvasElement | HTMLImageElement> {
+/**
+ * タイル 1 枚を読み、写真が入っている部分だけを切り出す（余白が、端に黒くにじまないように）。
+ * cors は、WebGL のテクスチャにするとき。矩形の写真は 2D の canvas に描くだけなので、CORS を許可しないサーバーでも表示できる
+ */
+function loadTile(p: Pyramid, tile: Tile, url: string, cors: boolean): Promise<HTMLCanvasElement | HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
-    img.crossOrigin = 'anonymous' // WebGL のテクスチャにするには、CORS が必要
+    if (cors) img.crossOrigin = 'anonymous'
     img.onerror = () => reject(new Error(url))
     img.onload = () => {
       const c = tileContent(p, tile)
@@ -91,7 +94,7 @@ export class PanoTiles {
         continue
       }
       this.loading.add(key)
-      loadTile(this.pyramid, tile, url)
+      loadTile(this.pyramid, tile, url, true)
         .then((image) => {
           if (this.disposed) return
           this.renderer.addPatch(key, image, tileVolume(this.pyramid, tile, this.shape, this.volume), tile.level)
@@ -143,7 +146,7 @@ export async function composePyramid(p: Pyramid, url: TileUrl, canvas: HTMLCanva
   const worker = async () => {
     for (let tile = queue.shift(); tile && alive(); tile = queue.shift()) {
       const href = url(tile)
-      const image = href ? await loadTile(p, tile, href).catch(() => null) : null
+      const image = href ? await loadTile(p, tile, href, false).catch(() => null) : null
       if (!image || !alive()) continue
       const c = tileContent(p, tile)
       ctx.drawImage(image, Math.round(c.u0 * size.width), Math.round(c.v0 * size.height))

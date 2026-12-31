@@ -61,24 +61,67 @@ const kml = (shape: string, origin: string, volume: string) => `<?xml version="1
 
 const PANO = '<leftFov>-180</leftFov><rightFov>180</rightFov><bottomFov>-70</bottomFov><topFov>70</topFov>'
 
-async function open(page: Page, shape: string, origin: 'upperLeft' | 'lowerLeft', volume: string) {
+/** cors: false は、CORS を許可しないサーバー。broken のレベルより下のパスは 404 */
+async function serveTiles(page: Page, origin: 'upperLeft' | 'lowerLeft', cors = true) {
   const requested: number[] = []
   await page.route('https://tiles.example.test/**', (route) => {
-    const [level, y, x] = new URL(route.request().url()).pathname.slice(1).replace('.png', '').split('/').map(Number)
+    const path = new URL(route.request().url()).pathname
+    if (path.startsWith('/missing/')) return void route.fulfill({ status: 404, body: '' })
+    const [level, y, x] = path.slice(1).replace('.png', '').split('/').map(Number)
     requested.push(level)
-    void route.fulfill({ body: tile(level, x, y, origin), contentType: 'image/png', headers: { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' } })
+    const headers: Record<string, string> = { 'cross-origin-resource-policy': 'cross-origin' }
+    // 許可しないときは、別のオリジンを書く（何も書かないと、Playwright が許可のヘッダーを足す）
+    headers['access-control-allow-origin'] = cors ? '*' : 'https://other.example.test'
+    void route.fulfill({ body: tile(level, x, y, origin), contentType: 'image/png', headers })
   })
-  await page.goto('/')
-  await page.waitForTimeout(3000)
-  await dropText(page, 'pyramid.kml', kml(shape, origin, volume))
-  await page.waitForTimeout(3000)
-  await page.evaluate(() => {
-    const s = (window as any).__kmlEarthPro.debug['kml-store']()
-    s.select({ id: s.entries[0].id, path: [0] })
-  })
-  await expect(page.getByTestId('photo-viewer')).toBeVisible({ timeout: 20_000 })
   return requested
 }
+
+async function select(page: Page, text: string, index = 0) {
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await dropText(page, 'pyramid.kml', text)
+  await page.waitForTimeout(3000)
+  await pick(page, index)
+  await expect(page.getByTestId('photo-viewer')).toBeVisible({ timeout: 20_000 })
+}
+
+const pick = (page: Page, index: number) =>
+  page.evaluate((i) => {
+    const s = (window as any).__kmlEarthPro.debug['kml-store']()
+    s.select({ id: s.entries[0].id, path: [i] })
+  }, index)
+
+async function open(page: Page, shape: string, origin: 'upperLeft' | 'lowerLeft', volume: string, cors = true) {
+  const requested = await serveTiles(page, origin, cors)
+  await select(page, kml(shape, origin, volume))
+  return requested
+}
+
+/** 矩形の写真の、画面に出ている色（左上・左下・右上・右下）と、緑（余白）の画素数 */
+async function corners(page: Page): Promise<string> {
+  const shot = (await page.getByTestId('photo-image').screenshot()).toString('base64')
+  return page.evaluate(async (shot) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + shot
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const d = ctx.getImageData(0, 0, c.width, c.height).data
+    let green = 0
+    for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 200 && d[i] < 60 && d[i + 2] < 60) green++
+    const name = (fx: number, fy: number) => {
+      const [r, g, b] = ctx.getImageData(Math.floor(fx * c.width), Math.floor(fy * c.height), 1, 1).data
+      return r > 200 && g < 60 && b < 60 ? 'red' : b > 200 && r < 60 && g < 60 ? 'blue' : 'other'
+    }
+    return [name(0.03, 0.05), name(0.03, 0.95), name(0.97, 0.05), name(0.97, 0.95), green < 50 ? 'no-padding' : 'padding'].join(' ')
+  }, shot)
+}
+const WHOLE = 'red red blue blue no-padding'
+const RECT = '<leftFov>-40</leftFov><rightFov>40</rightFov><bottomFov>-18</bottomFov><topFov>18</topFov>'
 
 const state = (page: Page) => page.evaluate(() => (window as any).__kmlEarthPro.debug['photo-viewer']())
 
@@ -107,15 +150,23 @@ for (const [shape, origin] of [
   })
 }
 
-test('矩形: タイルを 1 枚にまとめて表示し、余白は出ない', async ({ page }) => {
-  await open(page, 'rectangle', 'lowerLeft', '<leftFov>-40</leftFov><rightFov>40</rightFov><bottomFov>-18</bottomFov><topFov>18</topFov>')
-  const image = page.getByTestId('photo-image')
-  const sample = () =>
-    image.evaluate((c: HTMLCanvasElement) => {
-      const at = (fx: number, fy: number) => [...c.getContext('2d')!.getImageData(Math.floor(fx * (c.width - 1)), Math.floor(fy * (c.height - 1)), 1, 1).data.slice(0, 3)].join(',')
-      return [c.width, c.height, at(0, 0), at(0.25, 0.99), at(0.75, 0.01), at(1, 1)].join(' ')
-    })
-  await expect.poll(sample, { timeout: 30_000 }).toBe(`${WIDTH} ${HEIGHT} 255,0,0 255,0,0 0,0,255 0,0,255`)
+for (const cors of [true, false]) {
+  test(`矩形: タイルを 1 枚にまとめて表示し、余白は出ない（CORS の許可${cors ? 'あり' : 'なし'}）`, async ({ page }) => {
+    await open(page, 'rectangle', 'lowerLeft', RECT, cors)
+    await expect.poll(() => corners(page), { timeout: 30_000 }).toBe(WHOLE)
+    const size = await page.getByTestId('photo-image').evaluate((c: HTMLCanvasElement) => [c.width, c.height])
+    expect(size).toEqual([WIDTH, HEIGHT])
+  })
+}
+
+test('矩形: 読み込めない写真のあとに別の写真を選ぶと、表示できる', async ({ page }) => {
+  await serveTiles(page, 'upperLeft')
+  const good = kml('rectangle', 'upperLeft', RECT)
+  const overlay = good.slice(good.indexOf('<PhotoOverlay>'), good.indexOf('</Document>'))
+  await select(page, good.replace(overlay, overlay.replace('tiles.example.test/', 'tiles.example.test/missing/').replace('>tiles<', '>broken<') + overlay))
+  await expect(page.getByTestId('photo-viewer').getByRole('alert')).toContainText('読み込めません', { timeout: 30_000 })
+  await pick(page, 1)
+  await expect.poll(() => corners(page).catch(() => ''), { timeout: 30_000 }).toBe(WHOLE)
 })
 
 test('編集ダイアログのプレビューでも、タイルを組み合わせて表示する', async ({ page }) => {

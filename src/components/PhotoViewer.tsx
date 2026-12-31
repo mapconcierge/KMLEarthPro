@@ -77,7 +77,8 @@ export function PhotoView({ photo, url, tileUrl, close }: { photo: PhotoOverlay;
       {!url ? (
         <PhotoMessage photo={photo} close={close} text={t('この写真には、画像（Icon の href）がありません')} />
       ) : shape === 'rectangle' ? (
-        <RectPhoto photo={photo} url={url} tiled={tiled} volume={volume} close={close} />
+        // 写真ごとに作り直す（読み込みの失敗を、次の写真に持ち越さない）
+        <RectPhoto key={`${url}|${JSON.stringify(tiled?.pyramid)}`} photo={photo} url={url} tiled={tiled} volume={volume} close={close} />
       ) : (
         <PanoPhoto key={`${url}|${shape}|${JSON.stringify([volume, tiled?.pyramid])}`} photo={photo} url={url} tiled={tiled} shape={shape} volume={volume} close={close} />
       )}
@@ -112,10 +113,8 @@ function RectPhoto({ photo, url, tiled, volume, close }: { photo: PhotoOverlay; 
   const [opacity, setOpacity] = useState(1)
   const [failed, setFailed] = useState(false)
   const aspect = rectAspect(volume)
-  useEffect(() => setFailed(false), [url])
   // ImagePyramid は、タイルを 1 枚の canvas にまとめる
   const composed = useRef<HTMLCanvasElement>(null)
-  const pyramidKey = tiled ? `${url}|${JSON.stringify(tiled.pyramid)}` : ''
   useEffect(() => {
     const canvas = composed.current
     if (!tiled || !canvas) return
@@ -124,9 +123,9 @@ function RectPhoto({ photo, url, tiled, volume, close }: { photo: PhotoOverlay; 
     return () => {
       alive = false
     }
-    // tiled は描くたびに作り直されるので、中身（pyramidKey）で見る
+    // 写真が変わるときは、key で作り直す
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pyramidKey])
+  }, [])
   const style: React.CSSProperties = {
     // 領域（frame）に収まる最大の大きさ（縦横比は、視体積のもの）
     aspectRatio: aspect ? String(aspect) : undefined,

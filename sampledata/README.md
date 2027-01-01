@@ -27,6 +27,8 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
   A third-party KMZ that only links to mapthefallen.org; **not covered by this license**. The terms of the linked data have not been checked.
 - `PhotoOverlay/sphere/gigapan_76564.kml` は、ファイル内に撮影 Taichi FURUHASHI、ライセンス **CC BY-SA 2.1** と記載されています。画像タイルは gigapan.org から読み込みます。
   `PhotoOverlay/sphere/gigapan_76564.kml` states: photo by Taichi FURUHASHI, licensed **CC BY-SA 2.1**. Its image tiles are loaded from gigapan.org.
+- `PhotoOverlay/rectangle/MtBUKOoldPhotoOverlay.kmz` の写真は © mapconcierge、**CC BY-SA 4.0** です。
+  The photos in `PhotoOverlay/rectangle/MtBUKOoldPhotoOverlay.kmz` are © mapconcierge, licensed **CC BY-SA 4.0**.
 
 ## 内容 / Contents
 

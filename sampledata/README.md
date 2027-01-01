@@ -25,6 +25,8 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
   A sample from Google's KML documentation (© Google; code samples are licensed under Apache 2.0). **Not covered by this license.**
 - `NetworkLink/oif_oef_casualties.kmz` は、外部サイト [mapthefallen.org](http://www.mapthefallen.org) へリンクするだけの第三者の KMZ で、**このライセンスの対象外**です。リンク先のデータの利用条件は未確認です。
   A third-party KMZ that only links to mapthefallen.org; **not covered by this license**. The terms of the linked data have not been checked.
+- `PhotoOverlay/sphere/gigapan_76564.kml` は、ファイル内に撮影 Taichi FURUHASHI、ライセンス **CC BY-SA 2.1** と記載されています。画像タイルは gigapan.org から読み込みます。
+  `PhotoOverlay/sphere/gigapan_76564.kml` states: photo by Taichi FURUHASHI, licensed **CC BY-SA 2.1**. Its image tiles are loaded from gigapan.org.
 
 ## 内容 / Contents
 
@@ -37,6 +39,8 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
 | `NetworkLink/oif_oef_casualties.kmz` | 外部サイトへの NetworkLink（上記）。リンク先は HTTP のみのため、HTTPS の公開サイトでは読み込めない見込み（未確認） |
 | `SuperOverlay/Kazawa_SuperOverlay_GoogleEarthPro.kmz` | Google Earth Pro で生成した SuperOverlay（43 MB、4896 KML + 4896 PNG） |
 | `TimeSpan/923465-TokyoPopulation1955_2025.kmz` | 時間スライダーの確認用。東京の市区町村の人口（1955〜2029 年の 5 年ごと、TimeSpan）を高さで表した面と凡例。第三者の作品（上記） |
+| `PhotoOverlay/rectangle/MtBUKOoldPhotoOverlay.kmz` | PhotoOverlay（矩形）の確認用。武甲山の古い写真（画像を同梱） |
+| `PhotoOverlay/sphere/gigapan_76564.kml`（`.zip` は同じ KML を圧縮したもの） | PhotoOverlay（球・タイル画像）の確認用。岩手県大槌町赤浜のパノラマ（上記） |
 | `Tour/tokyo-fuji-tour.kml` | ツアー（`gx:Tour`）の再生の確認用。東京タワーを 1 周し、一時停止のあと富士山へ |
 | `model-check.kmz` | 3D モデル（COLLADA）の向きの確認用（CC0）。基準・tilt 30・roll 30 の 3 つ。Google Earth Pro と見比べる（`docs/model-profile.md`） |
 | `TourList/WorldCities_list.csv` | 観光ツアーの都市の一覧（日付・都市名・国・対象エリア・Instagram URL）。アプリの「お気に入り ▸ 観光ツアー」の元データ |

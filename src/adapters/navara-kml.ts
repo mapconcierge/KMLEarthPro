@@ -298,9 +298,12 @@ export async function flyToNavaraView(
   target: AbstractView,
   duration: number,
   sample: ElevationSampler,
+  /** 標高を調べている間に、新しい移動の指示が出ていないか。出ていれば飛ばない（後から飛ぶと、新しい移動を打ち消す） */
+  isLatest: () => boolean = () => true,
 ): Promise<unknown> {
   // altitudeMode に応じて地形標高を足し、絶対高度へ直してから飛ぶ
   const v = await resolveAbsoluteView(target, sample)
+  if (!isLatest()) return false
   if (v.kind === 'LookAt') {
     return view.flyTo(
       {

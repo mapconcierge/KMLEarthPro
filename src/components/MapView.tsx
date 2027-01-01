@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { AbstractView } from '../kml/types'
 import {
   Map,
   NavigationControl,
@@ -332,10 +333,11 @@ export default function MapView() {
     registerDebug('rendered-maplibre', () => Object.keys(rendered))
     // path 無しは文書全体（最初の視点、無ければ全体の範囲）、あればそのフォルダ/Placemark（自身の視点、
     // 無ければ配下の範囲）へ飛ぶ。範囲は LookAt に直されるので、視点の有無で処理は分かれない
-    const flyToKml = (id: string, path: FeaturePath | undefined, duration: number) => {
+    let flightSeq = 0 // 移動の指示の番号（古い指示が、後から飛ばないように）
+    const flyToKml = (id: string, path: FeaturePath | undefined, duration: number, override?: AbstractView): Promise<void> | undefined => {
       const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
       const container = map.getContainer()
-      const view = doc && resolveFlyView(doc, path, container.clientWidth / Math.max(container.clientHeight, 1))
+      const view = override ?? (doc && resolveFlyView(doc, path, container.clientWidth / Math.max(container.clientHeight, 1)))
       if (!view) return
       // 自由カメラ API は使わず中心+ズームへ換算する（理由は viewToCenterZoom のコメント）。
       // 地形標高は DEM タイルが読み込まれていないと引けないため二段階にする:
@@ -348,15 +350,23 @@ export default function MapView() {
         const ground = elevation(view.longitude, view.latitude) ?? 0
         return viewToCenterZoom(resolved, map.getContainer().clientHeight, 85, ground)
       }
+      let landed = () => {}
+      const flight = new Promise<void>((resolve) => (landed = resolve))
+      const seq = ++flightSeq
       void target().then((first) => {
+        if (seq !== flightSeq) return landed()
         map.flyTo({ ...first, duration })
         // 途中で止められた場合（エンジン切替のカメラ合わせなど）は、着いたことにしない
         const arrived = () => {
           const c = map.getCenter()
           if (Math.abs(c.lng - first.center[0]) < 1e-3 && Math.abs(c.lat - first.center[1]) < 1e-3 && Math.abs(map.getZoom() - first.zoom) < 0.1) flyArrived(id, '2d-maplibre')
         }
-        if (map.isMoving()) void map.once('moveend', arrived)
-        else arrived()
+        const ended = () => {
+          arrived()
+          landed()
+        }
+        if (map.isMoving()) void map.once('moveend', ended)
+        else ended()
         map.once('moveend', () =>
           map.once('idle', () => {
             void target().then((refined) => {
@@ -371,6 +381,7 @@ export default function MapView() {
           }),
         )
       })
+      return flight
     }
     // isStyleLoaded() と 'load' はタイルの読み込みを待つので、初回の style.load を基準にする。
     // （未ロードのまま return すると、次に store が変わるまで KML が描かれず飛行もしない）
@@ -542,7 +553,7 @@ export default function MapView() {
     map.on('mousemove', (e) => {
       map.getCanvas().style.cursor = kmlFeaturesAt(e.point).length ? 'pointer' : ''
     })
-    useKmlStore.getState().registerFlyer('2d-maplibre', (id, path) => flyToKml(id, path, jumpDuration(FLY_DURATION_MS / 2)))
+    useKmlStore.getState().registerFlyer('2d-maplibre', (id, path, view) => flyToKml(id, path, jumpDuration(FLY_DURATION_MS / 2), view))
 
     // 2D/3D 切替の display:none や、レイアウト確定前の初期化で
     // コンテナが 0x0 のまま固定されるのを防ぐ

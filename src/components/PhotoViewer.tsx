@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { registerDebug } from '../debug'
-import { clamp, dragStep, PANO_FOV_MAX, PANO_FOV_MIN, pyramidTopHref, rectAspect, resolveVolume, centerAzimuth, centerElevation, type FullVolume } from '../kml/photo-geometry'
+import { clamp, dragStep, PANO_FOV_MAX, PANO_FOV_MIN, pyramidTopHref, rectAspect, resolveVolume, centerAzimuth, centerElevation, photoCloseView, type FullVolume } from '../kml/photo-geometry'
 import { fitTexture, PanoRenderer } from '../kml/photo-pano-gl'
 import { pyramidOf, tileHref, type Pyramid } from '../kml/photo-pyramid'
 import { composePyramid, PanoTiles, type TileUrl } from '../kml/photo-tiles'
@@ -8,7 +8,8 @@ import { resolveIconHref, upgradeInsecureUrl } from '../kml/style'
 import { featureAtPath } from '../kml/target'
 import type { PhotoOverlay } from '../kml/types'
 import { useEngineStore } from '../store/engineStore'
-import { useKmlStore, type KmlEntry } from '../store/kmlStore'
+import { useKmlStore, type KmlEntry, type KmlSelection } from '../store/kmlStore'
+import { jumpDuration } from '../store/settingsStore'
 import './PhotoViewer.css'
 import { t } from '../i18n'
 
@@ -16,39 +17,57 @@ import { t } from '../i18n'
  * PhotoOverlay の写真ビューアー。地図のマーカー（または、ツリーの項目）を選ぶと、視点（Camera）へ飛び、写真を、地図の領域の上に出す。
  * - rectangle: 写真を、視体積の縦横比で、領域に収まる大きさで重ねる（濃さを変えて、下の地図と見比べられる）。地図の遠近とは、一致させない
  * - sphere / cylinder: 全周写真を、ドラッグで見回し、ホイールで拡大縮小する（WebGL）。写真の中心の向きは、視体積の中心の方位
+ * 写真は、視点への移動が終わってから、透明の状態から徐々に現れる。閉じる（× と Esc）と、地点を真上から見下ろす視点へ移る
  * 3 エンジン共通の HTML の層（エンジンのクリック処理は、いじらない。選択（selection）を購読する）
  */
 export default function PhotoViewer() {
   const sel = useKmlStore((s) => s.selection)
   const entry = useKmlStore((s) => (sel ? s.entries.find((e) => e.id === sel.id) : undefined))
-  const engine = useEngineStore((s) => s.engine)
   const photo = useMemo<PhotoOverlay | null>(() => {
     const f = sel && entry?.doc ? featureAtPath(entry.doc, sel.path) : undefined
     return f?.kind === 'PhotoOverlay' ? f : null
   }, [sel, entry])
 
-  // 選んだ（マーカーをクリックした）とき、写真の視点へ飛ぶ。選び直すたびに（閉じたあとも）開く
-  useEffect(() => {
-    if (!sel || !photo) return
-    useKmlStore.getState().flyers[engine]?.(sel.id, sel.path)
-    // engine を依存に入れない（エンジンを切り替えただけで、飛び直さない）
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel, photo?.kind])
-
   const open = !!sel && !!photo
-  // 閉じる = 選択を外す（選んだままだと、Navara などで、同じマーカーをもう一度クリックしたとき、選択が外れて、開き直せない）
-  const close = () => useKmlStore.getState().select(null)
+  // 閉じる = 選択を外して（選んだままだと、Navara などで、同じマーカーをもう一度クリックしたとき、選択が外れて、開き直せない）、地点を見下ろす
+  const close = useCallback(() => {
+    const view = photo && photoCloseView(photo)
+    useKmlStore.getState().select(null)
+    if (sel && view) void useKmlStore.getState().flyers[useEngineStore.getState().engine]?.(sel.id, sel.path, view)
+  }, [sel, photo])
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') useKmlStore.getState().select(null)
+      if (e.key === 'Escape') close()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+  }, [open, close])
 
-  if (!open || !photo || !entry) return null
-  return <PhotoView photo={photo} {...photoSources(photo.href, entry)} close={close} />
+  if (!sel || !photo || !entry) return null
+  // 写真ごとに作り直す（移動のあとに現れる動きを、写真ごとに行う）
+  return <SelectedPhoto key={`${sel.id}/${sel.path.join('/')}`} sel={sel} photo={photo} entry={entry} close={close} />
+}
+
+/** 選んだ写真。写真の視点へ飛び、着くまでは透明のまま読み込んでおく */
+function SelectedPhoto({ sel, photo, entry, close }: { sel: KmlSelection; photo: PhotoOverlay; entry: KmlEntry; close: () => void }) {
+  const [arrived, setArrived] = useState(false)
+
+  // 選んだ（マーカーをクリックした）とき、写真の視点へ飛ぶ。選び直すたびに飛ぶ。エンジンを切り替えただけでは、飛び直さない
+  useEffect(() => {
+    let alive = true
+    const done = () => alive && setArrived(true)
+    const flight = useKmlStore.getState().flyers[useEngineStore.getState().engine]?.(sel.id, sel.path)
+    void Promise.resolve(flight).then(done, done)
+    // 移動の途中でエンジンを切り替えたなど、終わりが分からない場合も、写真は出す
+    const timer = setTimeout(done, jumpDuration(3000) + 5000)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [sel])
+
+  return <PhotoView photo={photo} {...photoSources(photo.href, entry)} close={close} phase={arrived ? 'shown' : 'flying'} />
 }
 
 /** 文書の中の href から、画像の URL と、タイルの URL を引く関数を作る */
@@ -67,13 +86,13 @@ type Tiled = { pyramid: Pyramid; url: TileUrl }
  * 写真の表示（矩形は重ねて・全周は見回す）。選んだ PhotoOverlay のビューアーと、作成ツールのプレビューが、共用する。
  * url は、解決済みの画像の URL。ImagePyramid の写真は、tileUrl でタイルを読む
  */
-export function PhotoView({ photo, url, tileUrl, close }: { photo: PhotoOverlay; url: string | undefined; tileUrl?: TileUrl; close: () => void }) {
+export function PhotoView({ photo, url, tileUrl, close, phase }: { photo: PhotoOverlay; url: string | undefined; tileUrl?: TileUrl; close: () => void; phase?: 'flying' | 'shown' }) {
   const pyramid = tileUrl ? pyramidOf(photo.imagePyramid, photo.href) : null
   const tiled = pyramid && tileUrl ? { pyramid, url: tileUrl } : undefined
   const shape = photo.shape ?? 'rectangle'
   const volume = resolveVolume(shape, photo.viewVolume)
   return (
-    <div className="photo-viewer" role="dialog" aria-label={t('写真')} data-testid="photo-viewer" data-shape={shape}>
+    <div className="photo-viewer" role="dialog" aria-label={t('写真')} data-testid="photo-viewer" data-shape={shape} data-phase={phase} inert={phase === 'flying'}>
       {!url ? (
         <PhotoMessage photo={photo} close={close} text={t('この写真には、画像（Icon の href）がありません')} />
       ) : shape === 'rectangle' ? (

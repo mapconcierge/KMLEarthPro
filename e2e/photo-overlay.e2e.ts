@@ -19,6 +19,19 @@ const ENGINES = [
 
 const viewer = (page: Page) => page.getByTestId('photo-viewer')
 
+/** 閉じたあと: 地点を真上から見下ろし、地点のマーカーが、地図の中央に来る */
+async function expectLookingDown(page: Page, engine: string) {
+  const offCenter = async () => {
+    const pose = await poseOf(page, engine)
+    const pt = await markerAt(page, engine, RECT)
+    const r = await page.locator('.map-area').boundingBox()
+    if (!pose || !pt || !r || Math.abs(pose.pitch + 90) > 3) return 9999
+    return Math.hypot(pt.x - (r.x + r.width / 2), pt.y - (r.y + r.height / 2))
+  }
+  await expect.poll(offCenter, { timeout: 40_000, intervals: [1000], message: '地点を真上から中央に' }).toBeLessThan(30)
+  await settle(page, engine)
+}
+
 async function load(page: Page) {
   await page.goto('/')
   await page.waitForTimeout(3000)
@@ -55,18 +68,18 @@ for (const eng of ENGINES) {
     await page.mouse.click(pt!.x, pt!.y)
     await expect(viewer(page)).toBeVisible({ timeout: 20_000 })
     await expect(viewer(page)).toHaveAttribute('data-shape', 'rectangle')
+    // 視点の移動中は透明。着いたら現れる（現れた時点で、写真の視点にいる）
+    await expect(viewer(page)).toHaveAttribute('data-phase', 'flying')
+    await expect(viewer(page)).toHaveCSS('opacity', '0')
+    await expect(viewer(page)).toHaveAttribute('data-phase', 'shown', { timeout: 30_000 })
+    const landed = (await poseOf(page, eng.id))!
+    expect(Math.abs(((landed.heading - 30 + 540) % 360) - 180), '現れた時点で、写真の向き').toBeLessThan(8)
+    await expect(viewer(page)).toHaveCSS('opacity', '1')
     // 写真が読み込まれ、視体積（±30° × ±20°）の縦横比で出る
     const img = page.getByTestId('photo-image')
     await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
     const b = (await img.boundingBox())!
     expect(b.width / b.height, '縦横比 = tan30 / tan20').toBeCloseTo(Math.tan((30 * Math.PI) / 180) / Math.tan((20 * Math.PI) / 180), 1)
-    // 写真の視点（Camera: 方位 30°）へ飛んだ
-    await expect
-      .poll(async () => {
-        const p = await poseOf(page, eng.id)
-        return p ? Math.abs(((p.heading - 30 + 540) % 360) - 180) : 999
-      }, { timeout: 40_000, intervals: [2000], message: `${eng.label}: 写真の視点（heading 30°）へ` })
-      .toBeLessThan(8)
     await settle(page, eng.id) // 飛行（アニメーション）が終わるまで待つ。途中で姿勢を置くと、飛行が上書きする
     // 濃さのスライダー
     await page.getByLabel('写真の濃さ').fill('0.5')
@@ -74,14 +87,17 @@ for (const eng of ENGINES) {
     // 閉じる → もう一度クリックで開き直す → Esc で閉じる
     await viewer(page).getByRole('button', { name: '閉じる' }).click()
     await expect(viewer(page)).toHaveCount(0)
-    // 写真の視点（真横）へ飛んだあとなので、真上から見直してから、もう一度クリックする
+    await expectLookingDown(page, eng.id)
+    // 離れた所へ移してから、もう一度クリックする
     await setPose(page, eng.id, { lng: 139.7055, lat: 35.6905, height: 2500, heading: 0, pitch: -90, roll: 0 })
     await page.waitForTimeout(4000)
     pt = await markerAt(page, eng.id, RECT)
     await page.mouse.click(pt!.x, pt!.y)
     await expect(viewer(page)).toBeVisible({ timeout: 20_000 })
+    await expect(viewer(page)).toHaveAttribute('data-phase', 'shown', { timeout: 30_000 })
     await page.keyboard.press('Escape')
     await expect(viewer(page)).toHaveCount(0)
+    await expectLookingDown(page, eng.id)
   })
 }
 
@@ -95,6 +111,7 @@ test('球（全周）の写真: WebGL で、ドラッグで見回せ、ホイー
   })
   await expect(viewer(page)).toBeVisible({ timeout: 20_000 })
   await expect(viewer(page)).toHaveAttribute('data-shape', 'sphere')
+  await expect(viewer(page)).toHaveAttribute('data-phase', 'shown', { timeout: 30_000 })
   const canvas = page.getByTestId('photo-pano')
   await expect(canvas).toBeVisible()
   const st = () => page.evaluate(() => (window as any).__kmlEarthPro.debug['photo-viewer']())
@@ -132,4 +149,22 @@ test('球（全周）の写真: WebGL で、ドラッグで見回せ、ホイー
   // Esc で閉じる
   await page.keyboard.press('Escape')
   await expect(viewer(page)).toHaveCount(0)
+})
+
+test('CesiumJS: 地点のアイコン画像が読めないときは、丸を出す', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.route('https://example.invalid/**', (r) => r.abort())
+  await page.goto('/')
+  await page.getByText('CesiumJS', { exact: false }).first().click()
+  await page.waitForTimeout(7000)
+  await page.evaluate(() => {
+    const kml = '<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><PhotoOverlay><name>p</name><Style><IconStyle><Icon><href>https://example.invalid/i.png</href></Icon></IconStyle></Style><Point><coordinates>139.7,35.69</coordinates></Point></PhotoOverlay></kml>'
+    const dt = new DataTransfer()
+    dt.items.add(new File([kml], 'p.kml'))
+    document.querySelector('.cesium-view')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+  // 画面の中央付近に、黄色い丸が描かれている
+  await page.waitForTimeout(3000)
+  await setPose(page, '3d-cesium', { lng: 139.7, lat: 35.69, height: 800, heading: 0, pitch: -90, roll: 0 })
+  await expect.poll(async () => (await countOverlayPixels(page)).yellow, { timeout: 30_000, intervals: [1000] }).toBeGreaterThan(40)
 })

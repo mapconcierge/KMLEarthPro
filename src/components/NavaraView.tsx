@@ -1,4 +1,5 @@
 import { flyArrived, isFlyPending } from '../store/pendingFly'
+import type { AbstractView } from '../kml/types'
 import { useEffect, useRef, useState } from 'react'
 import ThreeView, { geodeticToVector3, TERRARIUM_ELEVATION_DECODER, type Source } from '@navaramap/three'
 import { DefaultPlugin, type DefaultDescriptions } from '@navaramap/three-default-plugin'
@@ -376,12 +377,17 @@ export default function NavaraView({ visible }: Props) {
       const rendered: Record<string, NavaraKml> = {}
       registerDebug('rendered-navara', () => Object.keys(rendered).filter((id) => rendered[id] !== pending))
       // path 無しは文書全体、あればそのフォルダ/Placemark へ（視点の決め方は resolveFlyView）
-      const flyToKml = (id: string, path?: FeaturePath) => {
+      let flightSeq = 0 // 移動の指示の番号（古い指示が、後から飛ばないように）
+      const flyToKml = (id: string, path?: FeaturePath, override?: AbstractView): Promise<void> | undefined => {
         const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
         const box = containerRef.current
-        const target = doc && resolveFlyView(doc, path, box ? box.clientWidth / Math.max(box.clientHeight, 1) : undefined)
+        const target = override ?? (doc && resolveFlyView(doc, path, box ? box.clientWidth / Math.max(box.clientHeight, 1) : undefined))
         // 割り込まれた移動は false で解決する（着いたことにしない）
-        if (target) void flyToNavaraView(view, target, jumpDuration(FLY_DURATION_MS / 2), sampleTerrain).then((ok) => ok !== false && flyArrived(id, '3d-navara'))
+        if (!target) return
+        const seq = ++flightSeq
+        return flyToNavaraView(view, target, jumpDuration(FLY_DURATION_MS / 2), sampleTerrain, () => seq === flightSeq).then((ok) => {
+          if (ok !== false) flyArrived(id, '3d-navara')
+        })
       }
       // Region（Lod）による表示切替と、他のコンポーネント（NetworkLink）へ表示範囲を渡す。
       // 3D では表示範囲が近似（navaraRegionView）。Navara を表示しているときだけ公開する
@@ -555,9 +561,9 @@ export default function NavaraView({ visible }: Props) {
         const id = Object.keys(rendered).find((k) => rendered[k].parts.some((p) => p.layerId === info?.layerId))
         useKmlStore.getState().select(path && id ? { id, path } : null)
       })
-      useKmlStore.getState().registerFlyer('3d-navara', (id, path) => {
+      useKmlStore.getState().registerFlyer('3d-navara', (id, path, view) => {
         // 描画の準備ができていない（フォント取得中など）間は飛ばない
-        if (rendered[id] && rendered[id] !== pending) flyToKml(id, path)
+        if (rendered[id] && rendered[id] !== pending) return flyToKml(id, path, view)
       })
 
       setInitState('ready')

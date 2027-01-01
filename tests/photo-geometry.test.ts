@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPanoMesh, centerAzimuth, DEFAULT_PANO_VOLUME, DEFAULT_RECT_VOLUME, dragStep, halfHFovFromAspect, halfVFovFromAspect, pyramidTopHref, rectAspect, resolveVolume, sphereDir, viewBasis } from '../src/kml/photo-geometry'
+import { photoCloseView, PHOTO_CLOSE_RANGE_M, buildPanoMesh, centerAzimuth, DEFAULT_PANO_VOLUME, DEFAULT_RECT_VOLUME, dragStep, halfHFovFromAspect, halfVFovFromAspect, pyramidTopHref, rectAspect, resolveVolume, sphereDir, viewBasis } from '../src/kml/photo-geometry'
 
 const near = (a: number[], b: number[], d = 6) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i], d))
 
@@ -99,5 +99,18 @@ describe('縦横比に合わせた視体積', () => {
     expect(v.near).toBe(3)
     expect(rectAspect(v)).toBeCloseTo(2, 9)
     expect((Math.tan((v.topFov * Math.PI) / 180) + Math.tan((v.bottomFov * Math.PI) / 180)) / 2).toBeCloseTo((Math.tan((15 * Math.PI) / 180) + Math.tan((-5 * Math.PI) / 180)) / 2, 9)
+  })
+})
+
+describe('写真を閉じたときの視点', () => {
+  it('地点を中心に真上から。向きは写真の視点のまま', () => {
+    const view = photoCloseView({
+      point: { type: 'Point', coordinates: [139.7, 35.6, 12] },
+      view: { kind: 'Camera', longitude: 1, latitude: 2, altitude: 3, heading: 30, tilt: 90, roll: 0, altitudeMode: 'absolute' },
+    } as Parameters<typeof photoCloseView>[0])
+    expect(view).toEqual({ kind: 'LookAt', longitude: 139.7, latitude: 35.6, altitude: 0, altitudeMode: 'clampToGround', heading: 30, tilt: 0, range: PHOTO_CLOSE_RANGE_M })
+  })
+  it('地点が無ければ動かさない', () => {
+    expect(photoCloseView({})).toBeUndefined()
   })
 })

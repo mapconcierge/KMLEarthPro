@@ -5,6 +5,18 @@
   z-index: 6;
   pointer-events: none;
 }
+/* 視点への移動中は、透明のまま読み込み、着いたら徐々に現れる */
+.photo-viewer[data-phase='flying'] {
+  opacity: 0;
+}
+.photo-viewer[data-phase='shown'] {
+  animation: photo-viewer-in 1.5s ease-in;
+}
+@keyframes photo-viewer-in {
+  from {
+    opacity: 0;
+  }
+}
 .photo-viewer-stage,
 .photo-viewer-pano,
 .photo-viewer-box {

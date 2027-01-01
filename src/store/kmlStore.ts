@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { FeaturePath } from '../kml/target'
 import type { LinkBase } from '../kml/networkLink'
 import type { RegionView } from '../kml/region'
-import type { KmlDocument } from '../kml/types'
+import type { AbstractView, KmlDocument } from '../kml/types'
 import type { Engine } from './engineStore'
 import { registerDebug } from '../debug'
 
@@ -120,8 +120,11 @@ export interface LinkState {
 }
 export const linkKey = (id: string, path: FeaturePath) => `${id}/${path.join('/')}`
 
-/** path 無しは文書全体、あればそのフォルダ/Placemark へ飛ぶ */
-type Flyer = (id: string, path?: FeaturePath) => void
+/**
+ * path 無しは文書全体、あればそのフォルダ/Placemark へ飛ぶ。view を渡すと、そこへ飛ぶ。
+ * 返す Promise は、移動が終わった（着いた、または割り込まれた）ときに解決する。すぐ終わる・飛ばないときは、何も返さなくてよい
+ */
+export type Flyer = (id: string, path?: FeaturePath, view?: AbstractView) => void | Promise<void>
 
 /** 選択中の Placemark/フォルダ（サイドバーの木と地図クリックで共有） */
 export interface KmlSelection {
@@ -265,7 +268,7 @@ export const useKmlStore = create<KmlState>((set) => ({
       }
     }),
   registerFlyer: (engine, fn) =>
-    set((s) => ({ flyers: { ...s.flyers, [engine]: fn ? ((id, path) => { userFly.onStart(); fn(id, path) }) as Flyer : undefined } })),
+    set((s) => ({ flyers: { ...s.flyers, [engine]: fn ? ((id, path, view) => { userFly.onStart(); return fn(id, path, view) }) as Flyer : undefined } })),
 }))
 
 

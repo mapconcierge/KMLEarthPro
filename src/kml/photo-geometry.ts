@@ -1,4 +1,4 @@
-import type { PhotoShape, ViewVolume } from './types'
+import type { LookAt, PhotoOverlay, PhotoShape, ViewVolume } from './types'
 
 /**
  * PhotoOverlay の幾何（純関数。エンジン・描画に依存しない）。
@@ -132,3 +132,13 @@ export function dragStep(dxPx: number, dyPx: number, heightPx: number, fovY: num
 
 /** ImagePyramid のタイル URL の `$[level]` `$[x]` `$[y]` を、レベル 0 の 1 枚（0, 0, 0）に */
 export const pyramidTopHref = (href: string): string => href.replace(/\$\[level\]/g, '0').replace(/\$\[x\]/g, '0').replace(/\$\[y\]/g, '0')
+
+/** 写真を閉じたあとの視点の、地点からの距離（m） */
+export const PHOTO_CLOSE_RANGE_M = 500
+
+/** 写真を閉じたときの視点: 地点（地図のアイコン）を中心に、真上から見下ろす。向きは、写真の視点のまま。地点が無ければ undefined */
+export function photoCloseView(photo: Pick<PhotoOverlay, 'point' | 'view'>): ({ kind: 'LookAt' } & LookAt) | undefined {
+  if (!photo.point) return undefined
+  const [longitude, latitude] = photo.point.coordinates
+  return { kind: 'LookAt', longitude, latitude, altitude: 0, altitudeMode: 'clampToGround', heading: photo.view?.heading ?? 0, tilt: 0, range: PHOTO_CLOSE_RANGE_M }
+}

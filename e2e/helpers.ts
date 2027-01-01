@@ -150,7 +150,7 @@ export async function overlayHoles(page: Page, yRange: [number, number] = [0, 1]
 }
 
 /** 画面の地図の領域にある、画像色（赤っぽい・青っぽい・緑っぽい）の画素数。開発用の窓口（カメラ）が無い本番ビルドの確認用 */
-export async function countOverlayPixels(page: Page): Promise<{ red: number; blue: number; green: number }> {
+export async function countOverlayPixels(page: Page): Promise<{ red: number; blue: number; green: number; yellow: number }> {
   const shot = (await page.screenshot()).toString('base64')
   return page.evaluate(async (shot) => {
     const canvas = [...document.querySelectorAll('canvas')].find((c) => c.getBoundingClientRect().width > 0)!
@@ -165,13 +165,14 @@ export async function countOverlayPixels(page: Page): Promise<{ red: number; blu
     ctx.drawImage(img, 0, 0)
     const k = img.width / window.innerWidth
     const d = ctx.getImageData(Math.round(r.left * k), Math.round(r.top * k), Math.round(r.width * k), Math.round((r.height - 80) * k)).data
-    let red = 0, blue = 0, green = 0
+    let red = 0, blue = 0, green = 0, yellow = 0
     for (let i = 0; i < d.length; i += 4) {
       const R = d[i], G = d[i + 1], B = d[i + 2]
+      if (R > 200 && G > 200 && B < 80) yellow++
       if (R > G + 50 && R > B + 50) red++
       else if (B > R + 50 && B > G + 30) blue++
       else if (G > R + 30 && G > B + 40) green++
     }
-    return { red, blue, green }
+    return { red, blue, green, yellow }
   }, shot)
 }

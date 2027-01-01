@@ -1,3 +1,4 @@
+import { fallbackMarkers } from './cesiumMarkerFallback'
 import { flyArrived, isFlyPending } from '../store/pendingFly'
 import { useEffect, useRef, useState } from 'react'
 import type { Cesium3DTileset, ClippingPolygonCollection, KmlDataSource, Viewer } from 'cesium'
@@ -636,10 +637,12 @@ export default function CesiumView({ visible }: Props) {
       // path があればそのフォルダ/Placemark へ。
       // KML の tilt は 0=真下、Cesium の pitch は -90=真下なので tilt - 90。
       // LookAt は HeadingPitchRange（注視点 + 距離）にそのまま対応する
-      const flyToKml = async (id: string, path?: FeaturePath) => {
+      let flightSeq = 0 // 移動の指示の番号（古い指示が、後から飛ばないように）
+      const flyToKml = async (id: string, path?: FeaturePath, override?: import('../kml/types').AbstractView) => {
+        const seq = ++flightSeq
         const ds = sourcesRef.current.get(id)
         const doc = useKmlStore.getState().entries.find((x) => x.id === id)?.doc
-        const found = doc && resolveFlyView(doc, path, viewer.canvas.clientWidth / Math.max(viewer.canvas.clientHeight, 1))
+        const found = override ?? (doc && resolveFlyView(doc, path, viewer.canvas.clientWidth / Math.max(viewer.canvas.clientHeight, 1)))
         const Cesium = await import('cesium')
         const rad = Cesium.Math.toRadians
         // altitudeMode に応じて、地形（Re:Earth Terrain）の標高を足した絶対高度へ直す。
@@ -654,7 +657,14 @@ export default function CesiumView({ visible }: Props) {
             ])
             return p?.height === undefined ? undefined : exaggerate(p.height)
           }))
-        const arrived = () => flyArrived(id, '3d-cesium')
+        if (seq !== flightSeq) return
+        let landed = () => {}
+        const flight = new Promise<void>((resolve) => (landed = resolve))
+        const arrived = () => {
+          flyArrived(id, '3d-cesium')
+          landed()
+        }
+        const cancel = () => landed()
         if (view?.kind === 'LookAt') {
           viewer.camera.flyToBoundingSphere(
             new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(view.longitude, view.latitude, view.altitude), 0),
@@ -662,6 +672,7 @@ export default function CesiumView({ visible }: Props) {
               offset: new Cesium.HeadingPitchRange(rad(view.heading), rad(Math.min(Math.max(view.tilt, 0), 90) - 90), view.range),
               duration: jumpDuration(3),
               complete: arrived,
+              cancel,
             },
           )
         } else if (view?.kind === 'Camera') {
@@ -674,11 +685,16 @@ export default function CesiumView({ visible }: Props) {
             },
             duration: jumpDuration(3),
             complete: arrived,
+            cancel,
           })
         } else if (ds && !path) {
           // 共通モデルに視点も範囲も無い（NetworkLink だけの KML など）ときは Cesium のデータ範囲へ
-          void viewer.flyTo(ds, { duration: jumpDuration(3) }).then((ok) => ok && arrived())
+          await viewer.flyTo(ds, { duration: jumpDuration(3) }).then((ok) => ok && arrived())
+          return
+        } else {
+          return
         }
+        return flight
       }
       // エンティティ（KmlDataSource）の最初の座標（経度, 緯度）。文書モデルの Placemark へ戻すのに使う
       const entityLonLat = (entity: import('cesium').Entity): [number, number] | undefined => {
@@ -814,6 +830,7 @@ export default function CesiumView({ visible }: Props) {
               sourcesRef.current.set(e.id, ds)
               lineages.set(e.id, e.lineage ?? e.id)
               indexEntities(e.id, ds)
+              fallbackMarkers(Cesium, ds)
               applyRegions()
               if (e.swapped) syncKml() // 残していた、差し替え前の表示を外す
               // NetworkLink（onRegion）の更新では飛ばない
@@ -935,7 +952,7 @@ export default function CesiumView({ visible }: Props) {
         const path = doc && ll ? placemarkLocator(doc)(entity.name ?? '', ll[0], ll[1]) : undefined
         select(path ? { id: ds[0], path } : null)
       }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
-      useKmlStore.getState().registerFlyer('3d-cesium', (id, path) => void flyToKml(id, path))
+      useKmlStore.getState().registerFlyer('3d-cesium', (id, path, view) => flyToKml(id, path, view))
       setInitState('ready')
     }
 

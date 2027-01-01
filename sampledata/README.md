@@ -25,8 +25,8 @@ Sample data for trying KMLEarthPro. Drag & drop KML / KMZ files (or a whole fold
   A sample from Google's KML documentation (© Google; code samples are licensed under Apache 2.0). **Not covered by this license.**
 - `NetworkLink/oif_oef_casualties.kmz` は、外部サイト [mapthefallen.org](http://www.mapthefallen.org) へリンクするだけの第三者の KMZ で、**このライセンスの対象外**です。リンク先のデータの利用条件は未確認です。
   A third-party KMZ that only links to mapthefallen.org; **not covered by this license**. The terms of the linked data have not been checked.
-- `PhotoOverlay/sphere/gigapan_76564.kml` は、ファイル内に撮影 Taichi FURUHASHI、ライセンス **CC BY-SA 2.1** と記載されています。画像タイルは gigapan.org から読み込みます。
-  `PhotoOverlay/sphere/gigapan_76564.kml` states: photo by Taichi FURUHASHI, licensed **CC BY-SA 2.1**. Its image tiles are loaded from gigapan.org.
+- `PhotoOverlay/sphere/gigapan_76564.kml`（と `.zip`）が参照するパノラマ写真は、撮影 Taichi FURUHASHI、**CC BY-SA 4.0** です。画像タイルは gigapan.org から読み込みます。ファイル内の説明には CC BY-SA 2.1 と書かれています。
+  The panorama referenced by `PhotoOverlay/sphere/gigapan_76564.kml` (and `.zip`) is a photo by Taichi FURUHASHI, licensed **CC BY-SA 4.0**. Its image tiles are loaded from gigapan.org. The description inside the file says CC BY-SA 2.1.
 - `PhotoOverlay/rectangle/MtBUKOoldPhotoOverlay.kmz` の写真は © mapconcierge、**CC BY-SA 4.0** です。
   The photos in `PhotoOverlay/rectangle/MtBUKOoldPhotoOverlay.kmz` are © mapconcierge, licensed **CC BY-SA 4.0**.
 

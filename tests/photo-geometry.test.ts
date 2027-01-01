@@ -1,4 +1,8 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { parseKml } from '../src/kml/parse'
+import { resolveFlyView } from '../src/kml/target'
 import { photoCloseView, PHOTO_CLOSE_RANGE_M, buildPanoMesh, centerAzimuth, DEFAULT_PANO_VOLUME, DEFAULT_RECT_VOLUME, dragStep, halfHFovFromAspect, halfVFovFromAspect, pyramidTopHref, rectAspect, resolveVolume, sphereDir, viewBasis } from '../src/kml/photo-geometry'
 
 const near = (a: number[], b: number[], d = 6) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i], d))
@@ -112,5 +116,30 @@ describe('写真を閉じたときの視点', () => {
   })
   it('地点が無ければ動かさない', () => {
     expect(photoCloseView({})).toBeUndefined()
+  })
+})
+
+describe('読み込み直後の視点（PhotoOverlay）', () => {
+  const photo = (lon: number, extra = '') => `<PhotoOverlay><Camera><longitude>${lon}</longitude><latitude>39</latitude><altitude>6</altitude><tilt>90</tilt></Camera>${extra}<Point><coordinates>${lon},39</coordinates></Point></PhotoOverlay>`
+  const doc = (body: string) => parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${body}</Document></kml>`)
+
+  it('Camera は使わず、地点を 500 m の真上から見る（Issue #65 のサンプル）', () => {
+    const d = parseKml(readFileSync('sampledata/PhotoOverlay/sphere/gigapan_76564.kml', 'utf8'))
+    expect(resolveFlyView(d)).toMatchObject({ kind: 'LookAt', longitude: 141.932421, latitude: 39.35353, heading: 0, tilt: 0, range: 500 })
+  })
+  it('写真が複数なら、全部の地点が収まる', () => {
+    const v = resolveFlyView(doc(photo(141) + photo(141.1)))!
+    expect(v).toMatchObject({ kind: 'LookAt', tilt: 0 })
+    expect(v.longitude).toBeCloseTo(141.05)
+  })
+  it('文書のほかの LookAt があれば、それを使う', () => {
+    const look = '<Placemark><LookAt><longitude>10</longitude><latitude>20</latitude><range>99</range></LookAt></Placemark>'
+    expect(resolveFlyView(doc(photo(141) + look))).toMatchObject({ longitude: 10, range: 99 })
+  })
+  it('地点の無い写真は、Camera へ飛ぶ', () => {
+    expect(resolveFlyView(doc('<PhotoOverlay><Camera><longitude>1</longitude><latitude>2</latitude></Camera></PhotoOverlay>'))).toMatchObject({ kind: 'Camera' })
+  })
+  it('写真を選んだときは、写真の視点（Camera）のまま', () => {
+    expect(resolveFlyView(doc(photo(141)), [0])).toMatchObject({ kind: 'Camera', tilt: 90 })
   })
 })

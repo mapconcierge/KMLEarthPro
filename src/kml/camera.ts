@@ -15,9 +15,9 @@ import { childrenOf, type AbstractView, type AltitudeMode, type Camera, type Fea
  */
 
 /** 文書内で最初に見つかる視点。根 → 子の深さ優先（Google Earth が開いたとき最初に飛ぶ視点に相当） */
-export function findInitialView(doc: KmlDocument): AbstractView | undefined {
+export function findInitialView(doc: KmlDocument, skip?: (f: Feature) => boolean): AbstractView | undefined {
   const walk = (f: Feature): AbstractView | undefined => {
-    if (f.view) return f.view
+    if (f.view && !skip?.(f)) return f.view
     for (const c of childrenOf(f)) {
       const v = walk(c)
       if (v) return v

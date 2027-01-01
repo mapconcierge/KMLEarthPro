@@ -1,5 +1,6 @@
 import { findInitialView, VERTICAL_FOV_DEG } from './camera'
 import { overlayCorners } from './overlay'
+import { PHOTO_CLOSE_RANGE_M } from './photo-geometry'
 import { childrenOf, type AbstractView, type Coord, type Feature, type Geometry, type KmlDocument, type LookAt, type Placemark } from './types'
 
 /** [west, south, east, north]（度）。日付変更線をまたぐ範囲は扱わない */
@@ -101,16 +102,22 @@ export function lookAtFromBounds(b: Bounds, aspect = DEFAULT_ASPECT): LookAt {
 
 /**
  * 飛行先の視点を決める。
- * - path 無し（文書全体）: 文書内で最初に見つかる LookAt/Camera、無ければ全体の範囲
+ * - path 無し（文書全体）: 文書内で最初に見つかる LookAt/Camera、無ければ全体の範囲。
+ *   PhotoOverlay の Camera は、写真を撮った視点（地点がカメラの真下で、画面に入らない）なので使わず、範囲を真上から見る
  * - path あり（フォルダ/Placemark）: そのフィーチャ自身の視点、無ければ配下の範囲
  * 視点も範囲も無い（ジオメトリの無い文書など）場合は undefined。aspect は範囲から作る LookAt 用
  */
 export function resolveFlyView(doc: KmlDocument, path?: FeaturePath, aspect?: number): AbstractView | undefined {
   if (!path) {
-    const v = findInitialView(doc)
+    const v = findInitialView(doc, (f) => f.kind === 'PhotoOverlay' && f.view?.kind === 'Camera')
     if (v) return v
+    const photoView = findInitialView(doc) // 上で飛ばした、写真の Camera（あれば）
     const b = featureBounds(doc.root)
-    return b && { kind: 'LookAt', ...lookAtFromBounds(b, aspect) }
+    if (!b) return photoView
+    const fit = lookAtFromBounds(b, aspect)
+    // 写真の地点が 1 つだけなら、写真を閉じたときと同じ距離
+    if (photoView && b[0] === b[2] && b[1] === b[3]) fit.range = PHOTO_CLOSE_RANGE_M
+    return { kind: 'LookAt', ...fit }
   }
   const f = featureAtPath(doc, path)
   if (!f) return undefined

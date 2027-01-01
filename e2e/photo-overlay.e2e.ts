@@ -19,11 +19,11 @@ const ENGINES = [
 
 const viewer = (page: Page) => page.getByTestId('photo-viewer')
 
-/** 閉じたあと: 地点を真上から見下ろし、地点のマーカーが、地図の中央に来る */
-async function expectLookingDown(page: Page, engine: string) {
+/** 閉じたあと・読み込んだあと: 地点を真上から見下ろし、地点のマーカーが、地図の中央に来る */
+async function expectLookingDown(page: Page, engine: string, point: { lng: number; lat: number } = RECT) {
   const offCenter = async () => {
     const pose = await poseOf(page, engine)
-    const pt = await markerAt(page, engine, RECT)
+    const pt = await markerAt(page, engine, point)
     const r = await page.locator('.map-area').boundingBox()
     if (!pose || !pt || !r || Math.abs(pose.pitch + 90) > 3) return 9999
     return Math.hypot(pt.x - (r.x + r.width / 2), pt.y - (r.y + r.height / 2))
@@ -168,3 +168,24 @@ test('CesiumJS: 地点のアイコン画像が読めないときは、丸を出�
   await setPose(page, '3d-cesium', { lng: 139.7, lat: 35.69, height: 800, heading: 0, pitch: -90, roll: 0 })
   await expect.poll(async () => (await countOverlayPixels(page)).yellow, { timeout: 30_000, intervals: [1000] }).toBeGreaterThan(40)
 })
+
+// Issue #65: 読み込み直後は、写真の Camera（水平向き）ではなく、撮影地点を真上から見る
+for (const eng of ENGINES) {
+  test(`${eng.label}: 読み込むと、撮影地点が画面の中央に来る`, async ({ page }) => {
+    test.setTimeout(300_000)
+    await page.goto('/')
+    await page.waitForTimeout(3000)
+    if (eng.id !== '2d-maplibre') {
+      await page.getByText(eng.label, { exact: false }).first().click()
+      await page.waitForTimeout(7000)
+    }
+    const kml = readFileSync('sampledata/PhotoOverlay/sphere/gigapan_76564.kml', 'utf8')
+    await page.evaluate((t) => {
+      const dt = new DataTransfer()
+      dt.items.add(new File([t], 'g.kml'))
+      document.querySelector('.map-view, .navara-view, .cesium-view')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    }, kml)
+    await expectLookingDown(page, eng.id, { lng: 141.932421, lat: 39.35353 })
+    await expect(viewer(page)).toHaveCount(0)
+  })
+}

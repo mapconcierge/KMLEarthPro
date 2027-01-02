@@ -912,8 +912,21 @@ export default function CesiumView({ visible }: Props) {
             const hl = Cesium.Color.fromCssColorString('#00e5ff')
             next = await Cesium.GeoJsonDataSource.load(
               { type: 'FeatureCollection', features } as never,
-              { stroke: hl, strokeWidth: 6, fill: hl.withAlpha(0.35), markerColor: hl, markerSize: 56, clampToGround: true },
+              { stroke: hl, strokeWidth: 6, fill: hl.withAlpha(0.35), clampToGround: true },
             )
+            // 点は、既定のピンのままにせず、他のエンジンと同じ、地点を囲む半透明の円にする（Issue #68）
+            for (const e of next.entities.values) {
+              if (!e.billboard) continue
+              e.billboard = undefined
+              e.point = new Cesium.PointGraphics({
+                pixelSize: 30,
+                color: hl.withAlpha(0.25),
+                outlineColor: hl,
+                outlineWidth: 3,
+                heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY,
+              })
+            }
           }
         }
         if (seq !== highlightSeq) return // 読み込み中にさらに選択が変わった
@@ -930,9 +943,14 @@ export default function CesiumView({ visible }: Props) {
         type Picked = { id?: import('cesium').Entity } | undefined
         const pickEntity = () => {
           const top = (viewer.scene.pick(ev.position) as Picked)?.id
-          if (!top || !isCesiumGridEntity(top)) return top
-          // グリッドの線・ラベルが上に重なるときは、その下の地物を選ぶ
-          return (viewer.scene.drillPick(ev.position) as Picked[]).map((p) => p?.id).find((e) => e && !isCesiumGridEntity(e))
+          // 選択中の点を囲む円は、地点のマーカーに重なるので、下の地物を選ぶ（もう一度クリックできるように）
+          const ring = !!top?.point && !!highlightDs?.entities.contains(top)
+          if (!top || (!isCesiumGridEntity(top) && !ring)) return top
+          // グリッドの線・ラベルが上に重なるときも、その下の地物を選ぶ
+          const below = (viewer.scene.drillPick(ev.position) as Picked[])
+            .map((p) => p?.id)
+            .find((e) => e && !isCesiumGridEntity(e) && !highlightDs?.entities.contains(e))
+          return below ?? (ring ? top : undefined)
         }
         let entity = pickEntity()
         if (!entity) {

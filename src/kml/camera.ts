@@ -147,6 +147,8 @@ const MAX_GROUND_DISTANCE_M = 20_000
  * 地面（標高 groundElevation の水平面）に当たる点を中心にして、その距離から zoom を決める。
  * 地面標高を実際の値にすると、MapLibre が地形上の中心点として扱うため、注視点が画面中央に来る。
  * ただし tilt が水平に近い（85° 以上）と交点が遠すぎるため、LookAt は注視点・range をそのまま使う。
+ * Camera は、MapLibre で実際に傾けられる角度（maxPitch）の視線で交点を求める。KML の tilt のまま（水平など）だと
+ * 交点が 20 km 先になり、カメラがその分だけ後ろ上空へ離れて、視点の位置に行かない（Issue #65）。
  * viewportHeightPx は地図の表示高さ（px）。
  */
 export function viewToCenterZoom(
@@ -172,8 +174,9 @@ export function viewToCenterZoom(
     // 上限は Camera（視線と地面の交点を推定する）のためのもの。LookAt は range が意図した距離なので
     // 広い範囲（数十 km）を切り詰めないよう、range に応じて上限を広げる
     const cap = v.kind === 'LookAt' ? Math.max(MAX_GROUND_DISTANCE_M, v.range * 3) : MAX_GROUND_DISTANCE_M
-    distance = Math.min(heightAboveGround / Math.max(Math.cos(t), 1e-6), cap)
-    const horizontal = distance * Math.sin(t)
+    const ray = Math.min(t, (maxPitch * Math.PI) / 180)
+    distance = Math.min(heightAboveGround / Math.max(Math.cos(ray), 1e-6), cap)
+    const horizontal = distance * Math.sin(ray)
     lat += (horizontal * Math.cos(h)) / M_PER_DEG_LAT
     lng += (horizontal * Math.sin(h)) / (M_PER_DEG_LON_EQ * Math.cos((pose.lat * Math.PI) / 180))
   }

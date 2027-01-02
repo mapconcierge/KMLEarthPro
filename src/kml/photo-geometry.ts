@@ -142,3 +142,16 @@ export function photoCloseView(photo: Pick<PhotoOverlay, 'point' | 'view'>): ({ 
   const [longitude, latitude] = photo.point.coordinates
   return { kind: 'LookAt', longitude, latitude, altitude: 0, altitudeMode: 'clampToGround', heading: photo.view?.heading ?? 0, tilt: 0, range: PHOTO_CLOSE_RANGE_M }
 }
+
+/** MapLibre で写真を開くときの視点の、地点からの距離（m） */
+export const PHOTO_APPROACH_RANGE_M = 150
+
+/**
+ * MapLibre で写真を開くときの視点: 真上から見下ろしたまま、地点に近づく（向きは、写真の視点のまま）。
+ * 写真の Camera は水平向きのことが多いが、MapLibre は傾きに上限（85°）があり、地表の近くの水平の視点では
+ * 地点が画面から外れ、近づいた様子が伝わらない（Issue #65）。地点が無ければ undefined
+ */
+export function photoApproachView(photo: Pick<PhotoOverlay, 'point' | 'view'>): ({ kind: 'LookAt' } & LookAt) | undefined {
+  const view = photoCloseView(photo)
+  return view && { ...view, range: PHOTO_APPROACH_RANGE_M }
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { registerDebug } from '../debug'
-import { clamp, dragStep, PANO_FOV_MAX, PANO_FOV_MIN, pyramidTopHref, rectAspect, resolveVolume, centerAzimuth, centerElevation, photoCloseView, type FullVolume } from '../kml/photo-geometry'
+import { clamp, dragStep, PANO_FOV_MAX, PANO_FOV_MIN, pyramidTopHref, rectAspect, resolveVolume, centerAzimuth, centerElevation, photoApproachView, photoCloseView, type FullVolume } from '../kml/photo-geometry'
 import { fitTexture, PanoRenderer } from '../kml/photo-pano-gl'
 import { pyramidOf, tileHref, type Pyramid } from '../kml/photo-pyramid'
 import { composePyramid, PanoTiles, type TileUrl } from '../kml/photo-tiles'
@@ -15,6 +15,7 @@ import { t } from '../i18n'
 
 /**
  * PhotoOverlay の写真ビューアー。地図のマーカー（または、ツリーの項目）を選ぶと、視点（Camera）へ飛び、写真を、地図の領域の上に出す。
+ * MapLibre だけは、視点（Camera）の代わりに、地点を真上から見たまま近づく（Issue #65）。
  * - rectangle: 写真を、視体積の縦横比で、領域に収まる大きさで重ねる（濃さを変えて、下の地図と見比べられる）。地図の遠近とは、一致させない
  * - sphere / cylinder: 全周写真を、ドラッグで見回し、ホイールで拡大縮小する（WebGL）。写真の中心の向きは、視体積の中心の方位
  * 写真は、視点への移動が終わってから、透明の状態から徐々に現れる。閉じる（× と Esc）と、地点を真上から見下ろす視点へ移る
@@ -57,7 +58,10 @@ function SelectedPhoto({ sel, photo, entry, close }: { sel: KmlSelection; photo:
   useEffect(() => {
     let alive = true
     const done = () => alive && setArrived(true)
-    const flight = useKmlStore.getState().flyers[useEngineStore.getState().engine]?.(sel.id, sel.path)
+    const engine = useEngineStore.getState().engine
+    // MapLibre だけは、写真の Camera ではなく、地点を真上から見たまま近づく（理由は photoApproachView）
+    const view = engine === '2d-maplibre' ? photoApproachView(photo) : undefined
+    const flight = useKmlStore.getState().flyers[engine]?.(sel.id, sel.path, view)
     void Promise.resolve(flight).then(done, done)
     // 移動の途中でエンジンを切り替えたなど、終わりが分からない場合も、写真は出す
     const timer = setTimeout(done, jumpDuration(3000) + 5000)
@@ -65,6 +69,8 @@ function SelectedPhoto({ sel, photo, entry, close }: { sel: KmlSelection; photo:
       alive = false
       clearTimeout(timer)
     }
+    // 写真の編集（文書の差し替え）では、飛び直さない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel])
 
   return <PhotoView photo={photo} {...photoSources(photo.href, entry)} close={close} phase={arrived ? 'shown' : 'flying'} />

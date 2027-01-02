@@ -25,12 +25,23 @@ async function expectLookingDown(page: Page, engine: string, point: { lng: numbe
     const pose = await poseOf(page, engine)
     const pt = await markerAt(page, engine, point)
     const r = await page.locator('.map-area').boundingBox()
-    if (!pose || !pt || !r || Math.abs(pose.pitch + 90) > 3) return 9999
+    // 高度も見る（移動前の、地球全体の表示でも、地点が中央の近くに来ることがある）
+    if (!pose || !pt || !r || Math.abs(pose.pitch + 90) > 3 || pose.height > 2000) return 9999
     return Math.hypot(pt.x - (r.x + r.width / 2), pt.y - (r.y + r.height / 2))
   }
   await expect.poll(offCenter, { timeout: 40_000, intervals: [1000], message: '地点を真上から中央に' }).toBeLessThan(30)
   await settle(page, engine)
 }
+
+/** CesiumJS の、選択の強調（kmlPath を持つ GeoJSON の地物）の、円とピンの数 */
+const highlightMarks = (page: Page) =>
+  page.evaluate(() => {
+    const v = (window as any).__kmlEarthPro.debug['cesium-viewer']()
+    const es = Array.from({ length: v.dataSources.length }, (_, i) => v.dataSources.get(i).entities.values)
+      .flat()
+      .filter((e: any) => e.properties?.hasProperty('kmlPath'))
+    return { rings: es.filter((e: any) => e.point).length, pins: es.filter((e: any) => e.billboard).length }
+  })
 
 async function load(page: Page) {
   await page.goto('/')
@@ -171,7 +182,7 @@ test('CesiumJS: 地点のアイコン画像が読めないときは、丸を出�
 
 // Issue #65: 読み込み直後は、写真の Camera（水平向き）ではなく、撮影地点を真上から見る
 for (const eng of ENGINES) {
-  test(`${eng.label}: 読み込むと、撮影地点が画面の中央に来る`, async ({ page }) => {
+  test(`${eng.label}: 読み込むと撮影地点が画面の中央に来て、クリックすると撮影地点へ近づいてから写真が出る`, async ({ page }) => {
     test.setTimeout(300_000)
     await page.goto('/')
     await page.waitForTimeout(3000)
@@ -185,7 +196,64 @@ for (const eng of ENGINES) {
       dt.items.add(new File([t], 'g.kml'))
       document.querySelector('.map-view, .navara-view, .cesium-view')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
     }, kml)
-    await expectLookingDown(page, eng.id, { lng: 141.932421, lat: 39.35353 })
+    const point = { lng: 141.932421, lat: 39.35353 }
+    await expectLookingDown(page, eng.id, point)
     await expect(viewer(page)).toHaveCount(0)
+    // マーカーをクリック → 写真が現れた時点で、撮影地点に近づいている。
+    // Navara・CesiumJS は、撮影地点の地上の目線（Camera は水平向き・地上 6 m）。MapLibre は、真上から見たまま近づく
+    const before = (await poseOf(page, eng.id))!
+    const pt = (await markerAt(page, eng.id, point))!
+    await page.mouse.click(pt.x, pt.y)
+    const away = (p: { lng: number; lat: number }) => Math.hypot((p.lng - point.lng) * 111_320 * Math.cos((point.lat * Math.PI) / 180), (p.lat - point.lat) * 110_540)
+    let farthest = 0
+    let tilted = 0
+    await expect
+      .poll(
+        async () => {
+          const p = (await poseOf(page, eng.id))!
+          farthest = Math.max(farthest, away(p))
+          tilted = Math.max(tilted, Math.abs(p.pitch + 90))
+          return viewer(page).getAttribute('data-phase')
+        },
+        { timeout: 30_000, intervals: [100] },
+      )
+      .toBe('shown')
+    const pose = (await poseOf(page, eng.id))!
+    expect(away(pose), '撮影地点からの水平距離（m）').toBeLessThan(50)
+    if (eng.id === '2d-maplibre') {
+      expect(farthest, '移動の途中も、地点の真上にいる（m）').toBeLessThan(10)
+      expect(tilted, '移動の途中も、直下視のまま（度）').toBeLessThan(3)
+      expect(pose.height, '近づいている（m）').toBeLessThan(before.height - 200)
+    } else expect(pose.height, 'カメラの高さ（m）').toBeLessThan(150)
+    // CesiumJS: 選択中の地点の強調は、ピンではなく円（Issue #68）
+    if (eng.id === '3d-cesium') expect(await highlightMarks(page)).toEqual({ rings: 1, pins: 0 })
+    await viewer(page).getByRole('button', { name: '閉じる' }).click()
+    await expectLookingDown(page, eng.id, point)
   })
 }
+
+// Issue #68: CesiumJS の、選択中の点の強調は、他のエンジンと同じ円。円が重なっても、目印をもう一度クリックできる
+test('CesiumJS: 選択した目印は円で強調し、もう一度クリックしても選択が続く', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto('/')
+  await page.waitForTimeout(3000)
+  await page.getByText('CesiumJS', { exact: false }).first().click()
+  await page.waitForTimeout(7000)
+  await dropText(page, 'p.kml', '<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><name>p</name><Point><coordinates>139.701,35.691,0</coordinates></Point></Placemark></kml>')
+  await page.waitForTimeout(6000)
+  await setPose(page, '3d-cesium', { lng: 139.701, lat: 35.691, height: 2500, heading: 0, pitch: -90, roll: 0 })
+  await page.waitForTimeout(5000)
+  const selection = () => page.evaluate(() => (window as any).__kmlEarthPro.debug['kml-store']().selection?.path.join('/') ?? null)
+  const click = async () => {
+    const pt = (await markerAt(page, '3d-cesium', { lng: 139.701, lat: 35.691 }))!
+    await page.mouse.click(pt.x, pt.y)
+    await page.waitForTimeout(2000)
+  }
+  await click()
+  expect(await selection()).not.toBeNull()
+  await expect.poll(() => highlightMarks(page)).toEqual({ rings: 1, pins: 0 })
+  const first = await selection()
+  await click()
+  expect(await selection()).toBe(first)
+  await expect.poll(() => highlightMarks(page)).toEqual({ rings: 1, pins: 0 })
+})

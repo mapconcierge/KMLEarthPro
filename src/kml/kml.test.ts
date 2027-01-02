@@ -172,6 +172,15 @@ describe('viewToCenterZoom (MapLibre)', () => {
     expect(v.center[1]).toBeCloseTo(35 + 1000 / 110540, 6)
     expect(v.bearing).toBe(0)
   })
+  it('水平を向く Camera は、maxPitch の視線で中心を決める（カメラが視点の位置に留まる。Issue #65）', () => {
+    const cam = { kind: 'Camera' as const, longitude: 139, latitude: 35, altitude: 6, heading: 0, tilt: 90, roll: 0, altitudeMode: 'absolute' as const }
+    const v = viewToCenterZoom(cam, 800, 85)
+    const ahead = 6 * Math.tan((85 * Math.PI) / 180) // 約 69 m
+    expect((v.center[1] - 35) * 110540).toBeCloseTo(ahead, 3)
+    expect(v.pitch).toBe(85)
+    expect(v.zoom).toBeGreaterThan(18)
+    expect(viewToCenterZoom({ ...cam, tilt: 120 }, 800, 85)).toEqual(v) // 上向きも同じ
+  })
 })
 
 describe('resolveAbsoluteView（地形標高の反映）', () => {
